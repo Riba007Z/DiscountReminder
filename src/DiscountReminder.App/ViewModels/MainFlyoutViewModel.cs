@@ -1,0 +1,446 @@
+using System.Collections.ObjectModel;
+using System.Diagnostics;
+using System.Globalization;
+using System.Windows;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using DiscountReminder.App.Services;
+using DiscountReminder.Core.Models;
+using DiscountReminder.Core.Scraping;
+using DiscountReminder.Core.Services;
+using DiscountReminder.Core.Storage;
+using LiveChartsCore;
+using LiveChartsCore.Defaults;
+using LiveChartsCore.SkiaSharpView;
+using LiveChartsCore.SkiaSharpView.Painting;
+using SkiaSharp;
+
+namespace DiscountReminder.App.ViewModels;
+
+public sealed partial class MainFlyoutViewModel : ObservableObject
+{
+    private static readonly CultureInfo GermanCulture = CultureInfo.GetCultureInfo("de-DE");
+
+    private readonly DiscountRepository _repo;
+    private readonly ShopRegistry _shops;
+    private readonly PriceCheckService _priceCheckService;
+    private readonly DailyCheckScheduler _scheduler;
+    private readonly StartupRegistrationService _startupService;
+
+    public MainFlyoutViewModel(
+        DiscountRepository repo,
+        ShopRegistry shops,
+        PriceCheckService priceCheckService,
+        DailyCheckScheduler scheduler,
+        StartupRegistrationService startupService)
+    {
+        _repo = repo;
+        _shops = shops;
+        _priceCheckService = priceCheckService;
+        _scheduler = scheduler;
+        _startupService = startupService;
+
+        AvailableShops = new ObservableCollection<IShopProvider>(_shops.All);
+        SelectedShop = AvailableShops.FirstOrDefault();
+
+        _priceCheckService.StateChanged += OnServiceStateChanged;
+    }
+
+    public event Action<int>? UnreadCountChanged;
+    public event Action<AppThemePreference>? ThemeChanged;
+
+    public ObservableCollection<TrackedItem> Items { get; } = [];
+    public ObservableCollection<IShopProvider> AvailableShops { get; }
+    public ObservableCollection<DealNotification> Notifications { get; } = [];
+
+    public IReadOnlyList<int> AvailableIntervals { get; } = [24, 12, 6];
+    public IReadOnlyList<AppThemePreference> AvailableThemes { get; } =
+    [
+        AppThemePreference.System,
+        AppThemePreference.Dark,
+        AppThemePreference.Light
+    ];
+
+    [ObservableProperty]
+    private TrackedItem? _selectedItem;
+
+    [ObservableProperty]
+    private IShopProvider? _selectedShop;
+
+    [ObservableProperty]
+    private string _urlInput = string.Empty;
+
+    [ObservableProperty]
+    private bool _isAddBarOpen = true;
+
+    [ObservableProperty]
+    private bool _isBusy;
+
+    [ObservableProperty]
+    private string? _statusError;
+
+    [ObservableProperty]
+    private int _unreadCount;
+
+    [ObservableProperty]
+    private bool _isNotificationsOpen;
+
+    [ObservableProperty]
+    private bool _isSettingsOpen;
+
+    [ObservableProperty]
+    private int _selectedIntervalHours = 24;
+
+    [ObservableProperty]
+    private AppThemePreference _selectedTheme = AppThemePreference.System;
+
+    [ObservableProperty]
+    private bool _startWithWindows;
+
+    [ObservableProperty]
+    private bool _historicalLowOnly;
+
+    [ObservableProperty]
+    private bool _hasItems;
+
+    [ObservableProperty]
+    private bool _hasMultipleHistoryPoints;
+
+    [ObservableProperty]
+    private string _selectedLastCheckedText = string.Empty;
+
+    [ObservableProperty]
+    private ISeries[] _priceSeries = [];
+
+    [ObservableProperty]
+    private Axis[] _xAxes = [];
+
+    [ObservableProperty]
+    private Axis[] _yAxes = [];
+
+    public string UnreadBadgeText => UnreadCount > 9 ? "9+" : UnreadCount.ToString(CultureInfo.InvariantCulture);
+
+    partial void OnUnreadCountChanged(int value)
+    {
+        OnPropertyChanged(nameof(UnreadBadgeText));
+        UnreadCountChanged?.Invoke(value);
+    }
+
+    partial void OnSelectedItemChanged(TrackedItem? value)
+    {
+        UpdateSelectedLastCheckedText(value);
+        _ = LoadPriceHistoryAsync(value);
+    }
+
+    [RelayCommand]
+    public async Task LoadAsync()
+    {
+        var previousSelectedId = SelectedItem?.Id;
+
+        var items = await _repo.GetAllItemsAsync();
+        Items.Clear();
+        foreach (var item in items)
+        {
+            Items.Add(item);
+        }
+
+        HasItems = Items.Count > 0;
+        if (!HasItems)
+        {
+            IsAddBarOpen = true;
+            SelectedItem = null;
+        }
+        else
+        {
+            SelectedItem = Items.FirstOrDefault(i => i.Id == previousSelectedId) ?? Items[0];
+        }
+
+        await ReloadNotificationsAsync();
+
+        var settings = await _repo.GetSettingsAsync();
+        SelectedIntervalHours = settings.CheckIntervalHours;
+        SelectedTheme = settings.Theme;
+        HistoricalLowOnly = settings.HistoricalLowOnly;
+        StartWithWindows = _startupService.IsEnabled();
+    }
+
+    [RelayCommand]
+    private void ToggleAddBar()
+    {
+        IsAddBarOpen = !IsAddBarOpen;
+        StatusError = null;
+    }
+
+    [RelayCommand]
+    private async Task AddItemAsync()
+    {
+        if (SelectedShop is null)
+        {
+            StatusError = "Please select a webshop first.";
+            return;
+        }
+
+        StatusError = null;
+        IsBusy = true;
+        try
+        {
+            var result = await _priceCheckService.AddItemAsync(SelectedShop.ShopId, UrlInput);
+            if (result.IsDuplicate && result.Item is not null)
+            {
+                StatusError = result.ErrorMessage;
+                SelectedItem = Items.FirstOrDefault(i => i.Id == result.Item.Id) ?? SelectedItem;
+                return;
+            }
+
+            if (!result.IsSuccess || result.Item is null)
+            {
+                StatusError = result.ErrorMessage ?? "Could not add item.";
+                return;
+            }
+
+            UrlInput = string.Empty;
+            IsAddBarOpen = false;
+            await LoadAsync();
+            SelectedItem = Items.FirstOrDefault(i => i.Id == result.Item.Id) ?? SelectedItem;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task RefreshSelectedAsync()
+    {
+        if (SelectedItem is null || IsBusy)
+        {
+            return;
+        }
+
+        StatusError = null;
+        IsBusy = true;
+        try
+        {
+            await _priceCheckService.CheckItemAsync(SelectedItem.Id);
+            await LoadAsync();
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task RefreshAllAsync()
+    {
+        if (IsBusy || Items.Count == 0)
+        {
+            return;
+        }
+
+        StatusError = null;
+        IsBusy = true;
+        try
+        {
+            await _priceCheckService.CheckDueItemsAsync(forceAll: true, delayBetweenItems: TimeSpan.FromSeconds(2));
+            await LoadAsync();
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task RemoveSelectedAsync()
+    {
+        if (SelectedItem is null)
+        {
+            return;
+        }
+
+        var id = SelectedItem.Id;
+        await _repo.DeleteItemAsync(id);
+        await LoadAsync();
+    }
+
+    [RelayCommand]
+    private void OpenSelectedInBrowser()
+    {
+        if (SelectedItem is null || !Uri.TryCreate(SelectedItem.Url, UriKind.Absolute, out _))
+        {
+            return;
+        }
+
+        Process.Start(new ProcessStartInfo(SelectedItem.Url) { UseShellExecute = true });
+    }
+
+    [RelayCommand]
+    private void ToggleNotifications()
+    {
+        IsSettingsOpen = false;
+        IsNotificationsOpen = !IsNotificationsOpen;
+    }
+
+    [RelayCommand]
+    private async Task SelectNotificationAsync(DealNotification? notification)
+    {
+        if (notification is null)
+        {
+            return;
+        }
+
+        await _repo.MarkNotificationReadAsync(notification.Id);
+        await ReloadNotificationsAsync();
+
+        var target = Items.FirstOrDefault(i => i.Id == notification.ItemId);
+        if (target is not null)
+        {
+            SelectedItem = target;
+        }
+
+        IsNotificationsOpen = false;
+    }
+
+    [RelayCommand]
+    private async Task MarkAllNotificationsReadAsync()
+    {
+        await _repo.MarkAllNotificationsReadAsync();
+        await ReloadNotificationsAsync();
+    }
+
+    [RelayCommand]
+    private void ToggleSettings()
+    {
+        IsNotificationsOpen = false;
+        IsSettingsOpen = !IsSettingsOpen;
+    }
+
+    [RelayCommand]
+    private async Task SaveSettingsAsync()
+    {
+        var updated = new AppSettings(SelectedIntervalHours, SelectedTheme, HistoricalLowOnly);
+        await _repo.SaveSettingsAsync(updated);
+        _startupService.SetEnabled(StartWithWindows);
+        ThemeChanged?.Invoke(SelectedTheme);
+        _scheduler.Reschedule();
+        IsSettingsOpen = false;
+    }
+
+    public bool CloseOpenPopups()
+    {
+        if (IsNotificationsOpen || IsSettingsOpen)
+        {
+            IsNotificationsOpen = false;
+            IsSettingsOpen = false;
+            return true;
+        }
+
+        return false;
+    }
+
+    private async Task ReloadNotificationsAsync()
+    {
+        var list = await _repo.GetNotificationsAsync(30);
+        Notifications.Clear();
+        foreach (var n in list)
+        {
+            Notifications.Add(n);
+        }
+
+        UnreadCount = await _repo.GetUnreadNotificationCountAsync();
+    }
+
+    private async Task LoadPriceHistoryAsync(TrackedItem? item)
+    {
+        if (item is null)
+        {
+            PriceSeries = [];
+            XAxes = [];
+            YAxes = [];
+            HasMultipleHistoryPoints = false;
+            return;
+        }
+
+        var points = await _repo.GetPriceHistoryAsync(item.Id);
+        HasMultipleHistoryPoints = points.Count > 1;
+
+        var chartPoints = points
+            .Select(p => new DateTimePoint(p.RecordedDate.ToDateTime(TimeOnly.MinValue), Math.Round(p.PriceCents / 100.0, 2)))
+            .ToArray();
+
+        var accent = new SKColor(16, 185, 129);
+        var fill = new LinearGradientPaint(
+            [accent.WithAlpha(90), accent.WithAlpha(0)],
+            new SKPoint(0.5f, 0f),
+            new SKPoint(0.5f, 1f));
+
+        PriceSeries =
+        [
+            new LineSeries<DateTimePoint>
+            {
+                Name = "Price",
+                Values = chartPoints,
+                Fill = fill,
+                Stroke = new SolidColorPaint(accent, 2.5f),
+                GeometrySize = points.Count == 1 ? 8 : 5,
+                GeometryFill = new SolidColorPaint(accent),
+                GeometryStroke = new SolidColorPaint(SKColors.White, 1.5f),
+                LineSmoothness = 0.25,
+                YToolTipLabelFormatter = point =>
+                    ((decimal)point.Coordinate.PrimaryValue).ToString("C2", GermanCulture)
+            }
+        ];
+
+        var labelPaint = new SolidColorPaint(new SKColor(156, 163, 175));
+        var gridPaint = new SolidColorPaint(new SKColor(128, 128, 128, 40), 1);
+
+        XAxes =
+        [
+            new DateTimeAxis(TimeSpan.FromDays(1), date => date.ToString("MMM d", CultureInfo.InvariantCulture))
+            {
+                LabelsPaint = labelPaint,
+                TextSize = 11,
+                SeparatorsPaint = null
+            }
+        ];
+
+        YAxes =
+        [
+            new Axis
+            {
+                LabelsPaint = labelPaint,
+                TextSize = 11,
+                SeparatorsPaint = gridPaint,
+                Labeler = value => ((decimal)value).ToString("C0", GermanCulture)
+            }
+        ];
+    }
+
+    private void UpdateSelectedLastCheckedText(TrackedItem? item)
+    {
+        if (item?.LastCheckedUtc is null)
+        {
+            SelectedLastCheckedText = "Not checked yet";
+            return;
+        }
+
+        var local = item.LastCheckedUtc.Value.ToLocalTime();
+        SelectedLastCheckedText = $"Checked {local:dd.MM.yyyy HH:mm}";
+    }
+
+    private void OnServiceStateChanged()
+    {
+        Application.Current?.Dispatcher.BeginInvoke(async () =>
+        {
+            try
+            {
+                await LoadAsync();
+            }
+            catch
+            {
+                // Ignore transient UI refresh errors
+            }
+        });
+    }
+}
