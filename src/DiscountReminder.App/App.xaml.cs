@@ -6,6 +6,7 @@ using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
 using DiscountReminder.App.Services;
+using DiscountReminder.App.ViewModels;
 using DiscountReminder.App.Views;
 using DiscountReminder.Core.Models;
 using DiscountReminder.Core.Scraping;
@@ -64,11 +65,14 @@ public partial class App : Application
         var settings = await repo.GetSettingsAsync();
         ApplyTheme(settings.Theme);
 
+        var vm = _services.GetRequiredService<MainFlyoutViewModel>();
+        vm.UnreadCountChanged += UpdateTrayBadge;
+        vm.ThemeChanged += ApplyTheme;
+        await vm.LoadAsync();
+
         _flyoutWindow = _services.GetRequiredService<FlyoutWindow>();
         SetupTrayIcon();
-
-        var unread = await repo.GetUnreadNotificationCountAsync();
-        UpdateTrayBadge(unread);
+        UpdateTrayBadge(vm.UnreadCount);
 
         var scheduler = _services.GetRequiredService<DailyCheckScheduler>();
         scheduler.Start();
@@ -98,6 +102,7 @@ public partial class App : Application
         services.AddSingleton<PriceCheckService>();
         services.AddSingleton<DailyCheckScheduler>();
         services.AddSingleton<StartupRegistrationService>();
+        services.AddSingleton<MainFlyoutViewModel>();
         services.AddSingleton<FlyoutWindow>();
     }
 
@@ -153,7 +158,9 @@ public partial class App : Application
             FocusOnLeftClick = false
         };
 
+#pragma warning disable CS8622
         _trayIcon.LeftClick += (NotifyIcon _, RoutedEventArgs _) => _flyoutWindow?.ToggleFlyout();
+#pragma warning restore CS8622
         _trayIcon.Register();
     }
 

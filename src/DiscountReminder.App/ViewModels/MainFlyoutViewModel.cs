@@ -74,7 +74,10 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
     private bool _isAddBarOpen = true;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsNotBusy))]
     private bool _isBusy;
+
+    public bool IsNotBusy => !IsBusy;
 
     [ObservableProperty]
     private string? _statusError;
