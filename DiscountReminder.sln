@@ -6,6 +6,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DiscountReminder.Core", "sr
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DiscountReminder.Core.Tests", "tests\DiscountReminder.Core.Tests\DiscountReminder.Core.Tests.csproj", "{1A2B3C4D-2222-4000-8000-000000000002}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DiscountReminder.App", "src\DiscountReminder.App\DiscountReminder.App.csproj", "{1A2B3C4D-3333-4000-8000-000000000003}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -20,5 +22,9 @@ Global
 		{1A2B3C4D-2222-4000-8000-000000000002}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{1A2B3C4D-2222-4000-8000-000000000002}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{1A2B3C4D-2222-4000-8000-000000000002}.Release|Any CPU.Build.0 = Release|Any CPU
+		{1A2B3C4D-3333-4000-8000-000000000003}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{1A2B3C4D-3333-4000-8000-000000000003}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{1A2B3C4D-3333-4000-8000-000000000003}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{1A2B3C4D-3333-4000-8000-000000000003}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 EndGlobal
