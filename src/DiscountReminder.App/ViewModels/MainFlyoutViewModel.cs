@@ -26,6 +26,9 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
     private readonly PriceCheckService _priceCheckService;
     private readonly DailyCheckScheduler _scheduler;
     private readonly StartupRegistrationService _startupService;
+    private readonly SemaphoreSlim _loadGate = new(1, 1);
+    private CancellationTokenSource? _historyCts;
+    private bool _reloadPending;
 
     public MainFlyoutViewModel(
         DiscountRepository repo,
@@ -132,11 +135,38 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
     partial void OnSelectedItemChanged(TrackedItem? value)
     {
         UpdateSelectedLastCheckedText(value);
-        _ = LoadPriceHistoryAsync(value);
+        _historyCts?.Cancel();
+        _historyCts?.Dispose();
+        _historyCts = new CancellationTokenSource();
+        var ct = _historyCts.Token;
+        _ = LoadPriceHistorySafeAsync(value, ct);
     }
 
     [RelayCommand]
     public async Task LoadAsync()
+    {
+        if (!await _loadGate.WaitAsync(0))
+        {
+            _reloadPending = true;
+            return;
+        }
+
+        try
+        {
+            do
+            {
+                _reloadPending = false;
+                await LoadCoreAsync();
+            }
+            while (_reloadPending);
+        }
+        finally
+        {
+            _loadGate.Release();
+        }
+    }
+
+    private async Task LoadCoreAsync()
     {
         var previousSelectedId = SelectedItem?.Id;
 
@@ -160,11 +190,14 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
 
         await ReloadNotificationsAsync();
 
-        var settings = await _repo.GetSettingsAsync();
-        SelectedIntervalHours = settings.CheckIntervalHours;
-        SelectedTheme = settings.Theme;
-        HistoricalLowOnly = settings.HistoricalLowOnly;
-        StartWithWindows = _startupService.IsEnabled();
+        if (!IsSettingsOpen)
+        {
+            var settings = await _repo.GetSettingsAsync();
+            SelectedIntervalHours = settings.CheckIntervalHours;
+            SelectedTheme = settings.Theme;
+            HistoricalLowOnly = settings.HistoricalLowOnly;
+            StartWithWindows = _startupService.IsEnabled();
+        }
     }
 
     [RelayCommand]
@@ -354,7 +387,23 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
         UnreadCount = await _repo.GetUnreadNotificationCountAsync();
     }
 
-    private async Task LoadPriceHistoryAsync(TrackedItem? item)
+    private async Task LoadPriceHistorySafeAsync(TrackedItem? item, CancellationToken ct)
+    {
+        try
+        {
+            await LoadPriceHistoryAsync(item, ct);
+        }
+        catch (OperationCanceledException)
+        {
+            // Selection changed before query completed
+        }
+        catch
+        {
+            // Ignore transient chart load errors
+        }
+    }
+
+    private async Task LoadPriceHistoryAsync(TrackedItem? item, CancellationToken ct)
     {
         if (item is null)
         {
@@ -365,7 +414,12 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
             return;
         }
 
-        var points = await _repo.GetPriceHistoryAsync(item.Id);
+        var points = await _repo.GetPriceHistoryAsync(item.Id, ct);
+        if (ct.IsCancellationRequested || SelectedItem?.Id != item.Id)
+        {
+            return;
+        }
+
         HasMultipleHistoryPoints = points.Count > 1;
 
         var chartPoints = points

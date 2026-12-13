@@ -8,7 +8,6 @@ namespace DiscountReminder.Core.Scraping;
 public sealed partial class AmazonDeShopProvider : IShopProvider
 {
     private readonly HttpClient _httpClient;
-    private readonly HtmlParser _htmlParser = new();
 
     public AmazonDeShopProvider(HttpClient httpClient)
     {
@@ -31,6 +30,28 @@ public sealed partial class AmazonDeShopProvider : IShopProvider
             || host == "m.amazon.de"
             || host == "amzn.eu"
             || host == "amzn.to";
+    }
+
+    public async Task<Uri> ResolveFinalUriAsync(Uri uri, CancellationToken ct = default)
+    {
+        var host = uri.Host.ToLowerInvariant();
+        if (host != "amzn.eu" && host != "amzn.to")
+        {
+            return uri;
+        }
+
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, uri);
+            request.Headers.TryAddWithoutValidation("User-Agent",
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36");
+            using var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+            return response.RequestMessage?.RequestUri ?? uri;
+        }
+        catch
+        {
+            return uri;
+        }
     }
 
     public string? TryExtractExternalId(Uri uri)
@@ -84,6 +105,10 @@ public sealed partial class AmazonDeShopProvider : IShopProvider
         {
             return ProductFetchResult.Failure(FetchErrorKind.NetworkOrParseError, $"Network error: {ex.Message}");
         }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException)
+        {
+            return ProductFetchResult.Failure(FetchErrorKind.NetworkOrParseError, $"Response error: {ex.Message}");
+        }
     }
 
     public ProductFetchResult ParseHtml(string html)
@@ -101,7 +126,8 @@ public sealed partial class AmazonDeShopProvider : IShopProvider
                 "Amazon.de returned a bot-check page. Will retry on the next check.");
         }
 
-        using var doc = _htmlParser.ParseDocument(html);
+        var parser = new HtmlParser();
+        using var doc = parser.ParseDocument(html);
 
         var title = doc.QuerySelector("#productTitle")?.TextContent.Trim();
         if (string.IsNullOrWhiteSpace(title))
@@ -165,6 +191,6 @@ public sealed partial class AmazonDeShopProvider : IShopProvider
             currency: "EUR");
     }
 
-    [GeneratedRegex(@"/(?:dp|gp/product)/([A-Za-z0-9]{10})(?:[/?#]|$)", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"/(?:dp|gp/product|gp/aw/d)/([A-Za-z0-9]{10})(?:[/?#]|$)", RegexOptions.IgnoreCase)]
     private static partial Regex AsinRegex();
 }

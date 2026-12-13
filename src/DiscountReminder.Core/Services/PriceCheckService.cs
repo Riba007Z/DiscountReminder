@@ -16,6 +16,7 @@ public sealed class PriceCheckService
     private readonly ShopRegistry _shops;
     private readonly IToastNotifier _toastNotifier;
     private readonly TimeProvider _timeProvider;
+    private readonly SemaphoreSlim _checkGate = new(1, 1);
 
     public PriceCheckService(
         DiscountRepository repo,
@@ -61,7 +62,8 @@ public sealed class PriceCheckService
             return new AddItemResult(false, false, null, $"Please enter a valid {provider.DisplayName} product URL.");
         }
 
-        var externalId = provider.TryExtractExternalId(uri);
+        var resolvedUri = await provider.ResolveFinalUriAsync(uri, ct);
+        var externalId = provider.TryExtractExternalId(resolvedUri);
         if (string.IsNullOrWhiteSpace(externalId))
         {
             return new AddItemResult(false, false, null, $"Could not find a product ID in that {provider.DisplayName} URL.");
@@ -110,6 +112,19 @@ public sealed class PriceCheckService
 
     public async Task<bool> CheckItemAsync(long itemId, CancellationToken ct = default)
     {
+        await _checkGate.WaitAsync(ct);
+        try
+        {
+            return await CheckItemCoreAsync(itemId, ct);
+        }
+        finally
+        {
+            _checkGate.Release();
+        }
+    }
+
+    private async Task<bool> CheckItemCoreAsync(long itemId, CancellationToken ct)
+    {
         var item = await _repo.GetItemByIdAsync(itemId, ct);
         if (item is null)
         {
@@ -125,7 +140,19 @@ public sealed class PriceCheckService
             return false;
         }
 
-        var fetched = await provider.FetchProductAsync(item.Url, ct);
+        ProductFetchResult fetched;
+        try
+        {
+            fetched = await provider.FetchProductAsync(item.Url, ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            fetched = ProductFetchResult.Failure(FetchErrorKind.NetworkOrParseError, $"Unexpected check error: {ex.Message}");
+        }
         if (!fetched.IsSuccess || !fetched.CurrentPriceCents.HasValue)
         {
             await _repo.RecordCheckErrorAsync(itemId, nowUtc, fetched.ErrorMessage ?? "Check failed.", ct);

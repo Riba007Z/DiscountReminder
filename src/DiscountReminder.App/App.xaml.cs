@@ -254,7 +254,6 @@ public partial class App : Application
         _activationEvent?.Dispose();
 
         _trayIcon?.Unregister();
-        _services?.GetService<DailyCheckScheduler>()?.Dispose();
         _services?.Dispose();
         _singleInstanceMutex?.Dispose();
 

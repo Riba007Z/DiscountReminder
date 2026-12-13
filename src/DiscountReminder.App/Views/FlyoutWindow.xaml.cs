@@ -9,6 +9,7 @@ namespace DiscountReminder.App.Views;
 public partial class FlyoutWindow : FluentWindow
 {
     private readonly MainFlyoutViewModel _viewModel;
+    private DateTime _lastDeactivatedUtc = DateTime.MinValue;
 
     public FlyoutWindow(MainFlyoutViewModel viewModel)
     {
@@ -33,11 +34,16 @@ public partial class FlyoutWindow : FluentWindow
         if (IsVisible)
         {
             Hide();
+            return;
         }
-        else
+
+        // Clicking the tray icon deactivates/hides the flyout right before LeftClick fires
+        if ((DateTime.UtcNow - _lastDeactivatedUtc) < TimeSpan.FromMilliseconds(250))
         {
-            ShowFlyout();
+            return;
         }
+
+        ShowFlyout();
     }
 
     protected override void OnClosing(CancelEventArgs e)
@@ -48,6 +54,7 @@ public partial class FlyoutWindow : FluentWindow
 
     private void OnDeactivated(object? sender, EventArgs e)
     {
+        _lastDeactivatedUtc = DateTime.UtcNow;
         _viewModel.CloseOpenPopups();
         Hide();
     }

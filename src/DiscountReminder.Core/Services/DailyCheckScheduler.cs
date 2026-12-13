@@ -34,10 +34,34 @@ public sealed class DailyCheckScheduler : IDisposable
 
                 while (!ct.IsCancellationRequested)
                 {
-                    await RunDueCheckNowAsync(ct);
+                    try
+                    {
+                        await RunDueCheckNowAsync(ct);
+                    }
+                    catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                    {
+                        break;
+                    }
+                    catch
+                    {
+                        // Keep scheduler alive after transient failures
+                    }
 
-                    var settings = await _repo.GetSettingsAsync(ct);
-                    var sleep = TimeSpan.FromHours(Math.Max(1, settings.CheckIntervalHours));
+                    var sleep = TimeSpan.FromHours(24);
+                    try
+                    {
+                        var settings = await _repo.GetSettingsAsync(ct);
+                        sleep = TimeSpan.FromHours(Math.Max(1, settings.CheckIntervalHours));
+                    }
+                    catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                    {
+                        break;
+                    }
+                    catch
+                    {
+                        // Fallback to 24h if settings read fails transiently
+                    }
+
                     await Task.Delay(sleep, ct);
                 }
             }
@@ -86,6 +110,5 @@ public sealed class DailyCheckScheduler : IDisposable
     public void Dispose()
     {
         StopLoop();
-        _runGate.Dispose();
     }
 }

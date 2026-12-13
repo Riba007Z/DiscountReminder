@@ -199,6 +199,45 @@ public sealed class PriceCheckServiceTests : IDisposable
         Assert.Equal(9500, (await _repo.GetItemByIdAsync(oldItem.Item!.Id))!.CurrentPriceCents);
     }
 
+    [Fact]
+    public async Task CheckItem_ConcurrentChecksOnSameDrop_OnlyNotifiesOnce()
+    {
+        _shop.NextResult = ProductFetchResult.Success("Sony", null, 34900);
+        var added = await _service.AddItemAsync("amazon.de", "https://www.amazon.de/dp/B09XS7JWHH");
+
+        _clock.Advance(TimeSpan.FromDays(1));
+        _shop.SimulatedDelay = TimeSpan.FromMilliseconds(80);
+        _shop.NextResult = ProductFetchResult.Success("Sony", null, 27900, 34900, 20);
+
+        await Task.WhenAll(
+            _service.CheckItemAsync(added.Item!.Id),
+            _service.CheckItemAsync(added.Item.Id));
+
+        Assert.Single(_toast.Sent);
+        Assert.Equal(1, await _repo.GetUnreadNotificationCountAsync());
+    }
+
+    [Fact]
+    public async Task CheckDueItems_UnexpectedProviderException_RecordsErrorAndContinuesRemainingItems()
+    {
+        _shop.NextResult = ProductFetchResult.Success("Item 1", null, 10000);
+        var item1 = await _service.AddItemAsync("amazon.de", "https://www.amazon.de/dp/B000000001");
+        _shop.NextResult = ProductFetchResult.Success("Item 2", null, 20000);
+        var item2 = await _service.AddItemAsync("amazon.de", "https://www.amazon.de/dp/B000000002");
+
+        _clock.Advance(TimeSpan.FromDays(2));
+        _shop.ThrowOnUrlSubstring = "B000000002";
+        _shop.NextResult = ProductFetchResult.Success("Item 1", null, 9000);
+
+        await _service.CheckDueItemsAsync(forceAll: true, delayBetweenItems: TimeSpan.Zero);
+
+        var updated1 = await _repo.GetItemByIdAsync(item1.Item!.Id);
+        var updated2 = await _repo.GetItemByIdAsync(item2.Item!.Id);
+        Assert.Equal(9000, updated1!.CurrentPriceCents);
+        Assert.NotNull(updated2!.LastError);
+        Assert.Equal(20000, updated2.CurrentPriceCents);
+    }
+
     public void Dispose()
     {
         SqliteConnection.ClearAllPools();
@@ -212,6 +251,8 @@ public sealed class PriceCheckServiceTests : IDisposable
         public string DisplayName => "Amazon.de";
         public ProductFetchResult NextResult { get; set; } = ProductFetchResult.Failure(FetchErrorKind.NetworkOrParseError, "unset");
         public List<string> FetchedUrls { get; } = [];
+        public TimeSpan SimulatedDelay { get; set; } = TimeSpan.Zero;
+        public string? ThrowOnUrlSubstring { get; set; }
 
         public bool CanHandleUrl(Uri uri) => uri.Host.Contains("amazon.de", StringComparison.OrdinalIgnoreCase);
 
@@ -223,10 +264,20 @@ public sealed class PriceCheckServiceTests : IDisposable
 
         public string BuildCanonicalUrl(string externalId) => $"https://www.amazon.de/dp/{externalId}";
 
-        public Task<ProductFetchResult> FetchProductAsync(string url, CancellationToken ct = default)
+        public async Task<ProductFetchResult> FetchProductAsync(string url, CancellationToken ct = default)
         {
             FetchedUrls.Add(url);
-            return Task.FromResult(NextResult);
+            if (SimulatedDelay > TimeSpan.Zero)
+            {
+                await Task.Delay(SimulatedDelay, ct);
+            }
+
+            if (!string.IsNullOrEmpty(ThrowOnUrlSubstring) && url.Contains(ThrowOnUrlSubstring, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new IOException("Simulated stream reset");
+            }
+
+            return NextResult;
         }
     }
 

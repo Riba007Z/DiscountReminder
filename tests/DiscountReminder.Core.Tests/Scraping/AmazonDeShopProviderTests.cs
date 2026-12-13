@@ -12,11 +12,35 @@ public sealed class AmazonDeShopProviderTests
     [InlineData("https://www.amazon.de/dp/B09XS7JWHH", "B09XS7JWHH")]
     [InlineData("https://www.amazon.de/Sony-WH-1000XM5-Kopfh%C3%B6rer/dp/B09XS7JWHH/ref=sr_1_1?qid=123", "B09XS7JWHH")]
     [InlineData("https://amazon.de/gp/product/B08N5WRWNW?th=1", "B08N5WRWNW")]
+    [InlineData("https://m.amazon.de/gp/aw/d/B09XS7JWHH?psc=1", "B09XS7JWHH")]
     public void TryExtractExternalId_HandlesDpGpAndRefUrls(string url, string expectedAsin)
     {
         var asin = _provider.TryExtractExternalId(new Uri(url));
         Assert.Equal(expectedAsin, asin);
         Assert.Equal($"https://www.amazon.de/dp/{expectedAsin}", _provider.BuildCanonicalUrl(expectedAsin));
+    }
+
+    [Fact]
+    public async Task ResolveFinalUriAsync_ShortAmznEuLink_ResolvesRedirectTarget()
+    {
+        var handler = new RedirectHandler("https://www.amazon.de/dp/B09XS7JWHH");
+        var provider = new AmazonDeShopProvider(new HttpClient(handler));
+
+        var resolved = await provider.ResolveFinalUriAsync(new Uri("https://amzn.eu/d/abc1234"));
+
+        Assert.Equal("B09XS7JWHH", provider.TryExtractExternalId(resolved));
+    }
+
+    private sealed class RedirectHandler(string finalUrl) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var response = new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+            {
+                RequestMessage = new HttpRequestMessage(HttpMethod.Get, finalUrl)
+            };
+            return Task.FromResult(response);
+        }
     }
 
     [Theory]
