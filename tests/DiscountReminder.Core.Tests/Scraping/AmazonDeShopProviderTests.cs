@@ -1,0 +1,110 @@
+using DiscountReminder.Core.Models;
+using DiscountReminder.Core.Scraping;
+using Xunit;
+
+namespace DiscountReminder.Core.Tests.Scraping;
+
+public sealed class AmazonDeShopProviderTests
+{
+    private readonly AmazonDeShopProvider _provider = new(new HttpClient());
+
+    [Theory]
+    [InlineData("https://www.amazon.de/dp/B09XS7JWHH", "B09XS7JWHH")]
+    [InlineData("https://www.amazon.de/Sony-WH-1000XM5-Kopfh%C3%B6rer/dp/B09XS7JWHH/ref=sr_1_1?qid=123", "B09XS7JWHH")]
+    [InlineData("https://amazon.de/gp/product/B08N5WRWNW?th=1", "B08N5WRWNW")]
+    public void TryExtractExternalId_HandlesDpGpAndRefUrls(string url, string expectedAsin)
+    {
+        var asin = _provider.TryExtractExternalId(new Uri(url));
+        Assert.Equal(expectedAsin, asin);
+        Assert.Equal($"https://www.amazon.de/dp/{expectedAsin}", _provider.BuildCanonicalUrl(expectedAsin));
+    }
+
+    [Theory]
+    [InlineData("https://www.amazon.de/dp/B09XS7JWHH", true)]
+    [InlineData("https://amazon.de/gp/product/B09XS7JWHH", true)]
+    [InlineData("https://www.amazon.com/dp/B09XS7JWHH", false)]
+    [InlineData("https://www.ebay.de/itm/123456", false)]
+    public void CanHandleUrl_AcceptsAmazonDeAndRejectsOtherDomains(string url, bool expected)
+    {
+        Assert.Equal(expected, _provider.CanHandleUrl(new Uri(url)));
+    }
+
+    [Fact]
+    public void ParseHtml_ExtractsTitleImageAndRegularPrice()
+    {
+        const string html = """
+            <html><body>
+              <span id="productTitle">  Keychron Q1 Mechanical Keyboard  </span>
+              <img id="landingImage" data-old-hires="https://m.media-amazon.com/images/I/kb.jpg" src="https://m.media-amazon.com/images/I/small.jpg" />
+              <div id="corePriceDisplay_desktop_feature_div">
+                <span class="a-price"><span class="a-offscreen">199,99 €</span></span>
+              </div>
+            </body></html>
+            """;
+
+        var result = _provider.ParseHtml(html);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("Keychron Q1 Mechanical Keyboard", result.Title);
+        Assert.Equal("https://m.media-amazon.com/images/I/kb.jpg", result.ImageUrl);
+        Assert.Equal(19999, result.CurrentPriceCents);
+        Assert.Null(result.OriginalPriceCents);
+        Assert.Null(result.DiscountPercent);
+    }
+
+    [Fact]
+    public void ParseHtml_ExtractsDiscountedPriceOriginalPriceAndPercent()
+    {
+        const string html = """
+            <html><body>
+              <span id="productTitle">Sony WH-1000XM5</span>
+              <img id="landingImage" src="https://m.media-amazon.com/images/I/sony.jpg" />
+              <div id="corePriceDisplay_desktop_feature_div">
+                <span class="savingsPercentage">-20%</span>
+                <span class="a-price priceToPay"><span class="a-offscreen">279,00 €</span></span>
+                <span class="basisPrice"><span class="a-price a-text-price"><span class="a-offscreen">349,00 €</span></span></span>
+              </div>
+            </body></html>
+            """;
+
+        var result = _provider.ParseHtml(html);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(27900, result.CurrentPriceCents);
+        Assert.Equal(34900, result.OriginalPriceCents);
+        Assert.Equal(20, result.DiscountPercent);
+    }
+
+    [Fact]
+    public void ParseHtml_DetectsCaptchaPage_ReturnsRateLimitedOrBlocked()
+    {
+        const string html = """
+            <html><body>
+              <form action="/errors/validateCaptcha">
+                <input id="captchacharacters" name="field-keywords" />
+              </form>
+            </body></html>
+            """;
+
+        var result = _provider.ParseHtml(html);
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(FetchErrorKind.RateLimitedOrBlocked, result.ErrorKind);
+    }
+
+    [Fact]
+    public void ParseHtml_OutOfStockPage_ReturnsUnavailable()
+    {
+        const string html = """
+            <html><body>
+              <span id="productTitle">Rare GPU</span>
+              <div id="availability"><span>Derzeit nicht verfügbar.</span></div>
+            </body></html>
+            """;
+
+        var result = _provider.ParseHtml(html);
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(FetchErrorKind.Unavailable, result.ErrorKind);
+    }
+}
