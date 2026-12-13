@@ -1,0 +1,250 @@
+using DiscountReminder.Core.Models;
+using DiscountReminder.Core.Scraping;
+using DiscountReminder.Core.Storage;
+
+namespace DiscountReminder.Core.Services;
+
+public sealed record AddItemResult(
+    bool IsSuccess,
+    bool IsDuplicate,
+    TrackedItem? Item,
+    string? ErrorMessage);
+
+public sealed class PriceCheckService
+{
+    private readonly DiscountRepository _repo;
+    private readonly ShopRegistry _shops;
+    private readonly IToastNotifier _toastNotifier;
+    private readonly TimeProvider _timeProvider;
+
+    public PriceCheckService(
+        DiscountRepository repo,
+        ShopRegistry shops,
+        IToastNotifier toastNotifier,
+        TimeProvider? timeProvider = null)
+    {
+        _repo = repo;
+        _shops = shops;
+        _toastNotifier = toastNotifier;
+        _timeProvider = timeProvider ?? TimeProvider.System;
+    }
+
+    public event Action? StateChanged;
+
+    public async Task<AddItemResult> AddItemAsync(string shopId, string rawUrl, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(rawUrl))
+        {
+            return new AddItemResult(false, false, null, "Please paste a product URL.");
+        }
+
+        var trimmed = rawUrl.Trim();
+        if (!trimmed.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
+            && !trimmed.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+        {
+            trimmed = "https://" + trimmed;
+        }
+
+        if (!Uri.TryCreate(trimmed, UriKind.Absolute, out var uri))
+        {
+            return new AddItemResult(false, false, null, "That does not look like a valid URL.");
+        }
+
+        var provider = _shops.GetById(shopId);
+        if (provider is null)
+        {
+            return new AddItemResult(false, false, null, $"Unsupported shop '{shopId}'.");
+        }
+
+        if (!provider.CanHandleUrl(uri))
+        {
+            return new AddItemResult(false, false, null, $"Please enter a valid {provider.DisplayName} product URL.");
+        }
+
+        var externalId = provider.TryExtractExternalId(uri);
+        if (string.IsNullOrWhiteSpace(externalId))
+        {
+            return new AddItemResult(false, false, null, $"Could not find a product ID in that {provider.DisplayName} URL.");
+        }
+
+        var existing = await _repo.GetItemByExternalIdAsync(provider.ShopId, externalId, ct);
+        if (existing is not null)
+        {
+            return new AddItemResult(false, true, existing, "This item is already in your wishlist.");
+        }
+
+        var canonicalUrl = provider.BuildCanonicalUrl(externalId);
+        var fetched = await provider.FetchProductAsync(canonicalUrl, ct);
+        if (!fetched.IsSuccess || !fetched.CurrentPriceCents.HasValue || string.IsNullOrWhiteSpace(fetched.Title))
+        {
+            return new AddItemResult(false, false, null, fetched.ErrorMessage ?? "Could not fetch product details.");
+        }
+
+        var nowUtc = _timeProvider.GetUtcNow();
+        var localDate = DateOnly.FromDateTime(_timeProvider.GetLocalNow().DateTime);
+
+        var newItem = new TrackedItem(
+            Id: 0,
+            ShopId: provider.ShopId,
+            ExternalId: externalId,
+            Url: canonicalUrl,
+            Title: fetched.Title,
+            ImageUrl: fetched.ImageUrl,
+            Currency: fetched.Currency,
+            CurrentPriceCents: fetched.CurrentPriceCents,
+            OriginalPriceCents: fetched.OriginalPriceCents,
+            DiscountPercent: fetched.DiscountPercent,
+            LowestPriceCents: fetched.CurrentPriceCents,
+            LastNotifiedPriceCents: null,
+            LastCheckedUtc: nowUtc,
+            LastError: null,
+            CreatedUtc: nowUtc);
+
+        var id = await _repo.InsertItemAsync(newItem, ct);
+        await _repo.UpsertDailyPriceAsync(id, localDate, fetched.CurrentPriceCents.Value, fetched.OriginalPriceCents, nowUtc, ct);
+
+        var saved = newItem with { Id = id };
+        StateChanged?.Invoke();
+        return new AddItemResult(true, false, saved, null);
+    }
+
+    public async Task<bool> CheckItemAsync(long itemId, CancellationToken ct = default)
+    {
+        var item = await _repo.GetItemByIdAsync(itemId, ct);
+        if (item is null)
+        {
+            return false;
+        }
+
+        var provider = _shops.GetById(item.ShopId);
+        var nowUtc = _timeProvider.GetUtcNow();
+        if (provider is null)
+        {
+            await _repo.RecordCheckErrorAsync(itemId, nowUtc, $"Shop provider '{item.ShopId}' is not available.", ct);
+            StateChanged?.Invoke();
+            return false;
+        }
+
+        var fetched = await provider.FetchProductAsync(item.Url, ct);
+        if (!fetched.IsSuccess || !fetched.CurrentPriceCents.HasValue)
+        {
+            await _repo.RecordCheckErrorAsync(itemId, nowUtc, fetched.ErrorMessage ?? "Check failed.", ct);
+            StateChanged?.Invoke();
+            return false;
+        }
+
+        var newPrice = fetched.CurrentPriceCents.Value;
+        var previousPrice = item.CurrentPriceCents;
+        var previousLowest = item.LowestPriceCents;
+        var lastNotifiedPrice = item.LastNotifiedPriceCents;
+        var settings = await _repo.GetSettingsAsync(ct);
+
+        NotificationKind? alertKind = null;
+        int alertOldPrice = 0;
+
+        if (previousLowest.HasValue && newPrice < previousLowest.Value)
+        {
+            alertKind = NotificationKind.HistoricalLow;
+            alertOldPrice = previousLowest.Value;
+            lastNotifiedPrice = newPrice;
+        }
+        else if (!settings.HistoricalLowOnly
+                 && previousPrice.HasValue
+                 && newPrice < previousPrice.Value
+                 && newPrice != lastNotifiedPrice)
+        {
+            alertKind = NotificationKind.PriceDrop;
+            alertOldPrice = previousPrice.Value;
+            lastNotifiedPrice = newPrice;
+        }
+        else if (lastNotifiedPrice.HasValue && newPrice > lastNotifiedPrice.Value)
+        {
+            lastNotifiedPrice = null;
+        }
+
+        var updatedLowest = previousLowest.HasValue
+            ? Math.Min(previousLowest.Value, newPrice)
+            : newPrice;
+
+        var title = string.IsNullOrWhiteSpace(fetched.Title) ? item.Title : fetched.Title;
+        var imageUrl = string.IsNullOrWhiteSpace(fetched.ImageUrl) ? item.ImageUrl : fetched.ImageUrl;
+
+        await _repo.UpdateItemPriceStateAsync(
+            itemId: item.Id,
+            title: title,
+            imageUrl: imageUrl,
+            currentPriceCents: newPrice,
+            originalPriceCents: fetched.OriginalPriceCents,
+            discountPercent: fetched.DiscountPercent,
+            lowestPriceCents: updatedLowest,
+            lastNotifiedPriceCents: lastNotifiedPrice,
+            checkedUtc: nowUtc,
+            lastError: null,
+            ct: ct);
+
+        var localDate = DateOnly.FromDateTime(_timeProvider.GetLocalNow().DateTime);
+        await _repo.UpsertDailyPriceAsync(item.Id, localDate, newPrice, fetched.OriginalPriceCents, nowUtc, ct);
+
+        if (alertKind.HasValue)
+        {
+            await _repo.InsertNotificationAsync(
+                item.Id,
+                alertKind.Value,
+                alertOldPrice,
+                newPrice,
+                fetched.DiscountPercent,
+                nowUtc,
+                ct);
+
+            var updatedItem = item with
+            {
+                Title = title,
+                ImageUrl = imageUrl,
+                CurrentPriceCents = newPrice,
+                OriginalPriceCents = fetched.OriginalPriceCents,
+                DiscountPercent = fetched.DiscountPercent,
+                LowestPriceCents = updatedLowest,
+                LastNotifiedPriceCents = lastNotifiedPrice,
+                LastCheckedUtc = nowUtc,
+                LastError = null
+            };
+
+            _toastNotifier.ShowPriceAlert(updatedItem, alertKind.Value, alertOldPrice, newPrice, fetched.DiscountPercent);
+        }
+
+        StateChanged?.Invoke();
+        return true;
+    }
+
+    public async Task CheckDueItemsAsync(bool forceAll, TimeSpan? delayBetweenItems = null, CancellationToken ct = default)
+    {
+        var items = await _repo.GetAllItemsAsync(ct);
+        if (items.Count == 0)
+        {
+            return;
+        }
+
+        var settings = await _repo.GetSettingsAsync(ct);
+        var interval = TimeSpan.FromHours(Math.Max(1, settings.CheckIntervalHours));
+        var nowUtc = _timeProvider.GetUtcNow();
+
+        var dueItems = forceAll
+            ? items
+            : items.Where(i => !i.LastCheckedUtc.HasValue || (nowUtc - i.LastCheckedUtc.Value) >= interval).ToList();
+
+        for (var i = 0; i < dueItems.Count; i++)
+        {
+            ct.ThrowIfCancellationRequested();
+            await CheckItemAsync(dueItems[i].Id, ct);
+
+            if (i < dueItems.Count - 1)
+            {
+                var delay = delayBetweenItems ?? TimeSpan.FromSeconds(Random.Shared.Next(3, 7));
+                if (delay > TimeSpan.Zero)
+                {
+                    await Task.Delay(delay, ct);
+                }
+            }
+        }
+    }
+}
