@@ -1,0 +1,393 @@
+using System.Globalization;
+using DiscountReminder.Core.Models;
+using Microsoft.Data.Sqlite;
+
+namespace DiscountReminder.Core.Storage;
+
+public sealed class DiscountRepository
+{
+    private readonly string _connectionString;
+
+    public DiscountRepository(string connectionString)
+    {
+        _connectionString = connectionString;
+    }
+
+    private async Task<SqliteConnection> OpenConnectionAsync(CancellationToken ct)
+    {
+        var conn = new SqliteConnection(_connectionString);
+        await conn.OpenAsync(ct);
+        await using var pragma = conn.CreateCommand();
+        pragma.CommandText = "PRAGMA foreign_keys = ON;";
+        await pragma.ExecuteNonQueryAsync(ct);
+        return conn;
+    }
+
+    public async Task<TrackedItem?> GetItemByExternalIdAsync(string shopId, string externalId, CancellationToken ct = default)
+    {
+        await using var conn = await OpenConnectionAsync(ct);
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT * FROM tracked_items WHERE shop_id = $shop_id AND external_id = $external_id;";
+        cmd.Parameters.AddWithValue("$shop_id", shopId);
+        cmd.Parameters.AddWithValue("$external_id", externalId);
+
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        return await reader.ReadAsync(ct) ? ReadTrackedItem(reader) : null;
+    }
+
+    public async Task<TrackedItem?> GetItemByIdAsync(long id, CancellationToken ct = default)
+    {
+        await using var conn = await OpenConnectionAsync(ct);
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT * FROM tracked_items WHERE id = $id;";
+        cmd.Parameters.AddWithValue("$id", id);
+
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        return await reader.ReadAsync(ct) ? ReadTrackedItem(reader) : null;
+    }
+
+    public async Task<IReadOnlyList<TrackedItem>> GetAllItemsAsync(CancellationToken ct = default)
+    {
+        await using var conn = await OpenConnectionAsync(ct);
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT * FROM tracked_items ORDER BY id DESC;";
+
+        var list = new List<TrackedItem>();
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct))
+        {
+            list.Add(ReadTrackedItem(reader));
+        }
+
+        return list;
+    }
+
+    public async Task<long> InsertItemAsync(TrackedItem item, CancellationToken ct = default)
+    {
+        await using var conn = await OpenConnectionAsync(ct);
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            INSERT INTO tracked_items (
+                shop_id, external_id, url, title, image_url, currency,
+                current_price_cents, original_price_cents, discount_percent,
+                lowest_price_cents, last_notified_price_cents, last_checked_utc,
+                last_error, created_utc
+            ) VALUES (
+                $shop_id, $external_id, $url, $title, $image_url, $currency,
+                $current_price_cents, $original_price_cents, $discount_percent,
+                $lowest_price_cents, $last_notified_price_cents, $last_checked_utc,
+                $last_error, $created_utc
+            );
+            SELECT last_insert_rowid();
+            """;
+
+        cmd.Parameters.AddWithValue("$shop_id", item.ShopId);
+        cmd.Parameters.AddWithValue("$external_id", item.ExternalId);
+        cmd.Parameters.AddWithValue("$url", item.Url);
+        cmd.Parameters.AddWithValue("$title", item.Title);
+        cmd.Parameters.AddWithValue("$image_url", (object?)item.ImageUrl ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$currency", item.Currency);
+        cmd.Parameters.AddWithValue("$current_price_cents", (object?)item.CurrentPriceCents ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$original_price_cents", (object?)item.OriginalPriceCents ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$discount_percent", (object?)item.DiscountPercent ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$lowest_price_cents", (object?)item.LowestPriceCents ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$last_notified_price_cents", (object?)item.LastNotifiedPriceCents ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$last_checked_utc", (object?)item.LastCheckedUtc?.ToString("O") ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$last_error", (object?)item.LastError ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$created_utc", item.CreatedUtc.ToString("O"));
+
+        var result = await cmd.ExecuteScalarAsync(ct);
+        return Convert.ToInt64(result, CultureInfo.InvariantCulture);
+    }
+
+    public async Task UpdateItemPriceStateAsync(
+        long itemId,
+        string title,
+        string? imageUrl,
+        int? currentPriceCents,
+        int? originalPriceCents,
+        int? discountPercent,
+        int? lowestPriceCents,
+        int? lastNotifiedPriceCents,
+        DateTimeOffset checkedUtc,
+        string? lastError,
+        CancellationToken ct = default)
+    {
+        await using var conn = await OpenConnectionAsync(ct);
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            UPDATE tracked_items
+            SET title = $title,
+                image_url = $image_url,
+                current_price_cents = $current_price_cents,
+                original_price_cents = $original_price_cents,
+                discount_percent = $discount_percent,
+                lowest_price_cents = $lowest_price_cents,
+                last_notified_price_cents = $last_notified_price_cents,
+                last_checked_utc = $last_checked_utc,
+                last_error = $last_error
+            WHERE id = $id;
+            """;
+
+        cmd.Parameters.AddWithValue("$id", itemId);
+        cmd.Parameters.AddWithValue("$title", title);
+        cmd.Parameters.AddWithValue("$image_url", (object?)imageUrl ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$current_price_cents", (object?)currentPriceCents ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$original_price_cents", (object?)originalPriceCents ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$discount_percent", (object?)discountPercent ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$lowest_price_cents", (object?)lowestPriceCents ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$last_notified_price_cents", (object?)lastNotifiedPriceCents ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$last_checked_utc", checkedUtc.ToString("O"));
+        cmd.Parameters.AddWithValue("$last_error", (object?)lastError ?? DBNull.Value);
+
+        await cmd.ExecuteNonQueryAsync(ct);
+    }
+
+    public async Task RecordCheckErrorAsync(long itemId, DateTimeOffset checkedUtc, string errorMessage, CancellationToken ct = default)
+    {
+        await using var conn = await OpenConnectionAsync(ct);
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            UPDATE tracked_items
+            SET last_checked_utc = $last_checked_utc,
+                last_error = $last_error
+            WHERE id = $id;
+            """;
+
+        cmd.Parameters.AddWithValue("$id", itemId);
+        cmd.Parameters.AddWithValue("$last_checked_utc", checkedUtc.ToString("O"));
+        cmd.Parameters.AddWithValue("$last_error", errorMessage);
+
+        await cmd.ExecuteNonQueryAsync(ct);
+    }
+
+    public async Task DeleteItemAsync(long itemId, CancellationToken ct = default)
+    {
+        await using var conn = await OpenConnectionAsync(ct);
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = "DELETE FROM tracked_items WHERE id = $id;";
+        cmd.Parameters.AddWithValue("$id", itemId);
+        await cmd.ExecuteNonQueryAsync(ct);
+    }
+
+    public async Task UpsertDailyPriceAsync(
+        long itemId,
+        DateOnly localDate,
+        int priceCents,
+        int? originalPriceCents,
+        DateTimeOffset recordedUtc,
+        CancellationToken ct = default)
+    {
+        await using var conn = await OpenConnectionAsync(ct);
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            INSERT INTO price_history (item_id, recorded_date, price_cents, original_price_cents, recorded_utc)
+            VALUES ($item_id, $recorded_date, $price_cents, $original_price_cents, $recorded_utc)
+            ON CONFLICT(item_id, recorded_date) DO UPDATE SET
+                price_cents = excluded.price_cents,
+                original_price_cents = excluded.original_price_cents,
+                recorded_utc = excluded.recorded_utc;
+            """;
+
+        cmd.Parameters.AddWithValue("$item_id", itemId);
+        cmd.Parameters.AddWithValue("$recorded_date", localDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+        cmd.Parameters.AddWithValue("$price_cents", priceCents);
+        cmd.Parameters.AddWithValue("$original_price_cents", (object?)originalPriceCents ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$recorded_utc", recordedUtc.ToString("O"));
+
+        await cmd.ExecuteNonQueryAsync(ct);
+    }
+
+    public async Task<IReadOnlyList<PricePoint>> GetPriceHistoryAsync(long itemId, CancellationToken ct = default)
+    {
+        await using var conn = await OpenConnectionAsync(ct);
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            SELECT id, item_id, recorded_date, price_cents, original_price_cents, recorded_utc
+            FROM price_history
+            WHERE item_id = $item_id
+            ORDER BY recorded_date ASC;
+            """;
+        cmd.Parameters.AddWithValue("$item_id", itemId);
+
+        var list = new List<PricePoint>();
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct))
+        {
+            list.Add(new PricePoint(
+                reader.GetInt64(0),
+                reader.GetInt64(1),
+                DateOnly.ParseExact(reader.GetString(2), "yyyy-MM-dd", CultureInfo.InvariantCulture),
+                reader.GetInt32(3),
+                reader.IsDBNull(4) ? null : reader.GetInt32(4),
+                DateTimeOffset.Parse(reader.GetString(5), CultureInfo.InvariantCulture)));
+        }
+
+        return list;
+    }
+
+    public async Task<long> InsertNotificationAsync(
+        long itemId,
+        NotificationKind kind,
+        int oldPriceCents,
+        int newPriceCents,
+        int? discountPercent,
+        DateTimeOffset createdUtc,
+        CancellationToken ct = default)
+    {
+        await using var conn = await OpenConnectionAsync(ct);
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            INSERT INTO notifications (item_id, kind, old_price_cents, new_price_cents, discount_percent, is_read, created_utc)
+            VALUES ($item_id, $kind, $old_price_cents, $new_price_cents, $discount_percent, 0, $created_utc);
+            SELECT last_insert_rowid();
+            """;
+
+        cmd.Parameters.AddWithValue("$item_id", itemId);
+        cmd.Parameters.AddWithValue("$kind", kind == NotificationKind.HistoricalLow ? "historical_low" : "price_drop");
+        cmd.Parameters.AddWithValue("$old_price_cents", oldPriceCents);
+        cmd.Parameters.AddWithValue("$new_price_cents", newPriceCents);
+        cmd.Parameters.AddWithValue("$discount_percent", (object?)discountPercent ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$created_utc", createdUtc.ToString("O"));
+
+        var result = await cmd.ExecuteScalarAsync(ct);
+        return Convert.ToInt64(result, CultureInfo.InvariantCulture);
+    }
+
+    public async Task<IReadOnlyList<DealNotification>> GetNotificationsAsync(int limit = 50, CancellationToken ct = default)
+    {
+        await using var conn = await OpenConnectionAsync(ct);
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            SELECT n.id, n.item_id, t.title, t.url, n.kind, n.old_price_cents, n.new_price_cents, n.discount_percent, n.is_read, n.created_utc
+            FROM notifications n
+            INNER JOIN tracked_items t ON t.id = n.item_id
+            ORDER BY n.id DESC
+            LIMIT $limit;
+            """;
+        cmd.Parameters.AddWithValue("$limit", limit);
+
+        var list = new List<DealNotification>();
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct))
+        {
+            var kind = reader.GetString(4) == "historical_low"
+                ? NotificationKind.HistoricalLow
+                : NotificationKind.PriceDrop;
+
+            list.Add(new DealNotification(
+                reader.GetInt64(0),
+                reader.GetInt64(1),
+                reader.GetString(2),
+                reader.GetString(3),
+                kind,
+                reader.GetInt32(5),
+                reader.GetInt32(6),
+                reader.IsDBNull(7) ? null : reader.GetInt32(7),
+                reader.GetInt32(8) != 0,
+                DateTimeOffset.Parse(reader.GetString(9), CultureInfo.InvariantCulture)));
+        }
+
+        return list;
+    }
+
+    public async Task<int> GetUnreadNotificationCountAsync(CancellationToken ct = default)
+    {
+        await using var conn = await OpenConnectionAsync(ct);
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT COUNT(*) FROM notifications WHERE is_read = 0;";
+        var result = await cmd.ExecuteScalarAsync(ct);
+        return Convert.ToInt32(result, CultureInfo.InvariantCulture);
+    }
+
+    public async Task MarkNotificationReadAsync(long notificationId, CancellationToken ct = default)
+    {
+        await using var conn = await OpenConnectionAsync(ct);
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = "UPDATE notifications SET is_read = 1 WHERE id = $id;";
+        cmd.Parameters.AddWithValue("$id", notificationId);
+        await cmd.ExecuteNonQueryAsync(ct);
+    }
+
+    public async Task MarkAllNotificationsReadAsync(CancellationToken ct = default)
+    {
+        await using var conn = await OpenConnectionAsync(ct);
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = "UPDATE notifications SET is_read = 1 WHERE is_read = 0;";
+        await cmd.ExecuteNonQueryAsync(ct);
+    }
+
+    public async Task<AppSettings> GetSettingsAsync(CancellationToken ct = default)
+    {
+        await using var conn = await OpenConnectionAsync(ct);
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT key, value FROM app_settings;";
+
+        var dict = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct))
+        {
+            dict[reader.GetString(0)] = reader.GetString(1);
+        }
+
+        var interval = dict.TryGetValue("check_interval_hours", out var iv) && int.TryParse(iv, out var parsedIv) && parsedIv > 0
+            ? parsedIv
+            : 24;
+
+        var theme = dict.TryGetValue("theme", out var tv) && Enum.TryParse<AppThemePreference>(tv, true, out var parsedTheme)
+            ? parsedTheme
+            : AppThemePreference.System;
+
+        var historicalLowOnly = dict.TryGetValue("historical_low_only", out var hlv) && bool.TryParse(hlv, out var parsedHl) && parsedHl;
+
+        return new AppSettings(interval, theme, historicalLowOnly);
+    }
+
+    public async Task SaveSettingsAsync(AppSettings settings, CancellationToken ct = default)
+    {
+        await using var conn = await OpenConnectionAsync(ct);
+        await using var tx = await conn.BeginTransactionAsync(ct);
+
+        await UpsertSettingAsync(conn, tx, "check_interval_hours", settings.CheckIntervalHours.ToString(CultureInfo.InvariantCulture), ct);
+        await UpsertSettingAsync(conn, tx, "theme", settings.Theme.ToString(), ct);
+        await UpsertSettingAsync(conn, tx, "historical_low_only", settings.HistoricalLowOnly ? "true" : "false", ct);
+
+        await tx.CommitAsync(ct);
+    }
+
+    private static async Task UpsertSettingAsync(
+        SqliteConnection conn,
+        System.Data.Common.DbTransaction tx,
+        string key,
+        string value,
+        CancellationToken ct)
+    {
+        await using var cmd = conn.CreateCommand();
+        cmd.Transaction = (SqliteTransaction)tx;
+        cmd.CommandText = """
+            INSERT INTO app_settings (key, value) VALUES ($key, $value)
+            ON CONFLICT(key) DO UPDATE SET value = excluded.value;
+            """;
+        cmd.Parameters.AddWithValue("$key", key);
+        cmd.Parameters.AddWithValue("$value", value);
+        await cmd.ExecuteNonQueryAsync(ct);
+    }
+
+    private static TrackedItem ReadTrackedItem(SqliteDataReader reader) =>
+        new(
+            Id: reader.GetInt64(0),
+            ShopId: reader.GetString(1),
+            ExternalId: reader.GetString(2),
+            Url: reader.GetString(3),
+            Title: reader.GetString(4),
+            ImageUrl: reader.IsDBNull(5) ? null : reader.GetString(5),
+            Currency: reader.GetString(6),
+            CurrentPriceCents: reader.IsDBNull(7) ? null : reader.GetInt32(7),
+            OriginalPriceCents: reader.IsDBNull(8) ? null : reader.GetInt32(8),
+            DiscountPercent: reader.IsDBNull(9) ? null : reader.GetInt32(9),
+            LowestPriceCents: reader.IsDBNull(10) ? null : reader.GetInt32(10),
+            LastNotifiedPriceCents: reader.IsDBNull(11) ? null : reader.GetInt32(11),
+            LastCheckedUtc: reader.IsDBNull(12) ? null : DateTimeOffset.Parse(reader.GetString(12), CultureInfo.InvariantCulture),
+            LastError: reader.IsDBNull(13) ? null : reader.GetString(13),
+            CreatedUtc: DateTimeOffset.Parse(reader.GetString(14), CultureInfo.InvariantCulture));
+}
