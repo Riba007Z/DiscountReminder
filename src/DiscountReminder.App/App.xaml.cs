@@ -4,7 +4,6 @@ using System.Net;
 using System.Net.Http;
 using System.Threading;
 using System.Windows;
-using System.Windows.Controls;
 using DiscountReminder.App.Services;
 using DiscountReminder.App.ViewModels;
 using DiscountReminder.App.Views;
@@ -16,23 +15,24 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Toolkit.Uwp.Notifications;
 using Wpf.Ui.Appearance;
 using Wpf.Ui.Controls;
-using Wpf.Ui.Tray.Controls;
-using MenuItem = Wpf.Ui.Controls.MenuItem;
+using Application = System.Windows.Application;
+using Forms = System.Windows.Forms;
 
 namespace DiscountReminder.App;
 
 public partial class App : Application
 {
-    private const string MutexName = "Global\\DiscountReminder_SingleInstance_Mutex";
-    private const string ActivationEventName = "Global\\DiscountReminder_Activate_Event";
+    private const string MutexName = "Local\\DiscountReminder_SingleInstance_Mutex";
+    private const string ActivationEventName = "Local\\DiscountReminder_Activate_Event";
 
     private Mutex? _singleInstanceMutex;
     private EventWaitHandle? _activationEvent;
     private CancellationTokenSource? _activationCts;
     private ServiceProvider? _services;
-    private NotifyIcon? _trayIcon;
+    private Forms.NotifyIcon? _trayIcon;
+    private System.Drawing.Icon? _currentTrayIconHandle;
     private FlyoutWindow? _flyoutWindow;
-    private MenuItem? _startupMenuItem;
+    private Forms.ToolStripMenuItem? _startupMenuItem;
 
     protected override async void OnStartup(StartupEventArgs e)
     {
@@ -111,12 +111,12 @@ public partial class App : Application
         var startupService = _services!.GetRequiredService<StartupRegistrationService>();
         var checkService = _services!.GetRequiredService<PriceCheckService>();
 
-        var contextMenu = new ContextMenu();
+        var contextMenu = new Forms.ContextMenuStrip();
 
-        var openItem = new MenuItem { Header = "Open DiscountReminder" };
-        openItem.Click += (_, _) => _flyoutWindow?.ShowFlyout();
+        var openItem = new Forms.ToolStripMenuItem("Open DiscountReminder");
+        openItem.Click += (_, _) => Dispatcher.Invoke(() => _flyoutWindow?.ShowFlyout());
 
-        var checkNowItem = new MenuItem { Header = "Check Prices Now" };
+        var checkNowItem = new Forms.ToolStripMenuItem("Check Prices Now");
         checkNowItem.Click += async (_, _) =>
         {
             try
@@ -129,39 +129,42 @@ public partial class App : Application
             }
         };
 
-        _startupMenuItem = new MenuItem
+        _startupMenuItem = new Forms.ToolStripMenuItem("Start with Windows")
         {
-            Header = "Start with Windows",
-            IsCheckable = true,
-            IsChecked = startupService.IsEnabled()
+            CheckOnClick = true,
+            Checked = startupService.IsEnabled()
         };
-        _startupMenuItem.Click += (_, _) =>
+        _startupMenuItem.CheckedChanged += (_, _) =>
         {
-            startupService.SetEnabled(_startupMenuItem.IsChecked);
+            startupService.SetEnabled(_startupMenuItem.Checked);
         };
 
-        var exitItem = new MenuItem { Header = "Exit" };
-        exitItem.Click += (_, _) => Shutdown();
+        var exitItem = new Forms.ToolStripMenuItem("Exit");
+        exitItem.Click += (_, _) => Dispatcher.Invoke(Shutdown);
 
         contextMenu.Items.Add(openItem);
         contextMenu.Items.Add(checkNowItem);
-        contextMenu.Items.Add(new Separator());
+        contextMenu.Items.Add(new Forms.ToolStripSeparator());
         contextMenu.Items.Add(_startupMenuItem);
-        contextMenu.Items.Add(new Separator());
+        contextMenu.Items.Add(new Forms.ToolStripSeparator());
         contextMenu.Items.Add(exitItem);
 
-        _trayIcon = new NotifyIcon
+        _currentTrayIconHandle = TrayIconBadgeRenderer.CreateTrayIcon(0);
+        _trayIcon = new Forms.NotifyIcon
         {
-            TooltipText = "DiscountReminder",
-            Icon = TrayIconBadgeRenderer.CreateTrayImage(0),
-            Menu = contextMenu,
-            FocusOnLeftClick = false
+            Text = "DiscountReminder",
+            Icon = _currentTrayIconHandle,
+            ContextMenuStrip = contextMenu,
+            Visible = true
         };
 
-#pragma warning disable CS8622
-        _trayIcon.LeftClick += (NotifyIcon _, RoutedEventArgs _) => _flyoutWindow?.ToggleFlyout();
-#pragma warning restore CS8622
-        _trayIcon.Register();
+        _trayIcon.MouseClick += (_, args) =>
+        {
+            if (args.Button == Forms.MouseButtons.Left)
+            {
+                Dispatcher.Invoke(() => _flyoutWindow?.ToggleFlyout());
+            }
+        };
     }
 
     public void UpdateTrayBadge(int unreadCount)
@@ -173,10 +176,16 @@ public partial class App : Application
                 return;
             }
 
-            _trayIcon.Icon = TrayIconBadgeRenderer.CreateTrayImage(unreadCount);
-            _trayIcon.TooltipText = unreadCount > 0
+            var nextIcon = TrayIconBadgeRenderer.CreateTrayIcon(unreadCount);
+            var oldIcon = _currentTrayIconHandle;
+            _currentTrayIconHandle = nextIcon;
+            _trayIcon.Icon = nextIcon;
+            oldIcon?.Dispose();
+
+            var text = unreadCount > 0
                 ? $"DiscountReminder ({unreadCount} unread deal{(unreadCount == 1 ? "" : "s")})"
                 : "DiscountReminder";
+            _trayIcon.Text = text.Length <= 63 ? text : text[..63];
         });
     }
 
@@ -203,9 +212,11 @@ public partial class App : Application
         ToastNotificationManagerCompat.OnActivated += toastArgs =>
         {
             var args = ToastArguments.Parse(toastArgs.Argument);
-            if (args.TryGetValue("url", out var url) && Uri.TryCreate(url, UriKind.Absolute, out _))
+            if (args.TryGetValue("url", out var url)
+                && Uri.TryCreate(url, UriKind.Absolute, out var uri)
+                && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps))
             {
-                Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+                Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true });
             }
             else
             {
@@ -250,10 +261,17 @@ public partial class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         _activationCts?.Cancel();
-        _activationCts?.Dispose();
-        _activationEvent?.Dispose();
 
-        _trayIcon?.Unregister();
+        if (_trayIcon is not null)
+        {
+            _trayIcon.Visible = false;
+            _trayIcon.Dispose();
+            _trayIcon = null;
+        }
+
+        _currentTrayIconHandle?.Dispose();
+        _currentTrayIconHandle = null;
+
         _services?.Dispose();
         _singleInstanceMutex?.Dispose();
 

@@ -488,7 +488,7 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
 
     private void OnServiceStateChanged()
     {
-        Application.Current?.Dispatcher.BeginInvoke(async () =>
+        System.Windows.Application.Current?.Dispatcher.BeginInvoke(async () =>
         {
             try
             {

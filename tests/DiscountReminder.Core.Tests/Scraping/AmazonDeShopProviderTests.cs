@@ -100,6 +100,33 @@ public sealed class AmazonDeShopProviderTests
     }
 
     [Fact]
+    public void ParseHtml_EmptyPriceToPayOffscreen_FallsBackToWholeFractionAndApexValue()
+    {
+        const string html = """
+            <html><body>
+              <span id="productTitle">Logitech MX Keys Mini Wireless Keyboard</span>
+              <img id="landingImage" src="https://m.media-amazon.com/images/I/mxkeys.jpg" />
+              <div id="corePriceDisplay_desktop_feature_div">
+                <span class="a-price priceToPay">
+                  <span class="a-offscreen"> </span>
+                  <span aria-hidden="true">
+                    <span class="a-price-whole">78<span class="a-price-decimal">,</span></span>
+                    <span class="a-price-fraction">30</span>
+                    <span class="a-price-symbol">€</span>
+                  </span>
+                </span>
+              </div>
+            </body></html>
+            """;
+
+        var result = _provider.ParseHtml(html);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("Logitech MX Keys Mini Wireless Keyboard", result.Title);
+        Assert.Equal(7830, result.CurrentPriceCents);
+    }
+
+    [Fact]
     public void ParseHtml_DetectsCaptchaPage_ReturnsRateLimitedOrBlocked()
     {
         const string html = """

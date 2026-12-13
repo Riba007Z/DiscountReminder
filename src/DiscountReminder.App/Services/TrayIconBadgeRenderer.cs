@@ -1,7 +1,8 @@
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Text;
 using System.Globalization;
-using System.Windows;
-using System.Windows.Media;
-using System.Windows.Media.Imaging;
+using System.Runtime.InteropServices;
 
 namespace DiscountReminder.App.Services;
 
@@ -9,49 +10,69 @@ public static class TrayIconBadgeRenderer
 {
     private static readonly Uri BaseIconUri = new("pack://application:,,,/Assets/app.ico", UriKind.Absolute);
 
-    public static ImageSource CreateTrayImage(int unreadCount)
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool DestroyIcon(IntPtr hIcon);
+
+    public static Icon CreateTrayIcon(int unreadCount)
     {
-        var baseIcon = BitmapFrame.Create(BaseIconUri);
+        using var baseStream = System.Windows.Application.GetResourceStream(BaseIconUri)?.Stream;
+        using var baseIcon = baseStream is not null
+            ? new Icon(baseStream, new Size(32, 32))
+            : SystemIcons.Application;
+
         if (unreadCount <= 0)
         {
-            return baseIcon;
+            return (Icon)baseIcon.Clone();
         }
 
         const int size = 32;
-        var visual = new DrawingVisual();
-
-        using (var dc = visual.RenderOpen())
+        using var bmp = new Bitmap(size, size, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+        using (var g = Graphics.FromImage(bmp))
         {
-            dc.DrawImage(baseIcon, new Rect(0, 0, size, size));
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+            g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+            g.Clear(Color.Transparent);
+            g.DrawIcon(baseIcon, new Rectangle(0, 0, size, size));
 
             var label = unreadCount > 9 ? "9+" : unreadCount.ToString(CultureInfo.InvariantCulture);
-            var badgeBrush = new SolidColorBrush(Color.FromRgb(239, 68, 68));
-            var borderPen = new Pen(Brushes.White, 1.5);
+            var badgeW = label.Length > 1 ? 19 : 16;
+            const int badgeH = 16;
+            var rect = new RectangleF(size - badgeW, 0, badgeW, badgeH);
 
-            var badgeWidth = label.Length > 1 ? 18 : 15;
-            var badgeHeight = 15;
-            var badgeRect = new Rect(size - badgeWidth, 0, badgeWidth, badgeHeight);
-            dc.DrawRoundedRectangle(badgeBrush, borderPen, badgeRect, 7.5, 7.5);
+            using var path = CreateRoundedRect(rect, 7.5f);
+            using var fill = new SolidBrush(Color.FromArgb(239, 68, 68));
+            using var pen = new Pen(Color.White, 1.5f);
+            g.FillPath(fill, path);
+            g.DrawPath(pen, path);
 
-            var countText = new FormattedText(
-                label,
-                CultureInfo.InvariantCulture,
-                FlowDirection.LeftToRight,
-                new Typeface(new FontFamily("Segoe UI"), FontStyles.Normal, FontWeights.Bold, FontStretches.Normal),
-                label.Length > 1 ? 9 : 10,
-                Brushes.White,
-                1.0);
-
-            dc.DrawText(
-                countText,
-                new Point(
-                    badgeRect.X + (badgeRect.Width - countText.Width) / 2.0,
-                    badgeRect.Y + (badgeRect.Height - countText.Height) / 2.0 - 0.5));
+            using var font = new Font("Segoe UI", label.Length > 1 ? 8.5f : 10f, FontStyle.Bold, GraphicsUnit.Pixel);
+            using var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+            g.DrawString(label, font, Brushes.White, rect, sf);
         }
 
-        var bitmap = new RenderTargetBitmap(size, size, 96, 96, PixelFormats.Pbgra32);
-        bitmap.Render(visual);
-        bitmap.Freeze();
-        return bitmap;
+        var hIcon = bmp.GetHicon();
+        try
+        {
+            using var temp = Icon.FromHandle(hIcon);
+            return (Icon)temp.Clone();
+        }
+        finally
+        {
+            DestroyIcon(hIcon);
+        }
+    }
+
+    private static GraphicsPath CreateRoundedRect(RectangleF r, float radius)
+    {
+        var d = radius * 2;
+        var path = new GraphicsPath();
+        path.AddArc(r.X, r.Y, d, d, 180, 90);
+        path.AddArc(r.Right - d, r.Y, d, d, 270, 90);
+        path.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
+        path.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
+        path.CloseFigure();
+        return path;
     }
 }

@@ -142,14 +142,7 @@ public sealed partial class AmazonDeShopProvider : IShopProvider
             imageUrl = imageEl?.GetAttribute("src");
         }
 
-        var currentPriceText =
-            doc.QuerySelector("#corePriceDisplay_desktop_feature_div .priceToPay .a-offscreen")?.TextContent
-            ?? doc.QuerySelector("#corePriceDisplay_desktop_feature_div .a-price .a-offscreen")?.TextContent
-            ?? doc.QuerySelector("#corePrice_feature_div .a-price .a-offscreen")?.TextContent
-            ?? doc.QuerySelector("#priceblock_dealprice")?.TextContent
-            ?? doc.QuerySelector("#priceblock_ourprice")?.TextContent;
-
-        var currentPriceCents = GermanPriceParser.TryParseToCents(currentPriceText);
+        var currentPriceCents = ExtractCurrentPriceCents(doc);
         if (!currentPriceCents.HasValue)
         {
             var availability = doc.QuerySelector("#availability")?.TextContent ?? string.Empty;
@@ -162,12 +155,13 @@ public sealed partial class AmazonDeShopProvider : IShopProvider
             return ProductFetchResult.Failure(FetchErrorKind.Unavailable, "Price not currently listed on Amazon.de.");
         }
 
-        var originalPriceText =
-            doc.QuerySelector("#corePriceDisplay_desktop_feature_div .basisPrice .a-offscreen")?.TextContent
-            ?? doc.QuerySelector("#corePriceDisplay_desktop_feature_div .a-text-price .a-offscreen")?.TextContent
-            ?? doc.QuerySelector("#corePrice_feature_div .a-text-price .a-offscreen")?.TextContent;
-
-        var originalPriceCents = GermanPriceParser.TryParseToCents(originalPriceText);
+        var originalPriceCents = ExtractFirstValidPriceCents(doc,
+        [
+            "#corePriceDisplay_desktop_feature_div .basisPrice .a-offscreen",
+            "#corePriceDisplay_desktop_feature_div .a-text-price .a-offscreen",
+            "#corePrice_feature_div .basisPrice .a-offscreen",
+            "#corePrice_feature_div .a-text-price .a-offscreen"
+        ]);
         int? discountPercent = null;
 
         if (originalPriceCents.HasValue && originalPriceCents.Value > currentPriceCents.Value)
@@ -189,6 +183,73 @@ public sealed partial class AmazonDeShopProvider : IShopProvider
             originalPriceCents: originalPriceCents,
             discountPercent: discountPercent,
             currency: "EUR");
+    }
+
+    private static int? ExtractCurrentPriceCents(AngleSharp.Html.Dom.IHtmlDocument doc)
+    {
+        var offscreenPrice = ExtractFirstValidPriceCents(doc,
+        [
+            "#corePriceDisplay_desktop_feature_div .apex-pricetopay-value .a-offscreen",
+            "#corePriceDisplay_desktop_feature_div .priceToPay .a-offscreen",
+            "#corePrice_feature_div .apex-pricetopay-value .a-offscreen",
+            "#corePriceDisplay_desktop_feature_div .a-price:not(.a-text-price) .a-offscreen",
+            "#corePrice_feature_div .a-price:not(.a-text-price) .a-offscreen",
+            "#priceblock_dealprice",
+            "#priceblock_ourprice"
+        ]);
+
+        if (offscreenPrice.HasValue)
+        {
+            return offscreenPrice;
+        }
+
+        // Fallback for Amazon's split whole + fraction markup when .a-offscreen is blank
+        foreach (var containerSelector in new[]
+        {
+            "#corePriceDisplay_desktop_feature_div .priceToPay",
+            "#corePriceDisplay_desktop_feature_div .apex-pricetopay-value",
+            "#corePrice_feature_div .apex-pricetopay-value",
+            "#corePriceDisplay_desktop_feature_div .a-price:not(.a-text-price)",
+            "#corePrice_feature_div .a-price:not(.a-text-price)"
+        })
+        {
+            var container = doc.QuerySelector(containerSelector);
+            if (container is null)
+            {
+                continue;
+            }
+
+            var whole = container.QuerySelector(".a-price-whole")?.TextContent.Trim().TrimEnd(',', '.');
+            var fraction = container.QuerySelector(".a-price-fraction")?.TextContent.Trim();
+            if (!string.IsNullOrWhiteSpace(whole))
+            {
+                var combined = string.IsNullOrWhiteSpace(fraction) ? whole : $"{whole},{fraction}";
+                var parsed = GermanPriceParser.TryParseToCents(combined);
+                if (parsed.HasValue)
+                {
+                    return parsed;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private static int? ExtractFirstValidPriceCents(AngleSharp.Html.Dom.IHtmlDocument doc, string[] selectors)
+    {
+        foreach (var selector in selectors)
+        {
+            foreach (var el in doc.QuerySelectorAll(selector))
+            {
+                var parsed = GermanPriceParser.TryParseToCents(el.TextContent);
+                if (parsed.HasValue)
+                {
+                    return parsed;
+                }
+            }
+        }
+
+        return null;
     }
 
     [GeneratedRegex(@"/(?:dp|gp/product|gp/aw/d)/([A-Za-z0-9]{10})(?:[/?#]|$)", RegexOptions.IgnoreCase)]
