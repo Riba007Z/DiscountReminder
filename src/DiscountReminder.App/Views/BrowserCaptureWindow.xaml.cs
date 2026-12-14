@@ -15,6 +15,7 @@ public partial class BrowserCaptureWindow : FluentWindow
     private readonly string _initialUrl;
     private readonly AmazonDeShopProvider _amazonProvider;
     private readonly UniversalShopProvider _universalProvider;
+    private readonly bool _preserveExistingTitle;
 
     private string? _capturedImageUrl;
     private int? _capturedOriginalPriceCents;
@@ -23,7 +24,8 @@ public partial class BrowserCaptureWindow : FluentWindow
     public BrowserCaptureWindow(
         string url,
         AmazonDeShopProvider amazonProvider,
-        UniversalShopProvider universalProvider)
+        UniversalShopProvider universalProvider,
+        TrackedItem? existingItem = null)
     {
         _initialUrl = NormalizeUrl(url);
         _amazonProvider = amazonProvider;
@@ -31,6 +33,16 @@ public partial class BrowserCaptureWindow : FluentWindow
 
         InitializeComponent();
         UrlLabel.Text = _initialUrl;
+
+        if (existingItem is not null)
+        {
+            TitleInput.Text = existingItem.Title;
+            _preserveExistingTitle = !string.IsNullOrWhiteSpace(existingItem.Title);
+            _capturedImageUrl = existingItem.ImageUrl;
+            SelectCurrency(existingItem.Currency);
+            SaveButton.Content = "Update Item";
+        }
+
         Loaded += OnLoaded;
     }
 
@@ -97,16 +109,20 @@ public partial class BrowserCaptureWindow : FluentWindow
 
             if (parsed.IsSuccess && parsed.CurrentPriceCents.HasValue)
             {
-                TitleInput.Text = parsed.Title ?? string.Empty;
+                if (!_preserveExistingTitle || string.IsNullOrWhiteSpace(TitleInput.Text))
+                {
+                    TitleInput.Text = parsed.Title ?? string.Empty;
+                }
+
                 PriceInput.Text = (parsed.CurrentPriceCents.Value / 100.0m).ToString("F2", CultureInfo.GetCultureInfo("de-DE"));
                 SelectCurrency(parsed.Currency);
-                _capturedImageUrl = parsed.ImageUrl;
+                _capturedImageUrl = string.IsNullOrWhiteSpace(parsed.ImageUrl) ? _capturedImageUrl : parsed.ImageUrl;
                 _capturedOriginalPriceCents = parsed.OriginalPriceCents;
                 _capturedDiscountPercent = parsed.DiscountPercent;
 
                 var formatted = CurrencyFormatter.FormatCents(parsed.CurrentPriceCents, parsed.Currency);
                 var discountText = parsed.DiscountPercent.HasValue ? $" (-{parsed.DiscountPercent.Value}%)" : string.Empty;
-                CaptureStatusText.Text = $"Detected {formatted}{discountText}! Review below and click 'Save to Wishlist'.";
+                CaptureStatusText.Text = $"Detected {formatted}{discountText}! Review below and click '{SaveButton.Content}'.";
             }
             else
             {

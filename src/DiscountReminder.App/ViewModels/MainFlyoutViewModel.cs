@@ -277,7 +277,13 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
             return;
         }
 
-        var captureWindow = new Views.BrowserCaptureWindow(targetUrl, _amazonProvider, _universalProvider);
+        var existingItem = !string.IsNullOrWhiteSpace(explicitUrl)
+            && SelectedItem is not null
+            && string.Equals(SelectedItem.Url, explicitUrl, StringComparison.OrdinalIgnoreCase)
+                ? SelectedItem
+                : null;
+
+        var captureWindow = new Views.BrowserCaptureWindow(targetUrl, _amazonProvider, _universalProvider, existingItem);
         var saved = captureWindow.ShowDialog() == true;
 
         if (saved && captureWindow.CapturedResult is not null)
