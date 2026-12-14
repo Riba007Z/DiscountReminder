@@ -17,6 +17,7 @@ public partial class FlyoutWindow : FluentWindow
         DataContext = _viewModel;
 
         InitializeComponent();
+        _viewModel.RequestShowFlyout += () => Dispatcher.Invoke(ShowFlyout);
         Deactivated += OnDeactivated;
         PreviewKeyDown += OnPreviewKeyDown;
     }

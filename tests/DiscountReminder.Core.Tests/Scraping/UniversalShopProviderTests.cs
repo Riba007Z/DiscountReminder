@@ -103,4 +103,63 @@ public sealed class UniversalShopProviderTests
         Assert.Equal(id1, id2);
         Assert.Equal("galaxus.de/de/s1/product/sony-123", id1);
     }
+
+    [Fact]
+    public void ParseHtml_JsonLdProductGroupWithVariantsAndPriceSpecification_ExtractsPrice()
+    {
+        const string html = """
+            <html><head>
+              <script type="application/ld+json">
+              {
+                "@context": "https://schema.org",
+                "@type": "ProductGroup",
+                "name": "Atomic Redster G9 Revoshock S",
+                "image": "https://ski.example.com/redster.jpg",
+                "hasVariant": [
+                  {
+                    "@type": "Product",
+                    "name": "Atomic Redster G9 177cm",
+                    "offers": {
+                      "@type": "Offer",
+                      "priceCurrency": "EUR",
+                      "priceSpecification": {
+                        "@type": "UnitPriceSpecification",
+                        "price": "699.95"
+                      }
+                    }
+                  }
+                ]
+              }
+              </script>
+            </head><body></body></html>
+            """;
+
+        var result = _provider.ParseHtml(html, new Uri("https://www.sport-conrad.com/produkte/atomic/redster-g9.html"));
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("Atomic Redster G9 Revoshock S", result.Title);
+        Assert.Equal(69995, result.CurrentPriceCents);
+    }
+
+    [Fact]
+    public void ParseHtml_MagentoAndWooCommerceHtmlPriceSelectors_ExtractsDiscountedAndOriginalPrice()
+    {
+        const string html = """
+            <html><body>
+              <h1>Salomon QST 106 Freeride Ski</h1>
+              <div class="price">
+                <del><span class="woocommerce-Price-amount">650,00 €</span></del>
+                <ins><span class="woocommerce-Price-amount">499,00 €</span></ins>
+              </div>
+            </body></html>
+            """;
+
+        var result = _provider.ParseHtml(html, new Uri("https://skishop.example.si/salomon-qst-106"));
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("Salomon QST 106 Freeride Ski", result.Title);
+        Assert.Equal(49900, result.CurrentPriceCents);
+        Assert.Equal(65000, result.OriginalPriceCents);
+        Assert.Equal(23, result.DiscountPercent);
+    }
 }

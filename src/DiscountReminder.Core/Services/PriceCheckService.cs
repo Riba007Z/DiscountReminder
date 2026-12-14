@@ -120,6 +120,168 @@ public sealed class PriceCheckService
         return new AddItemResult(true, false, saved, null);
     }
 
+    public async Task<AddItemResult> SaveCapturedItemAsync(
+        string rawUrl,
+        ProductFetchResult captured,
+        CancellationToken ct = default)
+    {
+        if (!captured.IsSuccess || !captured.CurrentPriceCents.HasValue || string.IsNullOrWhiteSpace(captured.Title))
+        {
+            return new AddItemResult(false, false, null, captured.ErrorMessage ?? "Captured product data is incomplete.");
+        }
+
+        var trimmed = rawUrl.Trim();
+        if (!trimmed.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
+            && !trimmed.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+        {
+            trimmed = "https://" + trimmed;
+        }
+
+        if (!Uri.TryCreate(trimmed, UriKind.Absolute, out var uri))
+        {
+            return new AddItemResult(false, false, null, "Invalid product URL.");
+        }
+
+        var provider = _shops.ResolveForUrl(uri);
+        if (provider is null)
+        {
+            return new AddItemResult(false, false, null, "No shop handler is configured for that URL.");
+        }
+
+        var externalId = provider.TryExtractExternalId(uri) ?? $"{uri.Host.ToLowerInvariant()}{uri.AbsolutePath.TrimEnd('/')}";
+        var storeId = provider.GetStoreIdForUrl(uri);
+        var canonicalUrl = provider.BuildCanonicalUrl(uri, externalId);
+        var nowUtc = _timeProvider.GetUtcNow();
+        var localDate = DateOnly.FromDateTime(_timeProvider.GetLocalNow().DateTime);
+
+        await _checkGate.WaitAsync(ct);
+        try
+        {
+            var existing = await _repo.GetItemByExternalIdAsync(storeId, externalId, ct);
+            if (existing is not null)
+            {
+                await ApplyFetchedResultToExistingItemAsync(existing, captured, nowUtc, localDate, ct);
+                var refreshed = await _repo.GetItemByIdAsync(existing.Id, ct);
+                StateChanged?.Invoke();
+                return new AddItemResult(true, false, refreshed ?? existing, null);
+            }
+
+            var newItem = new TrackedItem(
+                Id: 0,
+                ShopId: storeId,
+                ExternalId: externalId,
+                Url: canonicalUrl,
+                Title: captured.Title.Trim(),
+                ImageUrl: captured.ImageUrl,
+                Currency: captured.Currency,
+                CurrentPriceCents: captured.CurrentPriceCents,
+                OriginalPriceCents: captured.OriginalPriceCents,
+                DiscountPercent: captured.DiscountPercent,
+                LowestPriceCents: captured.CurrentPriceCents,
+                LastNotifiedPriceCents: null,
+                LastCheckedUtc: nowUtc,
+                LastError: null,
+                CreatedUtc: nowUtc);
+
+            var id = await _repo.InsertItemAsync(newItem, ct);
+            await _repo.UpsertDailyPriceAsync(id, localDate, captured.CurrentPriceCents.Value, captured.OriginalPriceCents, nowUtc, ct);
+
+            var saved = newItem with { Id = id };
+            StateChanged?.Invoke();
+            return new AddItemResult(true, false, saved, null);
+        }
+        finally
+        {
+            _checkGate.Release();
+        }
+    }
+
+    private async Task ApplyFetchedResultToExistingItemAsync(
+        TrackedItem item,
+        ProductFetchResult fetched,
+        DateTimeOffset nowUtc,
+        DateOnly localDate,
+        CancellationToken ct)
+    {
+        var newPrice = fetched.CurrentPriceCents!.Value;
+        var previousPrice = item.CurrentPriceCents;
+        var previousLowest = item.LowestPriceCents;
+        var lastNotifiedPrice = item.LastNotifiedPriceCents;
+        var settings = await _repo.GetSettingsAsync(ct);
+
+        NotificationKind? alertKind = null;
+        int alertOldPrice = 0;
+
+        if (previousLowest.HasValue && newPrice < previousLowest.Value)
+        {
+            alertKind = NotificationKind.HistoricalLow;
+            alertOldPrice = previousLowest.Value;
+            lastNotifiedPrice = newPrice;
+        }
+        else if (!settings.HistoricalLowOnly
+                 && previousPrice.HasValue
+                 && newPrice < previousPrice.Value
+                 && newPrice != lastNotifiedPrice)
+        {
+            alertKind = NotificationKind.PriceDrop;
+            alertOldPrice = previousPrice.Value;
+            lastNotifiedPrice = newPrice;
+        }
+        else if (lastNotifiedPrice.HasValue && newPrice > lastNotifiedPrice.Value)
+        {
+            lastNotifiedPrice = null;
+        }
+
+        var updatedLowest = previousLowest.HasValue
+            ? Math.Min(previousLowest.Value, newPrice)
+            : newPrice;
+
+        var title = string.IsNullOrWhiteSpace(fetched.Title) ? item.Title : fetched.Title;
+        var imageUrl = string.IsNullOrWhiteSpace(fetched.ImageUrl) ? item.ImageUrl : fetched.ImageUrl;
+
+        await _repo.UpdateItemPriceStateAsync(
+            itemId: item.Id,
+            title: title,
+            imageUrl: imageUrl,
+            currentPriceCents: newPrice,
+            originalPriceCents: fetched.OriginalPriceCents,
+            discountPercent: fetched.DiscountPercent,
+            lowestPriceCents: updatedLowest,
+            lastNotifiedPriceCents: lastNotifiedPrice,
+            checkedUtc: nowUtc,
+            lastError: null,
+            ct: ct);
+
+        await _repo.UpsertDailyPriceAsync(item.Id, localDate, newPrice, fetched.OriginalPriceCents, nowUtc, ct);
+
+        if (alertKind.HasValue)
+        {
+            await _repo.InsertNotificationAsync(
+                item.Id,
+                alertKind.Value,
+                alertOldPrice,
+                newPrice,
+                fetched.DiscountPercent,
+                nowUtc,
+                ct);
+
+            var updatedItem = item with
+            {
+                Title = title,
+                ImageUrl = imageUrl,
+                CurrentPriceCents = newPrice,
+                OriginalPriceCents = fetched.OriginalPriceCents,
+                DiscountPercent = fetched.DiscountPercent,
+                LowestPriceCents = updatedLowest,
+                LastNotifiedPriceCents = lastNotifiedPrice,
+                LastCheckedUtc = nowUtc,
+                LastError = null
+            };
+
+            _toastNotifier.ShowPriceAlert(updatedItem, alertKind.Value, alertOldPrice, newPrice, fetched.DiscountPercent);
+        }
+    }
+
     public async Task<bool> CheckItemAsync(long itemId, CancellationToken ct = default)
     {
         await _checkGate.WaitAsync(ct);

@@ -150,19 +150,31 @@ public sealed class UniversalShopProvider : IShopProvider
             currency = metaCurrency.Trim().ToUpperInvariant();
         }
 
-        // 3. Microdata fallback
+        // 3. Microdata & E-commerce platform DOM fallbacks (Magento 2, WooCommerce, Shopware, BigBang, sports/ski shops)
         title ??= doc.QuerySelector("[itemprop='name']")?.TextContent.Trim();
         title ??= doc.QuerySelector("h1")?.TextContent.Trim();
         title ??= doc.Title?.Trim();
 
         imageUrl ??= doc.QuerySelector("[itemprop='image']")?.GetAttribute("content")
-            ?? doc.QuerySelector("[itemprop='image']")?.GetAttribute("src");
+            ?? doc.QuerySelector("[itemprop='image']")?.GetAttribute("src")
+            ?? doc.QuerySelector(".product-image img, .gallery-placeholder img, .woocommerce-product-gallery img")?.GetAttribute("src");
 
         if (!currentPriceCents.HasValue)
         {
             var microEl = doc.QuerySelector("[itemprop='price']");
             var rawMicro = microEl?.GetAttribute("content") ?? microEl?.TextContent;
             currentPriceCents = TryParseFlexiblePriceToCents(rawMicro);
+        }
+
+        if (!currentPriceCents.HasValue)
+        {
+            currentPriceCents = ExtractFromEcommerceDom(doc, out var domOriginalPriceCents);
+            originalPriceCents ??= domOriginalPriceCents;
+        }
+        else if (!originalPriceCents.HasValue)
+        {
+            ExtractFromEcommerceDom(doc, out var domOriginalPriceCents);
+            originalPriceCents = domOriginalPriceCents;
         }
 
         if (string.IsNullOrWhiteSpace(title))
@@ -233,7 +245,7 @@ public sealed class UniversalShopProvider : IShopProvider
             return TryExtractFromJsonLd(graph, ref title, ref imageUrl, ref currentPriceCents, ref originalPriceCents, ref currency);
         }
 
-        if (!IsSchemaType(element, "Product"))
+        if (!IsSchemaType(element, "Product") && !IsSchemaType(element, "ProductGroup"))
         {
             return false;
         }
@@ -251,6 +263,11 @@ public sealed class UniversalShopProvider : IShopProvider
         if (element.TryGetProperty("offers", out var offersProp))
         {
             ExtractOfferPrice(offersProp, ref currentPriceCents, ref originalPriceCents, ref currency);
+        }
+
+        if (!currentPriceCents.HasValue && element.TryGetProperty("hasVariant", out var variantsProp))
+        {
+            TryExtractFromJsonLd(variantsProp, ref title, ref imageUrl, ref currentPriceCents, ref originalPriceCents, ref currency);
         }
 
         return true;
@@ -304,10 +321,74 @@ public sealed class UniversalShopProvider : IShopProvider
             originalPriceCents ??= TryParseJsonPrice(highProp);
         }
 
+        if (!currentPriceCents.HasValue && offers.TryGetProperty("priceSpecification", out var specProp))
+        {
+            ExtractOfferPrice(specProp, ref currentPriceCents, ref originalPriceCents, ref currency);
+        }
+
         if (!currentPriceCents.HasValue && offers.TryGetProperty("offers", out var nestedOffers))
         {
             ExtractOfferPrice(nestedOffers, ref currentPriceCents, ref originalPriceCents, ref currency);
         }
+    }
+
+    private static int? ExtractFromEcommerceDom(IHtmlDocument doc, out int? originalPriceCents)
+    {
+        originalPriceCents = null;
+
+        // Original / strike-through price selectors (WooCommerce, Magento 2, Shopware, generic)
+        foreach (var oldSel in new[]
+        {
+            ".price del .woocommerce-Price-amount",
+            ".price del",
+            ".old-price [data-price-amount]",
+            ".old-price .price",
+            ".list-price-price",
+            ".price-old",
+            ".regular-price .price",
+            "s.price"
+        })
+        {
+            var el = doc.QuerySelector(oldSel);
+            if (el is null) continue;
+            var raw = el.GetAttribute("data-price-amount") ?? el.TextContent;
+            var parsed = TryParseFlexiblePriceToCents(raw);
+            if (parsed.HasValue)
+            {
+                originalPriceCents = parsed;
+                break;
+            }
+        }
+
+        // Current / sale price selectors (WooCommerce, Magento 2, Shopware, PrestaShop, generic)
+        foreach (var sel in new[]
+        {
+            ".price ins .woocommerce-Price-amount",
+            ".price .woocommerce-Price-amount",
+            ".special-price [data-price-amount]",
+            ".price-final_price [data-price-amount]",
+            "[data-price-type='finalPrice'][data-price-amount]",
+            ".product-detail-price",
+            ".current-price-value",
+            ".product-price .price",
+            "[data-testid*='price']",
+            "[class*='product-price']",
+            "[class*='ProductPrice']",
+            "[class*='final-price']"
+        })
+        {
+            foreach (var el in doc.QuerySelectorAll(sel))
+            {
+                var raw = el.GetAttribute("data-price-amount") ?? el.GetAttribute("content") ?? el.TextContent;
+                var parsed = TryParseFlexiblePriceToCents(raw);
+                if (parsed.HasValue)
+                {
+                    return parsed;
+                }
+            }
+        }
+
+        return null;
     }
 
     private static int? TryParseJsonPrice(JsonElement el) => el.ValueKind switch

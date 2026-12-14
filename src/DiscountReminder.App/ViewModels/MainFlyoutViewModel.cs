@@ -26,6 +26,8 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
     private readonly IPriceComparisonService _comparisonService;
     private readonly DailyCheckScheduler _scheduler;
     private readonly StartupRegistrationService _startupService;
+    private readonly AmazonDeShopProvider _amazonProvider;
+    private readonly UniversalShopProvider _universalProvider;
     private readonly SemaphoreSlim _loadGate = new(1, 1);
     private CancellationTokenSource? _historyCts;
     private CancellationTokenSource? _comparisonCts;
@@ -36,19 +38,24 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
         PriceCheckService priceCheckService,
         IPriceComparisonService comparisonService,
         DailyCheckScheduler scheduler,
-        StartupRegistrationService startupService)
+        StartupRegistrationService startupService,
+        AmazonDeShopProvider amazonProvider,
+        UniversalShopProvider universalProvider)
     {
         _repo = repo;
         _priceCheckService = priceCheckService;
         _comparisonService = comparisonService;
         _scheduler = scheduler;
         _startupService = startupService;
+        _amazonProvider = amazonProvider;
+        _universalProvider = universalProvider;
 
         _priceCheckService.StateChanged += OnServiceStateChanged;
     }
 
     public event Action<int>? UnreadCountChanged;
     public event Action<AppThemePreference>? ThemeChanged;
+    public event Action? RequestShowFlyout;
 
     public ObservableCollection<TrackedItem> Items { get; } = [];
     public ObservableCollection<DealNotification> Notifications { get; } = [];
@@ -96,6 +103,9 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
 
     [ObservableProperty]
     private string? _statusError;
+
+    [ObservableProperty]
+    private bool _canOpenBrowserCapture;
 
     [ObservableProperty]
     private int _unreadCount;
@@ -221,12 +231,14 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
     {
         IsAddBarOpen = !IsAddBarOpen;
         StatusError = null;
+        CanOpenBrowserCapture = false;
     }
 
     [RelayCommand]
     private async Task AddItemAsync()
     {
         StatusError = null;
+        CanOpenBrowserCapture = false;
         IsBusy = true;
         try
         {
@@ -241,6 +253,7 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
             if (!result.IsSuccess || result.Item is null)
             {
                 StatusError = result.ErrorMessage ?? "Could not add item.";
+                CanOpenBrowserCapture = !string.IsNullOrWhiteSpace(UrlInput);
                 return;
             }
 
@@ -253,6 +266,42 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
         {
             IsBusy = false;
         }
+    }
+
+    [RelayCommand]
+    private async Task OpenBrowserCaptureAsync(string? explicitUrl)
+    {
+        var targetUrl = string.IsNullOrWhiteSpace(explicitUrl) ? UrlInput : explicitUrl;
+        if (string.IsNullOrWhiteSpace(targetUrl))
+        {
+            return;
+        }
+
+        var captureWindow = new Views.BrowserCaptureWindow(targetUrl, _amazonProvider, _universalProvider);
+        var saved = captureWindow.ShowDialog() == true;
+
+        if (saved && captureWindow.CapturedResult is not null)
+        {
+            var result = await _priceCheckService.SaveCapturedItemAsync(
+                captureWindow.CapturedUrl,
+                captureWindow.CapturedResult);
+
+            if (result.IsSuccess && result.Item is not null)
+            {
+                UrlInput = string.Empty;
+                StatusError = null;
+                CanOpenBrowserCapture = false;
+                IsAddBarOpen = false;
+                await LoadAsync();
+                SelectedItem = Items.FirstOrDefault(i => i.Id == result.Item.Id) ?? SelectedItem;
+            }
+            else
+            {
+                StatusError = result.ErrorMessage ?? "Could not save captured product.";
+            }
+        }
+
+        RequestShowFlyout?.Invoke();
     }
 
     [RelayCommand]
