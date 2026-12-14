@@ -7,6 +7,14 @@ namespace DiscountReminder.Core.Services;
 
 public sealed partial class ProductSearchService
 {
+    private static readonly string[] AccessoryMarkers =
+    [
+        "für ", "fuer ", "for ", "compatible", "kompatibel",
+        "tasche", "skitasche", "bag", "case", "cover", "hülle", "huelle",
+        "kabel", "cable", "ersatz", "replacement", "adapter",
+        "protector", "schutz", "folie", "sleeve", "pouch", "etui", "zubehör", "accessory"
+    ];
+
     private readonly HttpClient _httpClient;
 
     public ProductSearchService(HttpClient httpClient)
@@ -50,6 +58,7 @@ public sealed partial class ProductSearchService
             return 0.0;
         }
 
+        var queryLower = query.ToLowerInvariant();
         var titleLower = candidateTitle.ToLowerInvariant();
         var titleTokens = Tokenize(candidateTitle).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
@@ -66,7 +75,25 @@ public sealed partial class ProductSearchService
             }
         }
 
-        return matched / queryTokens.Count;
+        var score = matched / queryTokens.Count;
+
+        // Strong relevancy bonus when the product title starts with the searched brand/model
+        if (titleLower.StartsWith(queryTokens[0], StringComparison.OrdinalIgnoreCase))
+        {
+            score += 0.25;
+        }
+
+        // Penalize accessories (bags, cases, cables, covers, "für <item>") unless the user asked for one
+        var isAccessory = AccessoryMarkers.Any(marker =>
+            titleLower.Contains(marker, StringComparison.OrdinalIgnoreCase)
+            && !queryLower.Contains(marker.Trim(), StringComparison.OrdinalIgnoreCase));
+
+        if (isAccessory)
+        {
+            score -= 0.65;
+        }
+
+        return score;
     }
 
     public async Task<IReadOnlyList<ProductSearchCandidate>> SearchByNameAsync(string query, CancellationToken ct = default)
@@ -76,6 +103,20 @@ public sealed partial class ProductSearchService
             return [];
         }
 
+        var amazonTask = SearchAmazonAsync(query, ct);
+        var billigerTask = SearchBilligerAsync(query, ct);
+
+        await Task.WhenAll(amazonTask, billigerTask);
+
+        var merged = new List<ProductSearchCandidate>();
+        merged.AddRange(await amazonTask);
+        merged.AddRange(await billigerTask);
+
+        return DeduplicateAndRank(merged);
+    }
+
+    private async Task<IReadOnlyList<ProductSearchCandidate>> SearchAmazonAsync(string query, CancellationToken ct)
+    {
         try
         {
             var url = $"https://www.amazon.de/s?k={Uri.EscapeDataString(query.Trim())}";
@@ -94,6 +135,35 @@ public sealed partial class ProductSearchService
 
             var html = await resp.Content.ReadAsStringAsync(ct);
             return ParseAmazonSearchHtml(html, query);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch
+        {
+            return [];
+        }
+    }
+
+    private async Task<IReadOnlyList<ProductSearchCandidate>> SearchBilligerAsync(string query, CancellationToken ct)
+    {
+        try
+        {
+            var url = $"https://www.billiger.de/search?searchstring={Uri.EscapeDataString(query.Trim())}";
+            using var req = new HttpRequestMessage(HttpMethod.Get, url);
+            req.Headers.TryAddWithoutValidation("User-Agent",
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36");
+            req.Headers.TryAddWithoutValidation("Accept-Language", "de-DE,de;q=0.9,en;q=0.8");
+
+            using var resp = await _httpClient.SendAsync(req, ct);
+            if (!resp.IsSuccessStatusCode)
+            {
+                return [];
+            }
+
+            var html = await resp.Content.ReadAsStringAsync(ct);
+            return ParseBilligerSearchHtml(html, query);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -155,11 +225,96 @@ public sealed partial class ProductSearchService
                 MatchScore: score));
         }
 
+        return DeduplicateAndRank(candidates);
+    }
+
+    public static IReadOnlyList<ProductSearchCandidate> ParseBilligerSearchHtml(string html, string query)
+    {
+        if (string.IsNullOrWhiteSpace(html))
+        {
+            return [];
+        }
+
+        var parser = new HtmlParser();
+        using var doc = parser.ParseDocument(html);
+
+        var candidates = new List<ProductSearchCandidate>();
+        var seenPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var anchor in doc.QuerySelectorAll("a[href*='/pricelist/']"))
+        {
+            var href = anchor.GetAttribute("href");
+            if (string.IsNullOrWhiteSpace(href))
+            {
+                continue;
+            }
+
+            var path = href.Split('?', '#')[0];
+            if (!path.StartsWith("/pricelist/", StringComparison.OrdinalIgnoreCase) || !seenPaths.Add(path))
+            {
+                continue;
+            }
+
+            var container = anchor.ParentElement?.ParentElement ?? anchor;
+            var title = anchor.GetAttribute("title")?.Trim();
+            if (string.IsNullOrWhiteSpace(title))
+            {
+                title = anchor.TextContent?.Trim();
+            }
+
+            if (string.IsNullOrWhiteSpace(title) || title.Length < 4 || title.Contains('€'))
+            {
+                title = FormatTitleFromBilligerSlug(path);
+            }
+
+            if (string.IsNullOrWhiteSpace(title))
+            {
+                continue;
+            }
+
+            var priceCents = ComparisonPageOfferParser.ExtractEmbeddedPriceCents(container.TextContent);
+            var img = container.QuerySelector("img")?.GetAttribute("src")
+                ?? container.QuerySelector("img")?.GetAttribute("data-src");
+
+            var score = ScoreTitleMatch(query, title);
+            candidates.Add(new ProductSearchCandidate(
+                Title: title,
+                Url: $"https://www.billiger.de{path}",
+                SourceName: "billiger.de",
+                ImageUrl: string.IsNullOrWhiteSpace(img) || !img.StartsWith("http", StringComparison.OrdinalIgnoreCase) ? null : img,
+                PriceCents: priceCents,
+                Currency: "EUR",
+                MatchScore: score));
+        }
+
+        return DeduplicateAndRank(candidates);
+    }
+
+    private static IReadOnlyList<ProductSearchCandidate> DeduplicateAndRank(List<ProductSearchCandidate> candidates)
+    {
         return candidates
+            .GroupBy(c => NormalizeTitleKey(c.Title), StringComparer.OrdinalIgnoreCase)
+            .Select(g => g.OrderByDescending(x => x.MatchScore).ThenBy(x => x.PriceCents ?? int.MaxValue).First())
             .OrderByDescending(c => c.MatchScore)
             .ThenBy(c => c.Title.Length)
             .Take(6)
             .ToList();
+    }
+
+    private static string NormalizeTitleKey(string title) =>
+        WhitespaceRegex().Replace(title.Trim().ToLowerInvariant(), " ");
+
+    private static string FormatTitleFromBilligerSlug(string path)
+    {
+        var slug = path.Replace("/pricelist/", "", StringComparison.OrdinalIgnoreCase);
+        var dashIdx = slug.IndexOf('-');
+        if (dashIdx > 0 && dashIdx < slug.Length - 1)
+        {
+            slug = slug[(dashIdx + 1)..];
+        }
+
+        return string.Join(' ', slug.Split('-', StringSplitOptions.RemoveEmptyEntries)
+            .Select(w => char.ToUpperInvariant(w[0]) + w[1..]));
     }
 
     private static List<string> Tokenize(string text)
@@ -176,4 +331,7 @@ public sealed partial class ProductSearchService
 
     [GeneratedRegex(@"[a-z0-9]+", RegexOptions.IgnoreCase)]
     private static partial Regex TokenRegex();
+
+    [GeneratedRegex(@"\s+")]
+    private static partial Regex WhitespaceRegex();
 }

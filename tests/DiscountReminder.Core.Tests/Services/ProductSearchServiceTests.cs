@@ -28,7 +28,45 @@ public sealed class ProductSearchServiceTests
 
         Assert.True(exact > partial);
         Assert.True(partial > unrelated);
-        Assert.Equal(1.0, exact);
+        Assert.True(exact >= 1.0);
+    }
+
+    [Fact]
+    public void ScoreTitleMatch_PenalizesAccessoriesLikeBagsAndCasesWhenUserSearchedBaseItem()
+    {
+        var realSki = ProductSearchService.ScoreTitleMatch("Elan Playmaker 101", "Elan Playmaker 101 Freeride Ski 2025");
+        var skiBag = ProductSearchService.ScoreTitleMatch("Elan Playmaker 101", "Oxford-Skitasche für Elan Playmaker 101 2024-2026");
+
+        Assert.True(realSki > skiBag + 0.5);
+    }
+
+    [Fact]
+    public void ParseAmazonSearchHtml_DeduplicatesIdenticalTitlesAndRanksRealProductAboveBag()
+    {
+        const string html = """
+            <html><body>
+              <div data-component-type="s-search-result" data-asin="B000BAG001">
+                <h2><a href="/dp/B000BAG001"><span>Oxford-Skitasche für Elan Playmaker 101</span></a></h2>
+                <img class="s-image" src="https://img/bag.jpg" />
+                <span class="a-price"><span class="a-offscreen">41,00 €</span></span>
+              </div>
+              <div data-component-type="s-search-result" data-asin="B000BAG002">
+                <h2><a href="/dp/B000BAG002"><span>Oxford-Skitasche für Elan Playmaker 101</span></a></h2>
+                <img class="s-image" src="https://img/bag2.jpg" />
+                <span class="a-price"><span class="a-offscreen">41,00 €</span></span>
+              </div>
+              <div data-component-type="s-search-result" data-asin="B000SKI001">
+                <h2><a href="/dp/B000SKI001"><span>Elan Playmaker 101 Freeride Ski</span></a></h2>
+                <img class="s-image" src="https://img/ski.jpg" />
+                <span class="a-price"><span class="a-offscreen">499,00 €</span></span>
+              </div>
+            </body></html>
+            """;
+
+        var results = ProductSearchService.ParseAmazonSearchHtml(html, "Elan Playmaker 101");
+
+        Assert.Equal(2, results.Count);
+        Assert.Equal("Elan Playmaker 101 Freeride Ski", results[0].Title);
     }
 
     [Fact]

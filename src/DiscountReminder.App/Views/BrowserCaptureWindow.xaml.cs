@@ -17,6 +17,7 @@ public partial class BrowserCaptureWindow : FluentWindow
     private readonly UniversalShopProvider _universalProvider;
     private readonly bool _preserveExistingTitle;
     private readonly bool _autoCapture;
+    private readonly bool _silentBackground;
     private bool _autoCaptureAttempted;
 
     private string? _capturedImageUrl;
@@ -28,15 +29,27 @@ public partial class BrowserCaptureWindow : FluentWindow
         AmazonDeShopProvider amazonProvider,
         UniversalShopProvider universalProvider,
         TrackedItem? existingItem = null,
-        bool autoCapture = false)
+        bool autoCapture = false,
+        bool silentBackground = false)
     {
         _initialUrl = NormalizeUrl(url);
         _amazonProvider = amazonProvider;
         _universalProvider = universalProvider;
         _autoCapture = autoCapture;
+        _silentBackground = silentBackground;
 
         InitializeComponent();
         UrlLabel.Text = _initialUrl;
+
+        if (_silentBackground)
+        {
+            WindowStartupLocation = WindowStartupLocation.Manual;
+            Left = -32000;
+            Top = -32000;
+            ShowInTaskbar = false;
+            ShowActivated = false;
+            Opacity = 0;
+        }
 
         if (existingItem is not null)
         {
@@ -79,11 +92,33 @@ public partial class BrowserCaptureWindow : FluentWindow
                         return;
                     }
 
+                    if (_silentBackground)
+                    {
+                        DialogResult = false;
+                        Close();
+                        return;
+                    }
+
                     CaptureStatusText.Text = args.IsSuccess
                         ? "Page loaded! Click 'Read Price from Page' to auto-detect title & price (or type them below)."
                         : "Page finished with warnings — if it looks loaded above, click 'Read Price from Page'.";
                 });
             };
+
+            if (_silentBackground)
+            {
+                _ = Task.Delay(TimeSpan.FromSeconds(12)).ContinueWith(_ =>
+                {
+                    Dispatcher.Invoke(() =>
+                    {
+                        if (IsLoaded && CapturedResult is null)
+                        {
+                            DialogResult = false;
+                            Close();
+                        }
+                    });
+                });
+            }
 
             WebView.Source = new Uri(_initialUrl);
         }
@@ -119,6 +154,13 @@ public partial class BrowserCaptureWindow : FluentWindow
             // Never auto-process or wait out anti-bot/CAPTCHA challenges — let the user handle it directly
             if (UniversalShopProvider.IsAntiBotChallengePage(html, docTitle))
             {
+                if (_silentBackground)
+                {
+                    DialogResult = false;
+                    Close();
+                    return;
+                }
+
                 CaptureStatusText.Text =
                     "Human verification check detected. Please complete it yourself above, then click 'Read Price from Page'.";
                 return;
@@ -155,6 +197,13 @@ public partial class BrowserCaptureWindow : FluentWindow
             }
             else
             {
+                if (_silentBackground)
+                {
+                    DialogResult = false;
+                    Close();
+                    return;
+                }
+
                 if (string.IsNullOrWhiteSpace(TitleInput.Text))
                 {
                     TitleInput.Text = docTitle ?? string.Empty;

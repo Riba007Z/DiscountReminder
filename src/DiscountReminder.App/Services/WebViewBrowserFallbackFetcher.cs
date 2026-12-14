@@ -33,7 +33,8 @@ public sealed class WebViewBrowserFallbackFetcher : IBrowserFallbackFetcher
                 _amazonProvider,
                 _universalProvider,
                 existingItem: item,
-                autoCapture: true);
+                autoCapture: true,
+                silentBackground: true);
 
             return win.ShowDialog() == true ? win.CapturedResult : null;
         });
