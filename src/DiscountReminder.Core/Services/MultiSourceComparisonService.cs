@@ -20,15 +20,18 @@ public sealed partial class MultiSourceComparisonService : IPriceComparisonServi
 
     private readonly BilligerComparisonService _billiger;
     private readonly AmazonDeShopProvider _amazonProvider;
+    private readonly UniversalShopProvider _universalProvider;
     private readonly HttpClient _httpClient;
 
     public MultiSourceComparisonService(
         BilligerComparisonService billiger,
         AmazonDeShopProvider amazonProvider,
+        UniversalShopProvider universalProvider,
         HttpClient httpClient)
     {
         _billiger = billiger;
         _amazonProvider = amazonProvider;
+        _universalProvider = universalProvider;
         _httpClient = httpClient;
     }
 
@@ -72,13 +75,18 @@ public sealed partial class MultiSourceComparisonService : IPriceComparisonServi
         var encoded = Uri.EscapeDataString(query);
         var quickLinks = new List<QuickSearchLink>
         {
-            new("Google Shopping", $"https://www.google.com/search?tbm=shop&q={encoded}"),
+            new("Ceneje.si", $"https://www.ceneje.si/Iskanje/Izdelki?q={encoded}"),
+            new("BigBang.si", $"https://www.bigbang.si/izdelki/?search_q={encoded}"),
+            new("Mimovrste", $"https://www.mimovrste.com/iskanje?s={encoded}"),
             new("eBay", $"https://www.ebay.com/sch/i.html?_nkw={encoded}&LH_BIN=1&_sop=15"),
+            new("Google Shopping", $"https://www.google.com/search?tbm=shop&q={encoded}"),
             new("billiger.de", $"https://www.billiger.de/search?searchstring={encoded}")
         };
 
         var billigerTask = _billiger.FindTopOffersAsync(productTitle, referencePriceCents, ct);
         var alternateTask = FetchAlternateOfferAsync(query, ct);
+        var anniTask = FetchAnniSiOfferAsync(query, ct);
+        var harveyTask = FetchHarveyNormanSiOfferAsync(query, ct);
         var amazonTasks = !string.IsNullOrWhiteSpace(amazonAsin)
             ? GlobalAmazonStores
                 .Where(s => !string.Equals(s.Domain, currentStoreId, StringComparison.OrdinalIgnoreCase))
@@ -86,7 +94,7 @@ public sealed partial class MultiSourceComparisonService : IPriceComparisonServi
                 .ToArray()
             : [];
 
-        await Task.WhenAll([billigerTask, alternateTask, .. amazonTasks]);
+        await Task.WhenAll([billigerTask, alternateTask, anniTask, harveyTask, .. amazonTasks]);
 
         var billigerResult = await billigerTask;
         var rawOffers = new List<(string Seller, int PriceCents, string Currency, string Url)>();
@@ -103,6 +111,18 @@ public sealed partial class MultiSourceComparisonService : IPriceComparisonServi
         if (alternateOffer.HasValue)
         {
             rawOffers.Add(alternateOffer.Value);
+        }
+
+        var anniOffer = await anniTask;
+        if (anniOffer.HasValue)
+        {
+            rawOffers.Add(anniOffer.Value);
+        }
+
+        var harveyOffer = await harveyTask;
+        if (harveyOffer.HasValue)
+        {
+            rawOffers.Add(harveyOffer.Value);
         }
 
         foreach (var task in amazonTasks)
@@ -258,6 +278,144 @@ public sealed partial class MultiSourceComparisonService : IPriceComparisonServi
                 : searchUrl;
 
             return ("Alternate.de", priceCents.Value, "EUR", offerUrl);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private async Task<(string Seller, int PriceCents, string Currency, string Url)?> FetchAnniSiOfferAsync(
+        string query,
+        CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(query))
+        {
+            return null;
+        }
+
+        try
+        {
+            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeoutCts.CancelAfter(TimeSpan.FromSeconds(8));
+
+            var searchUrl = $"https://www.anni.si/iskanje?s={Uri.EscapeDataString(query)}";
+            using var req = new HttpRequestMessage(HttpMethod.Get, searchUrl);
+            req.Headers.TryAddWithoutValidation("User-Agent",
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36");
+            req.Headers.TryAddWithoutValidation("Accept-Language", "sl-SI,sl;q=0.9,en;q=0.8");
+
+            using var resp = await _httpClient.SendAsync(req, timeoutCts.Token);
+            if (!resp.IsSuccessStatusCode)
+            {
+                return null;
+            }
+
+            var html = await resp.Content.ReadAsStringAsync(timeoutCts.Token);
+            var parser = new HtmlParser();
+            using var doc = parser.ParseDocument(html);
+
+            string? productUrl = null;
+            foreach (var script in doc.QuerySelectorAll("script[type='application/ld+json']"))
+            {
+                var raw = script.TextContent?.Trim();
+                if (string.IsNullOrWhiteSpace(raw) || !raw.Contains("ItemList", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                try
+                {
+                    using var json = System.Text.Json.JsonDocument.Parse(raw);
+                    if (json.RootElement.TryGetProperty("itemListElement", out var items)
+                        && items.ValueKind == System.Text.Json.JsonValueKind.Array)
+                    {
+                        foreach (var el in items.EnumerateArray())
+                        {
+                            if (el.TryGetProperty("url", out var urlProp) && urlProp.ValueKind == System.Text.Json.JsonValueKind.String)
+                            {
+                                productUrl = urlProp.GetString()?.Trim();
+                                break;
+                            }
+                        }
+                    }
+                }
+                catch
+                {
+                    // Skip invalid JSON-LD
+                }
+
+                if (!string.IsNullOrWhiteSpace(productUrl))
+                {
+                    break;
+                }
+            }
+
+            if (string.IsNullOrWhiteSpace(productUrl))
+            {
+                return null;
+            }
+
+            var fetched = await _universalProvider.FetchProductAsync(productUrl, timeoutCts.Token);
+            if (fetched.IsSuccess && fetched.CurrentPriceCents.HasValue)
+            {
+                return ("Anni.si", fetched.CurrentPriceCents.Value, fetched.Currency, productUrl);
+            }
+        }
+        catch
+        {
+            // Ignore individual store failure
+        }
+
+        return null;
+    }
+
+    private async Task<(string Seller, int PriceCents, string Currency, string Url)?> FetchHarveyNormanSiOfferAsync(
+        string query,
+        CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(query))
+        {
+            return null;
+        }
+
+        try
+        {
+            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeoutCts.CancelAfter(TimeSpan.FromSeconds(8));
+
+            var searchUrl = $"https://www.harveynorman.si/catalogsearch/result/?q={Uri.EscapeDataString(query)}";
+            using var req = new HttpRequestMessage(HttpMethod.Get, searchUrl);
+            req.Headers.TryAddWithoutValidation("User-Agent",
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36");
+            req.Headers.TryAddWithoutValidation("Accept-Language", "sl-SI,sl;q=0.9,en;q=0.8");
+
+            using var resp = await _httpClient.SendAsync(req, timeoutCts.Token);
+            if (!resp.IsSuccessStatusCode)
+            {
+                return null;
+            }
+
+            var html = await resp.Content.ReadAsStringAsync(timeoutCts.Token);
+            var parser = new HtmlParser();
+            using var doc = parser.ParseDocument(html);
+
+            var card = doc.QuerySelector(".product-item");
+            if (card is null)
+            {
+                return null;
+            }
+
+            var priceAttr = card.QuerySelector("[data-price-amount]")?.GetAttribute("data-price-amount")
+                ?? card.QuerySelector(".price")?.TextContent;
+            var priceCents = UniversalShopProvider.TryParseFlexiblePriceToCents(priceAttr);
+            if (!priceCents.HasValue)
+            {
+                return null;
+            }
+
+            var href = card.QuerySelector("a.product-item-link")?.GetAttribute("href") ?? searchUrl;
+            return ("HarveyNorman.si", priceCents.Value, "EUR", href);
         }
         catch
         {

@@ -496,7 +496,11 @@
                 </Border.Effect>
                 <DockPanel>
                     <Grid DockPanel.Dock="Top" Margin="0,0,0,8">
-                        <StackPanel>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" Margin="0,0,8,0">
                             <TextBlock Text="Other Shops — Top 5 Cheapest" FontSize="14.5" FontWeight="SemiBold" />
                             <TextBlock Text="{Binding OtherOptionsMatchedName}"
                                        FontSize="11.5"
@@ -504,10 +508,10 @@
                                        TextTrimming="CharacterEllipsis"
                                        Visibility="{Binding OtherOptionsMatchedName, Converter={StaticResource BoolToVis}}" />
                         </StackPanel>
-                        <ui:Button Command="{Binding CloseOtherOptionsCommand}"
+                        <ui:Button Grid.Column="1"
+                                   Command="{Binding CloseOtherOptionsCommand}"
                                    Appearance="Transparent"
                                    Padding="6,4"
-                                   HorizontalAlignment="Right"
                                    VerticalAlignment="Top">
                             <ui:SymbolIcon Symbol="Dismiss24" FontSize="14" />
                         </ui:Button>

@@ -370,7 +370,7 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
                 OtherShopOffers.Add(offer);
             }
 
-            OtherOptionsStatus = $"Top {result.TopOffers.Count} cheapest across global Amazon, Alternate & billiger.de ({result.TotalOffersFound} offers)";
+            OtherOptionsStatus = $"Top {result.TopOffers.Count} cheapest across global Amazon, SI & EU shops ({result.TotalOffersFound} offers)";
         }
         catch (OperationCanceledException)
         {
