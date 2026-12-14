@@ -10,7 +10,8 @@ public enum AppThemePreference
 public sealed record AppSettings(
     int CheckIntervalHours,
     AppThemePreference Theme,
-    bool HistoricalLowOnly)
+    bool HistoricalLowOnly,
+    string RegionCode = "Auto")
 {
-    public static AppSettings Default => new(24, AppThemePreference.System, false);
+    public static AppSettings Default => new(24, AppThemePreference.System, false, "Auto");
 }

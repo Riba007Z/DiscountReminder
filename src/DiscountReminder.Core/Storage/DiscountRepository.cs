@@ -339,8 +339,11 @@ public sealed class DiscountRepository
             : AppThemePreference.System;
 
         var historicalLowOnly = dict.TryGetValue("historical_low_only", out var hlv) && bool.TryParse(hlv, out var parsedHl) && parsedHl;
+        var regionCode = dict.TryGetValue("region_code", out var rv) && !string.IsNullOrWhiteSpace(rv)
+            ? rv.Trim()
+            : "Auto";
 
-        return new AppSettings(interval, theme, historicalLowOnly);
+        return new AppSettings(interval, theme, historicalLowOnly, regionCode);
     }
 
     public async Task SaveSettingsAsync(AppSettings settings, CancellationToken ct = default)
@@ -351,6 +354,7 @@ public sealed class DiscountRepository
         await UpsertSettingAsync(conn, tx, "check_interval_hours", settings.CheckIntervalHours.ToString(CultureInfo.InvariantCulture), ct);
         await UpsertSettingAsync(conn, tx, "theme", settings.Theme.ToString(), ct);
         await UpsertSettingAsync(conn, tx, "historical_low_only", settings.HistoricalLowOnly ? "true" : "false", ct);
+        await UpsertSettingAsync(conn, tx, "region_code", string.IsNullOrWhiteSpace(settings.RegionCode) ? "Auto" : settings.RegionCode.Trim(), ct);
 
         await tx.CommitAsync(ct);
     }

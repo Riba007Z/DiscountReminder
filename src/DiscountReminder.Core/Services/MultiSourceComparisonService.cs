@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using AngleSharp.Html.Parser;
 using DiscountReminder.Core.Models;
 using DiscountReminder.Core.Scraping;
+using DiscountReminder.Core.Storage;
 
 namespace DiscountReminder.Core.Services;
 
@@ -21,17 +22,20 @@ public sealed partial class MultiSourceComparisonService : IPriceComparisonServi
     private readonly BilligerComparisonService _billiger;
     private readonly AmazonDeShopProvider _amazonProvider;
     private readonly UniversalShopProvider _universalProvider;
+    private readonly DiscountRepository _repo;
     private readonly HttpClient _httpClient;
 
     public MultiSourceComparisonService(
         BilligerComparisonService billiger,
         AmazonDeShopProvider amazonProvider,
         UniversalShopProvider universalProvider,
+        DiscountRepository repo,
         HttpClient httpClient)
     {
         _billiger = billiger;
         _amazonProvider = amazonProvider;
         _universalProvider = universalProvider;
+        _repo = repo;
         _httpClient = httpClient;
     }
 
@@ -71,22 +75,21 @@ public sealed partial class MultiSourceComparisonService : IPriceComparisonServi
         string? currentStoreId,
         CancellationToken ct = default)
     {
+        var settings = await _repo.GetSettingsAsync(ct);
+        var region = RegionalComparisonCatalog.ResolveEffectiveRegion(settings.RegionCode);
+
         var query = BilligerComparisonService.BuildSearchQuery(productTitle);
-        var encoded = Uri.EscapeDataString(query);
-        var quickLinks = new List<QuickSearchLink>
-        {
-            new("Ceneje.si", $"https://www.ceneje.si/Iskanje/Izdelki?q={encoded}"),
-            new("BigBang.si", $"https://www.bigbang.si/izdelki/?search_q={encoded}"),
-            new("Mimovrste", $"https://www.mimovrste.com/iskanje?s={encoded}"),
-            new("eBay", $"https://www.ebay.com/sch/i.html?_nkw={encoded}&LH_BIN=1&_sop=15"),
-            new("Google Shopping", $"https://www.google.com/search?tbm=shop&q={encoded}"),
-            new("billiger.de", $"https://www.billiger.de/search?searchstring={encoded}")
-        };
+        var quickLinks = RegionalComparisonCatalog.GetQuickSearchLinks(region, query);
 
         var billigerTask = _billiger.FindTopOffersAsync(productTitle, referencePriceCents, ct);
         var alternateTask = FetchAlternateOfferAsync(query, ct);
-        var anniTask = FetchAnniSiOfferAsync(query, ct);
-        var harveyTask = FetchHarveyNormanSiOfferAsync(query, ct);
+        var includeSloveniaLive = region is "SI" or "HR";
+        var anniTask = includeSloveniaLive
+            ? FetchAnniSiOfferAsync(query, ct)
+            : Task.FromResult<(string Seller, int PriceCents, string Currency, string Url)?>(null);
+        var harveyTask = includeSloveniaLive
+            ? FetchHarveyNormanSiOfferAsync(query, ct)
+            : Task.FromResult<(string Seller, int PriceCents, string Currency, string Url)?>(null);
         var amazonTasks = !string.IsNullOrWhiteSpace(amazonAsin)
             ? GlobalAmazonStores
                 .Where(s => !string.Equals(s.Domain, currentStoreId, StringComparison.OrdinalIgnoreCase))

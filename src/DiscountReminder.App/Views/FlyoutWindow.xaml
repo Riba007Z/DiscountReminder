@@ -752,6 +752,11 @@
                               SelectedItem="{Binding SelectedIntervalHours}"
                               Margin="0,0,0,10" />
 
+                    <TextBlock Text="Comparison region (Auto = Windows location)" FontSize="12" Opacity="0.75" Margin="0,0,0,4" />
+                    <ComboBox ItemsSource="{Binding AvailableRegions}"
+                              SelectedItem="{Binding SelectedRegion}"
+                              Margin="0,0,0,10" />
+
                     <TextBlock Text="Theme" FontSize="12" Opacity="0.75" Margin="0,0,0,4" />
                     <ComboBox ItemsSource="{Binding AvailableThemes}"
                               SelectedItem="{Binding SelectedTheme}"

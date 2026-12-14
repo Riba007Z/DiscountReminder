@@ -35,4 +35,18 @@ public sealed class MultiSourceComparisonServiceTests
         Assert.Equal("Alternate.de", top5[3].SellerName);
         Assert.Equal("Cyberport", top5[4].SellerName);
     }
+
+    [Theory]
+    [InlineData("SI", "Ceneje.si")]
+    [InlineData("DE", "Idealo.de")]
+    [InlineData("HR", "Nabava.net")]
+    [InlineData("IT", "Trovaprezzi")]
+    [InlineData("FR", "Idealo.fr")]
+    [InlineData("GB", "PriceSpy UK")]
+    [InlineData("US", "Best Buy")]
+    public void RegionalComparisonCatalog_ReturnsLocalComparisonSitesForCountry(string region, string expectedFirstOrPresent)
+    {
+        var links = RegionalComparisonCatalog.GetQuickSearchLinks(region, "Logitech MX Keys Mini");
+        Assert.Contains(links, l => l.Label == expectedFirstOrPresent);
+    }
 }

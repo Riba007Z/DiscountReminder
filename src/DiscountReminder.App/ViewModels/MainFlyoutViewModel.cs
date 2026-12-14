@@ -56,6 +56,7 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
     public ObservableCollection<QuickSearchLink> QuickSearchLinks { get; } = [];
 
     public IReadOnlyList<int> AvailableIntervals { get; } = [24, 12, 6];
+    public IReadOnlyList<string> AvailableRegions => RegionalComparisonCatalog.AvailableRegions;
     public IReadOnlyList<AppThemePreference> AvailableThemes { get; } =
     [
         AppThemePreference.System,
@@ -107,6 +108,9 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
 
     [ObservableProperty]
     private int _selectedIntervalHours = 24;
+
+    [ObservableProperty]
+    private string _selectedRegion = "Auto";
 
     [ObservableProperty]
     private AppThemePreference _selectedTheme = AppThemePreference.System;
@@ -205,6 +209,7 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
         {
             var settings = await _repo.GetSettingsAsync();
             SelectedIntervalHours = settings.CheckIntervalHours;
+            SelectedRegion = settings.RegionCode;
             SelectedTheme = settings.Theme;
             HistoricalLowOnly = settings.HistoricalLowOnly;
             StartWithWindows = _startupService.IsEnabled();
@@ -449,7 +454,7 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
     [RelayCommand]
     private async Task SaveSettingsAsync()
     {
-        var updated = new AppSettings(SelectedIntervalHours, SelectedTheme, HistoricalLowOnly);
+        var updated = new AppSettings(SelectedIntervalHours, SelectedTheme, HistoricalLowOnly, SelectedRegion);
         await _repo.SaveSettingsAsync(updated);
         _startupService.SetEnabled(StartWithWindows);
         ThemeChanged?.Invoke(SelectedTheme);
