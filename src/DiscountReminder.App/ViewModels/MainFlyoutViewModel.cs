@@ -29,6 +29,7 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
     private readonly AmazonDeShopProvider _amazonProvider;
     private readonly UniversalShopProvider _universalProvider;
     private readonly SemaphoreSlim _loadGate = new(1, 1);
+    private readonly List<(string Seller, int PriceCents, string Currency, string Url)> _rawComparisonOffers = [];
     private CancellationTokenSource? _historyCts;
     private CancellationTokenSource? _comparisonCts;
     private bool _reloadPending;
@@ -393,6 +394,7 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
         OtherOptionsFallbackUrl = null;
         OtherShopOffers.Clear();
         QuickSearchLinks.Clear();
+        _rawComparisonOffers.Clear();
 
         _comparisonCts?.Cancel();
         _comparisonCts?.Dispose();
@@ -428,9 +430,10 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
             foreach (var offer in result.TopOffers)
             {
                 OtherShopOffers.Add(offer);
+                _rawComparisonOffers.Add((offer.SellerName, offer.PriceCents, offer.Currency, offer.OfferPageUrl));
             }
 
-            OtherOptionsStatus = $"Top {result.TopOffers.Count} cheapest across global Amazon, SI & EU shops ({result.TotalOffersFound} offers)";
+            OtherOptionsStatus = $"Top {result.TopOffers.Count} cheapest across global Amazon, SI & EU shops ({result.TotalOffersFound} offers) · Click a store below to import its prices";
         }
         catch (OperationCanceledException)
         {
@@ -443,6 +446,39 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
                 IsLoadingOtherOptions = false;
             }
         }
+    }
+
+    [RelayCommand]
+    private void ImportFromComparisonSite(QuickSearchLink? link)
+    {
+        if (link is null || SelectedItem is null)
+        {
+            return;
+        }
+
+        var win = new Views.ComparisonCaptureWindow(link.Label, link.Url);
+        var imported = win.ShowDialog() == true;
+
+        if (imported && win.ImportedOffers.Count > 0)
+        {
+            _rawComparisonOffers.AddRange(win.ImportedOffers);
+
+            var referenceEurCents = SelectedItem.CurrentPriceCents.HasValue
+                ? CurrencyFormatter.ToApproxEurCents(SelectedItem.CurrentPriceCents.Value, SelectedItem.Currency)
+                : (int?)null;
+
+            var mergedTop5 = MultiSourceComparisonService.AggregateTop5Offers(_rawComparisonOffers, referenceEurCents);
+            OtherShopOffers.Clear();
+            foreach (var offer in mergedTop5)
+            {
+                OtherShopOffers.Add(offer);
+            }
+
+            OtherOptionsStatus = $"Imported {win.ImportedOffers.Count} offer(s) from {link.Label} — Top {mergedTop5.Count} cheapest updated!";
+        }
+
+        IsOtherOptionsOpen = true;
+        RequestShowFlyout?.Invoke();
     }
 
     [RelayCommand]

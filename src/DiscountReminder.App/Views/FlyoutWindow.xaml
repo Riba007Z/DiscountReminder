@@ -563,12 +563,13 @@
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
                                     <ui:Button Content="{Binding Label}"
-                                               Command="{Binding DataContext.OpenComparisonUrlCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                               CommandParameter="{Binding Url}"
+                                               Command="{Binding DataContext.ImportFromComparisonSiteCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                               CommandParameter="{Binding}"
+                                               ToolTip="Open in built-in browser to import prices into Top 5"
                                                Appearance="Secondary"
                                                FontSize="11.5"
                                                Padding="9,4"
-                                               Margin="0,0,6,0" />
+                                               Margin="0,0,6,4" />
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
