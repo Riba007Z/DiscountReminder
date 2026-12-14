@@ -68,4 +68,54 @@ public sealed class ComparisonPageOfferParserTests
         Assert.Contains(offers, o => o.Seller == "Mimovrste" && o.PriceCents == 4150);
         Assert.Contains(offers, o => o.Seller == "Shoppster" && o.PriceCents == 4390);
     }
+
+    [Fact]
+    public void ParseOffers_CenejeHashedDivsWithOdPrefixAndShipping_ExtractsRealStoreOffers()
+    {
+        const string html = """
+            <html><body>
+              <section>
+                <div class="css-1x2y3z">
+                  <img alt="Mimovrste" src="/s/mimovrste.png" />
+                  <span>77,65 €</span>
+                  <span>Dostava 3,90 €</span>
+                  <a href="/redirect/mimo">V trgovino</a>
+                </div>
+                <div class="css-1x2y3z">
+                  <img alt="Big Bang" src="/s/bb.png" />
+                  <span>od 79,99 €</span>
+                  <a href="/redirect/bb">V trgovino</a>
+                </div>
+              </section>
+            </body></html>
+            """;
+
+        var offers = ComparisonPageOfferParser.ParseOffers(html, "https://www.ceneje.si/Izdelek/99999");
+
+        Assert.Equal(2, offers.Count);
+        Assert.Contains(offers, o => o.Seller == "Mimovrste" && o.PriceCents == 7765);
+        Assert.Contains(offers, o => o.Seller == "Big Bang" && o.PriceCents == 7999);
+    }
+
+    [Fact]
+    public void ParseOffers_CenejeSearchResultCardWithOdPrice_ExtractsFromPrice()
+    {
+        const string html = """
+            <html><body>
+              <article class="card-abc">
+                <a href="/Izdelek/55555/logitech-mx-keys-mini">
+                  <h3>Tipkovnica brezžična Logitech MX Keys Mini</h3>
+                  <span>od 77,65 €</span>
+                  <span>v 13 trgovinah</span>
+                </a>
+              </article>
+            </body></html>
+            """;
+
+        var offers = ComparisonPageOfferParser.ParseOffers(html, "https://www.ceneje.si/Iskanje/Izdelki?q=Logitech+MX+Keys+Mini");
+
+        Assert.Single(offers);
+        Assert.Equal(7765, offers[0].PriceCents);
+        Assert.Contains("ceneje.si", offers[0].Seller, StringComparison.OrdinalIgnoreCase);
+    }
 }
