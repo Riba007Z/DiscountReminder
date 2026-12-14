@@ -6,13 +6,17 @@ public sealed class ShopRegistry
 
     public ShopRegistry(IEnumerable<IShopProvider> providers)
     {
-        _providers = providers.ToList();
+        // Keep dedicated shop providers ahead of the universal fallback
+        _providers = providers
+            .OrderBy(p => string.Equals(p.ShopId, UniversalShopProvider.UniversalId, StringComparison.OrdinalIgnoreCase) ? 1 : 0)
+            .ToList();
     }
 
     public IReadOnlyList<IShopProvider> All => _providers;
 
     public IShopProvider? GetById(string shopId) =>
-        _providers.FirstOrDefault(p => string.Equals(p.ShopId, shopId, StringComparison.OrdinalIgnoreCase));
+        _providers.FirstOrDefault(p => string.Equals(p.ShopId, shopId, StringComparison.OrdinalIgnoreCase))
+        ?? _providers.FirstOrDefault(p => string.Equals(p.ShopId, UniversalShopProvider.UniversalId, StringComparison.OrdinalIgnoreCase));
 
     public IShopProvider? ResolveForUrl(Uri uri) =>
         _providers.FirstOrDefault(p => p.CanHandleUrl(uri));

@@ -32,7 +32,13 @@ public sealed class PriceCheckService
 
     public event Action? StateChanged;
 
-    public async Task<AddItemResult> AddItemAsync(string shopId, string rawUrl, CancellationToken ct = default)
+    public Task<AddItemResult> AddItemAsync(string rawUrl, CancellationToken ct = default) =>
+        AddItemInternalAsync(explicitShopId: null, rawUrl, ct);
+
+    public Task<AddItemResult> AddItemAsync(string shopId, string rawUrl, CancellationToken ct = default) =>
+        AddItemInternalAsync(explicitShopId: shopId, rawUrl, ct);
+
+    private async Task<AddItemResult> AddItemInternalAsync(string? explicitShopId, string rawUrl, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(rawUrl))
         {
@@ -51,10 +57,13 @@ public sealed class PriceCheckService
             return new AddItemResult(false, false, null, "That does not look like a valid URL.");
         }
 
-        var provider = _shops.GetById(shopId);
+        var provider = string.IsNullOrWhiteSpace(explicitShopId)
+            ? _shops.ResolveForUrl(uri)
+            : _shops.GetById(explicitShopId);
+
         if (provider is null)
         {
-            return new AddItemResult(false, false, null, $"Unsupported shop '{shopId}'.");
+            return new AddItemResult(false, false, null, "No shop handler is configured for that URL.");
         }
 
         if (!provider.CanHandleUrl(uri))
@@ -69,7 +78,8 @@ public sealed class PriceCheckService
             return new AddItemResult(false, false, null, $"Could not find a product ID in that {provider.DisplayName} URL.");
         }
 
-        var existing = await _repo.GetItemByExternalIdAsync(provider.ShopId, externalId, ct);
+        var storeId = provider.GetStoreIdForUrl(resolvedUri);
+        var existing = await _repo.GetItemByExternalIdAsync(storeId, externalId, ct);
         if (existing is not null)
         {
             return new AddItemResult(false, true, existing, "This item is already in your wishlist.");
@@ -87,7 +97,7 @@ public sealed class PriceCheckService
 
         var newItem = new TrackedItem(
             Id: 0,
-            ShopId: provider.ShopId,
+            ShopId: storeId,
             ExternalId: externalId,
             Url: canonicalUrl,
             Title: fetched.Title,

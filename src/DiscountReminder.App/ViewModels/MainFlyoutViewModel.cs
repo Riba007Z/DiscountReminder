@@ -22,29 +22,27 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
     private static readonly CultureInfo GermanCulture = CultureInfo.GetCultureInfo("de-DE");
 
     private readonly DiscountRepository _repo;
-    private readonly ShopRegistry _shops;
     private readonly PriceCheckService _priceCheckService;
+    private readonly IPriceComparisonService _comparisonService;
     private readonly DailyCheckScheduler _scheduler;
     private readonly StartupRegistrationService _startupService;
     private readonly SemaphoreSlim _loadGate = new(1, 1);
     private CancellationTokenSource? _historyCts;
+    private CancellationTokenSource? _comparisonCts;
     private bool _reloadPending;
 
     public MainFlyoutViewModel(
         DiscountRepository repo,
-        ShopRegistry shops,
         PriceCheckService priceCheckService,
+        IPriceComparisonService comparisonService,
         DailyCheckScheduler scheduler,
         StartupRegistrationService startupService)
     {
         _repo = repo;
-        _shops = shops;
         _priceCheckService = priceCheckService;
+        _comparisonService = comparisonService;
         _scheduler = scheduler;
         _startupService = startupService;
-
-        AvailableShops = new ObservableCollection<IShopProvider>(_shops.All);
-        SelectedShop = AvailableShops.FirstOrDefault();
 
         _priceCheckService.StateChanged += OnServiceStateChanged;
     }
@@ -53,8 +51,8 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
     public event Action<AppThemePreference>? ThemeChanged;
 
     public ObservableCollection<TrackedItem> Items { get; } = [];
-    public ObservableCollection<IShopProvider> AvailableShops { get; }
     public ObservableCollection<DealNotification> Notifications { get; } = [];
+    public ObservableCollection<ComparisonOffer> OtherShopOffers { get; } = [];
 
     public IReadOnlyList<int> AvailableIntervals { get; } = [24, 12, 6];
     public IReadOnlyList<AppThemePreference> AvailableThemes { get; } =
@@ -68,10 +66,22 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
     private TrackedItem? _selectedItem;
 
     [ObservableProperty]
-    private IShopProvider? _selectedShop;
+    private string _urlInput = string.Empty;
 
     [ObservableProperty]
-    private string _urlInput = string.Empty;
+    private bool _isOtherOptionsOpen;
+
+    [ObservableProperty]
+    private bool _isLoadingOtherOptions;
+
+    [ObservableProperty]
+    private string? _otherOptionsStatus;
+
+    [ObservableProperty]
+    private string? _otherOptionsMatchedName;
+
+    [ObservableProperty]
+    private string? _otherOptionsFallbackUrl;
 
     [ObservableProperty]
     private bool _isAddBarOpen = true;
@@ -210,17 +220,11 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
     [RelayCommand]
     private async Task AddItemAsync()
     {
-        if (SelectedShop is null)
-        {
-            StatusError = "Please select a webshop first.";
-            return;
-        }
-
         StatusError = null;
         IsBusy = true;
         try
         {
-            var result = await _priceCheckService.AddItemAsync(SelectedShop.ShopId, UrlInput);
+            var result = await _priceCheckService.AddItemAsync(UrlInput);
             if (result.IsDuplicate && result.Item is not null)
             {
                 StatusError = result.ErrorMessage;
@@ -312,9 +316,91 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
     }
 
     [RelayCommand]
+    private async Task SeeOtherOptionsAsync()
+    {
+        if (SelectedItem is null)
+        {
+            return;
+        }
+
+        IsNotificationsOpen = false;
+        IsSettingsOpen = false;
+        IsOtherOptionsOpen = true;
+        IsLoadingOtherOptions = true;
+        OtherOptionsStatus = null;
+        OtherOptionsMatchedName = null;
+        OtherOptionsFallbackUrl = null;
+        OtherShopOffers.Clear();
+
+        _comparisonCts?.Cancel();
+        _comparisonCts?.Dispose();
+        _comparisonCts = new CancellationTokenSource();
+        var ct = _comparisonCts.Token;
+
+        try
+        {
+            var result = await _comparisonService.FindTopOffersAsync(
+                SelectedItem.Title,
+                SelectedItem.CurrentPriceCents,
+                ct);
+
+            if (ct.IsCancellationRequested)
+            {
+                return;
+            }
+
+            OtherOptionsFallbackUrl = result.ComparisonPageUrl;
+            OtherOptionsMatchedName = result.MatchedProductName;
+
+            if (!result.IsSuccess || result.TopOffers.Count == 0)
+            {
+                OtherOptionsStatus = result.ErrorMessage ?? "No other shop offers found.";
+                return;
+            }
+
+            foreach (var offer in result.TopOffers)
+            {
+                OtherShopOffers.Add(offer);
+            }
+
+            OtherOptionsStatus = $"Showing top {result.TopOffers.Count} of {result.TotalOffersFound} offers (sorted by lowest price)";
+        }
+        catch (OperationCanceledException)
+        {
+            // Superseded by another request
+        }
+        finally
+        {
+            if (!ct.IsCancellationRequested)
+            {
+                IsLoadingOtherOptions = false;
+            }
+        }
+    }
+
+    [RelayCommand]
+    private void CloseOtherOptions()
+    {
+        IsOtherOptionsOpen = false;
+    }
+
+    [RelayCommand]
+    private void OpenComparisonUrl(string? url)
+    {
+        var target = string.IsNullOrWhiteSpace(url) ? OtherOptionsFallbackUrl : url;
+        if (!string.IsNullOrWhiteSpace(target)
+            && Uri.TryCreate(target, UriKind.Absolute, out var uri)
+            && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps))
+        {
+            Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true });
+        }
+    }
+
+    [RelayCommand]
     private void ToggleNotifications()
     {
         IsSettingsOpen = false;
+        IsOtherOptionsOpen = false;
         IsNotificationsOpen = !IsNotificationsOpen;
     }
 
@@ -349,6 +435,7 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
     private void ToggleSettings()
     {
         IsNotificationsOpen = false;
+        IsOtherOptionsOpen = false;
         IsSettingsOpen = !IsSettingsOpen;
     }
 
@@ -365,10 +452,11 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
 
     public bool CloseOpenPopups()
     {
-        if (IsNotificationsOpen || IsSettingsOpen)
+        if (IsNotificationsOpen || IsSettingsOpen || IsOtherOptionsOpen)
         {
             IsNotificationsOpen = false;
             IsSettingsOpen = false;
+            IsOtherOptionsOpen = false;
             return true;
         }
 
