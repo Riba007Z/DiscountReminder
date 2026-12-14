@@ -1,0 +1,60 @@
+using DiscountReminder.Core.Services;
+using Xunit;
+
+namespace DiscountReminder.Core.Tests.Services;
+
+public sealed class ProductSearchServiceTests
+{
+    [Theory]
+    [InlineData("https://www.amazon.de/dp/B07W6HLJJT", true)]
+    [InlineData("amazon.de/-/en/Logitech/dp/B07W6HLJJT", true)]
+    [InlineData("www.bigbang.si/izdelek-123/", true)]
+    [InlineData("amzn.eu/d/abc123", true)]
+    [InlineData("Logitech MX Keys Mini", false)]
+    [InlineData("Sony WH-1000XM5 black", false)]
+    [InlineData("Atomic Redster G9 177cm", false)]
+    [InlineData("JBL Tune 520BT", false)]
+    public void IsLikelyUrl_DistinguishesUrlsFromProductNames(string input, bool expectedIsUrl)
+    {
+        Assert.Equal(expectedIsUrl, ProductSearchService.IsLikelyUrl(input));
+    }
+
+    [Fact]
+    public void ScoreTitleMatch_RanksExactAllWordMatchHigherThanPartialMatch()
+    {
+        var exact = ProductSearchService.ScoreTitleMatch("Logitech MX Keys Mini", "Logitech MX Keys Mini Wireless Illuminated Keyboard");
+        var partial = ProductSearchService.ScoreTitleMatch("Logitech MX Keys Mini", "Logitech Mouse Pad");
+        var unrelated = ProductSearchService.ScoreTitleMatch("Logitech MX Keys Mini", "Apple USB-C Cable");
+
+        Assert.True(exact > partial);
+        Assert.True(partial > unrelated);
+        Assert.Equal(1.0, exact);
+    }
+
+    [Fact]
+    public void ParseAmazonSearchHtml_ExtractsProductsAndRanksByQueryAccuracy()
+    {
+        const string html = """
+            <html><body>
+              <div data-component-type="s-search-result" data-asin="B000ACCESS">
+                <h2><a href="/dp/B000ACCESS"><span>Keyboard Carrying Case for Logitech</span></a></h2>
+                <img class="s-image" src="https://img/case.jpg" />
+                <span class="a-price"><span class="a-offscreen">19,99 €</span></span>
+              </div>
+              <div data-component-type="s-search-result" data-asin="B07W6HLJJT">
+                <h2><a href="/Logitech-MX-Keys-Mini/dp/B07W6HLJJT/ref=sr_1_2"><span>Logitech MX Keys Mini Wireless Keyboard</span></a></h2>
+                <img class="s-image" src="https://img/mxkeys.jpg" />
+                <span class="a-price"><span class="a-offscreen">78,30 €</span></span>
+              </div>
+            </body></html>
+            """;
+
+        var results = ProductSearchService.ParseAmazonSearchHtml(html, "Logitech MX Keys Mini");
+
+        Assert.Equal(2, results.Count);
+        Assert.Equal("Logitech MX Keys Mini Wireless Keyboard", results[0].Title);
+        Assert.Equal("https://www.amazon.de/dp/B07W6HLJJT", results[0].Url);
+        Assert.Equal(7830, results[0].PriceCents);
+        Assert.Equal("https://img/mxkeys.jpg", results[0].ImageUrl);
+    }
+}

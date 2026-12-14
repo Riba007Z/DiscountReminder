@@ -24,6 +24,7 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
     private readonly DiscountRepository _repo;
     private readonly PriceCheckService _priceCheckService;
     private readonly IPriceComparisonService _comparisonService;
+    private readonly ProductSearchService _searchService;
     private readonly DailyCheckScheduler _scheduler;
     private readonly StartupRegistrationService _startupService;
     private readonly AmazonDeShopProvider _amazonProvider;
@@ -38,6 +39,7 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
         DiscountRepository repo,
         PriceCheckService priceCheckService,
         IPriceComparisonService comparisonService,
+        ProductSearchService searchService,
         DailyCheckScheduler scheduler,
         StartupRegistrationService startupService,
         AmazonDeShopProvider amazonProvider,
@@ -46,6 +48,7 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
         _repo = repo;
         _priceCheckService = priceCheckService;
         _comparisonService = comparisonService;
+        _searchService = searchService;
         _scheduler = scheduler;
         _startupService = startupService;
         _amazonProvider = amazonProvider;
@@ -62,6 +65,7 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
     public ObservableCollection<DealNotification> Notifications { get; } = [];
     public ObservableCollection<ComparisonOffer> OtherShopOffers { get; } = [];
     public ObservableCollection<QuickSearchLink> QuickSearchLinks { get; } = [];
+    public ObservableCollection<ProductSearchCandidate> SearchResults { get; } = [];
 
     public IReadOnlyList<int> AvailableIntervals { get; } = [24, 12, 6];
     public IReadOnlyList<string> AvailableRegions => RegionalComparisonCatalog.AvailableRegions;
@@ -107,6 +111,12 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
 
     [ObservableProperty]
     private bool _canOpenBrowserCapture;
+
+    [ObservableProperty]
+    private bool _hasSearchResults;
+
+    [ObservableProperty]
+    private string _busyStatusText = "Fetching current price...";
 
     [ObservableProperty]
     private int _unreadCount;
@@ -233,40 +243,103 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
         IsAddBarOpen = !IsAddBarOpen;
         StatusError = null;
         CanOpenBrowserCapture = false;
+        SearchResults.Clear();
+        HasSearchResults = false;
     }
 
     [RelayCommand]
     private async Task AddItemAsync()
     {
+        var input = UrlInput.Trim();
+        if (string.IsNullOrWhiteSpace(input))
+        {
+            StatusError = "Please paste a product URL or type a product name.";
+            return;
+        }
+
         StatusError = null;
         CanOpenBrowserCapture = false;
+        SearchResults.Clear();
+        HasSearchResults = false;
         IsBusy = true;
+
         try
         {
-            var result = await _priceCheckService.AddItemAsync(UrlInput);
-            if (result.IsDuplicate && result.Item is not null)
+            if (ProductSearchService.IsLikelyUrl(input))
             {
-                StatusError = result.ErrorMessage;
-                SelectedItem = Items.FirstOrDefault(i => i.Id == result.Item.Id) ?? SelectedItem;
-                return;
+                BusyStatusText = "Fetching current price...";
+                await TrackUrlCoreAsync(input);
             }
-
-            if (!result.IsSuccess || result.Item is null)
+            else
             {
-                StatusError = result.ErrorMessage ?? "Could not add item.";
-                CanOpenBrowserCapture = !string.IsNullOrWhiteSpace(UrlInput);
-                return;
-            }
+                BusyStatusText = $"Searching for \"{input}\"...";
+                var matches = await _searchService.SearchByNameAsync(input);
+                if (matches.Count == 0)
+                {
+                    StatusError = $"No matches found for \"{input}\". Try adding a brand/model name or paste a direct product URL.";
+                    return;
+                }
 
-            UrlInput = string.Empty;
-            IsAddBarOpen = false;
-            await LoadAsync();
-            SelectedItem = Items.FirstOrDefault(i => i.Id == result.Item.Id) ?? SelectedItem;
+                foreach (var m in matches)
+                {
+                    SearchResults.Add(m);
+                }
+
+                HasSearchResults = true;
+            }
         }
         finally
         {
             IsBusy = false;
         }
+    }
+
+    [RelayCommand]
+    private async Task SelectSearchResultAsync(ProductSearchCandidate? candidate)
+    {
+        if (candidate is null || IsBusy)
+        {
+            return;
+        }
+
+        StatusError = null;
+        CanOpenBrowserCapture = false;
+        IsBusy = true;
+        BusyStatusText = "Adding selected product...";
+        try
+        {
+            SearchResults.Clear();
+            HasSearchResults = false;
+            UrlInput = candidate.Url;
+            await TrackUrlCoreAsync(candidate.Url);
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    private async Task TrackUrlCoreAsync(string url)
+    {
+        var result = await _priceCheckService.AddItemAsync(url);
+        if (result.IsDuplicate && result.Item is not null)
+        {
+            StatusError = result.ErrorMessage;
+            SelectedItem = Items.FirstOrDefault(i => i.Id == result.Item.Id) ?? SelectedItem;
+            return;
+        }
+
+        if (!result.IsSuccess || result.Item is null)
+        {
+            StatusError = result.ErrorMessage ?? "Could not add item.";
+            CanOpenBrowserCapture = true;
+            return;
+        }
+
+        UrlInput = string.Empty;
+        IsAddBarOpen = false;
+        await LoadAsync();
+        SelectedItem = Items.FirstOrDefault(i => i.Id == result.Item.Id) ?? SelectedItem;
     }
 
     [RelayCommand]

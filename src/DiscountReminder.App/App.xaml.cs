@@ -101,6 +101,7 @@ public partial class App : Application
         services.AddSingleton<UniversalShopProvider>();
         services.AddSingleton<IShopProvider>(sp => sp.GetRequiredService<UniversalShopProvider>());
         services.AddSingleton<ShopRegistry>();
+        services.AddSingleton<ProductSearchService>();
         services.AddSingleton<BilligerComparisonService>();
         services.AddSingleton<IPriceComparisonService, MultiSourceComparisonService>();
         services.AddSingleton<IToastNotifier, WindowsToastNotifier>();
