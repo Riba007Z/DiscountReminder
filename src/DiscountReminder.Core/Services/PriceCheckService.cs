@@ -85,7 +85,7 @@ public sealed class PriceCheckService
             return new AddItemResult(false, true, existing, "This item is already in your wishlist.");
         }
 
-        var canonicalUrl = provider.BuildCanonicalUrl(externalId);
+        var canonicalUrl = provider.BuildCanonicalUrl(resolvedUri, externalId);
         var fetched = await provider.FetchProductAsync(canonicalUrl, ct);
         if (!fetched.IsSuccess || !fetched.CurrentPriceCents.HasValue || string.IsNullOrWhiteSpace(fetched.Title))
         {

@@ -11,5 +11,6 @@ public interface IShopProvider
     Task<Uri> ResolveFinalUriAsync(Uri uri, CancellationToken ct = default) => Task.FromResult(uri);
     string? TryExtractExternalId(Uri uri);
     string BuildCanonicalUrl(string externalId);
+    string BuildCanonicalUrl(Uri resolvedUri, string externalId) => BuildCanonicalUrl(externalId);
     Task<ProductFetchResult> FetchProductAsync(string url, CancellationToken ct = default);
 }

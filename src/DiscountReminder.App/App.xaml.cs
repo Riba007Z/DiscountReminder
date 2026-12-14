@@ -96,10 +96,12 @@ public partial class App : Application
         });
 
         services.AddSingleton<DiscountRepository>(_ => new DiscountRepository(connectionString));
-        services.AddSingleton<IShopProvider, AmazonDeShopProvider>();
+        services.AddSingleton<AmazonDeShopProvider>();
+        services.AddSingleton<IShopProvider>(sp => sp.GetRequiredService<AmazonDeShopProvider>());
         services.AddSingleton<IShopProvider, UniversalShopProvider>();
         services.AddSingleton<ShopRegistry>();
-        services.AddSingleton<IPriceComparisonService, BilligerComparisonService>();
+        services.AddSingleton<BilligerComparisonService>();
+        services.AddSingleton<IPriceComparisonService, MultiSourceComparisonService>();
         services.AddSingleton<IToastNotifier, WindowsToastNotifier>();
         services.AddSingleton<PriceCheckService>();
         services.AddSingleton<DailyCheckScheduler>();

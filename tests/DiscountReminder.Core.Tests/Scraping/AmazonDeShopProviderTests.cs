@@ -46,11 +46,39 @@ public sealed class AmazonDeShopProviderTests
     [Theory]
     [InlineData("https://www.amazon.de/dp/B09XS7JWHH", true)]
     [InlineData("https://amazon.de/gp/product/B09XS7JWHH", true)]
-    [InlineData("https://www.amazon.com/dp/B09XS7JWHH", false)]
+    [InlineData("https://www.amazon.com/dp/B09XS7JWHH", true)]
+    [InlineData("https://www.amazon.co.uk/dp/B09XS7JWHH", true)]
+    [InlineData("https://www.amazon.fr/dp/B09XS7JWHH", true)]
+    [InlineData("https://www.amazon.it/dp/B09XS7JWHH", true)]
+    [InlineData("https://www.amazon.es/dp/B09XS7JWHH", true)]
+    [InlineData("https://www.amazon.nl/dp/B09XS7JWHH", true)]
     [InlineData("https://www.ebay.de/itm/123456", false)]
-    public void CanHandleUrl_AcceptsAmazonDeAndRejectsOtherDomains(string url, bool expected)
+    public void CanHandleUrl_AcceptsGlobalAmazonAndRejectsOtherDomains(string url, bool expected)
     {
         Assert.Equal(expected, _provider.CanHandleUrl(new Uri(url)));
+    }
+
+    [Fact]
+    public void ParseHtml_AmazonComUsdPrice_ExtractsUsdAndExactCents()
+    {
+        const string html = """
+            <html><body>
+              <span id="productTitle">Logitech MX Keys Mini</span>
+              <img id="landingImage" src="https://m.media-amazon.com/images/I/mx.jpg" />
+              <div id="corePriceDisplay_desktop_feature_div">
+                <span class="a-price priceToPay"><span class="a-offscreen">$79.99</span></span>
+                <span class="basisPrice"><span class="a-price a-text-price"><span class="a-offscreen">$99.99</span></span></span>
+              </div>
+            </body></html>
+            """;
+
+        var result = _provider.ParseHtml(html, "USD");
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(7999, result.CurrentPriceCents);
+        Assert.Equal(9999, result.OriginalPriceCents);
+        Assert.Equal(20, result.DiscountPercent);
+        Assert.Equal("USD", result.Currency);
     }
 
     [Fact]

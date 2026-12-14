@@ -16,6 +16,9 @@ public sealed class ShopRegistry
 
     public IShopProvider? GetById(string shopId) =>
         _providers.FirstOrDefault(p => string.Equals(p.ShopId, shopId, StringComparison.OrdinalIgnoreCase))
+        ?? _providers.FirstOrDefault(p => Uri.TryCreate($"https://{shopId}/", UriKind.Absolute, out var uri)
+            && !string.Equals(p.ShopId, UniversalShopProvider.UniversalId, StringComparison.OrdinalIgnoreCase)
+            && p.CanHandleUrl(uri))
         ?? _providers.FirstOrDefault(p => string.Equals(p.ShopId, UniversalShopProvider.UniversalId, StringComparison.OrdinalIgnoreCase));
 
     public IShopProvider? ResolveForUrl(Uri uri) =>

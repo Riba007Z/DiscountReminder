@@ -26,4 +26,8 @@ public sealed record TrackedItem(
         OriginalPriceCents.HasValue &&
         CurrentPriceCents.HasValue &&
         OriginalPriceCents.Value > CurrentPriceCents.Value;
+
+    public string FormattedCurrentPrice => CurrencyFormatter.FormatCents(CurrentPriceCents, Currency);
+    public string FormattedOriginalPrice => CurrencyFormatter.FormatCents(OriginalPriceCents, Currency);
+    public string FormattedLowestPrice => CurrencyFormatter.FormatCents(LowestPriceCents, Currency);
 }

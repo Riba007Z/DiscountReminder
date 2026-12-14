@@ -12,6 +12,11 @@ public interface IPriceComparisonService
         string productTitle,
         int? referencePriceCents,
         CancellationToken ct = default);
+
+    Task<ComparisonSearchResult> FindTopOffersAsync(
+        TrackedItem item,
+        CancellationToken ct = default) =>
+        FindTopOffersAsync(item.Title, item.CurrentPriceCents, ct);
 }
 
 public sealed partial class BilligerComparisonService : IPriceComparisonService

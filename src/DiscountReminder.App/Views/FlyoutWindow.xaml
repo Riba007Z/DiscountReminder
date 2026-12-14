@@ -200,7 +200,7 @@
                                                    TextTrimming="CharacterEllipsis"
                                                    MaxHeight="20" />
                                         <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
-                                            <TextBlock Text="{Binding CurrentPriceCents, Converter={StaticResource CentsToEur}}"
+                                            <TextBlock Text="{Binding FormattedCurrentPrice}"
                                                        FontSize="12.5"
                                                        FontWeight="Bold"
                                                        Foreground="#10B981" />
@@ -354,13 +354,13 @@
 
                                     <!-- Price & Badges Row -->
                                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                        <TextBlock Text="{Binding SelectedItem.CurrentPriceCents, Converter={StaticResource CentsToEur}}"
+                                        <TextBlock Text="{Binding SelectedItem.FormattedCurrentPrice}"
                                                    FontSize="22"
                                                    FontWeight="Bold"
                                                    Foreground="#10B981"
                                                    VerticalAlignment="Center" />
 
-                                        <TextBlock Text="{Binding SelectedItem.OriginalPriceCents, Converter={StaticResource CentsToEur}}"
+                                        <TextBlock Text="{Binding SelectedItem.FormattedOriginalPrice}"
                                                    FontSize="13.5"
                                                    Opacity="0.55"
                                                    TextDecorations="Strikethrough"
@@ -455,7 +455,7 @@
                                                FontWeight="SemiBold" />
                                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                                         <TextBlock Text="Lowest recorded: " FontSize="11.5" Opacity="0.65" />
-                                        <TextBlock Text="{Binding SelectedItem.LowestPriceCents, Converter={StaticResource CentsToEur}}"
+                                        <TextBlock Text="{Binding SelectedItem.FormattedLowestPrice}"
                                                    FontSize="11.5"
                                                    FontWeight="SemiBold"
                                                    Foreground="#F59E0B" />
@@ -523,24 +523,35 @@
                         <TextBlock Text="Comparing prices across other shops..." FontSize="12.5" VerticalAlignment="Center" />
                     </StackPanel>
 
-                    <!-- Footer Fallback / Open All Offers Button -->
-                    <Grid DockPanel.Dock="Bottom"
-                          Margin="0,10,0,0"
-                          Visibility="{Binding IsLoadingOtherOptions, Converter={StaticResource BoolToVis}, ConverterParameter=Invert}">
+                    <!-- Footer Status + Global Quick Search Buttons -->
+                    <StackPanel DockPanel.Dock="Bottom"
+                                Margin="0,10,0,0"
+                                Visibility="{Binding IsLoadingOtherOptions, Converter={StaticResource BoolToVis}, ConverterParameter=Invert}">
                         <TextBlock Text="{Binding OtherOptionsStatus}"
                                    FontSize="11.5"
                                    Opacity="0.65"
                                    TextWrapping="Wrap"
-                                   VerticalAlignment="Center"
-                                   Margin="0,0,130,0" />
-                        <ui:Button Content="Open on billiger.de"
-                                   Command="{Binding OpenComparisonUrlCommand}"
-                                   CommandParameter="{Binding OtherOptionsFallbackUrl}"
-                                   Appearance="Secondary"
-                                   Padding="10,5"
-                                   HorizontalAlignment="Right"
-                                   Visibility="{Binding OtherOptionsFallbackUrl, Converter={StaticResource BoolToVis}}" />
-                    </Grid>
+                                   Margin="0,0,0,8" />
+
+                        <ItemsControl ItemsSource="{Binding QuickSearchLinks}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <WrapPanel Orientation="Horizontal" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <ui:Button Content="{Binding Label}"
+                                               Command="{Binding DataContext.OpenComparisonUrlCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                               CommandParameter="{Binding Url}"
+                                               Appearance="Secondary"
+                                               FontSize="11.5"
+                                               Padding="9,4"
+                                               Margin="0,0,6,0" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
 
                     <!-- Top 5 Offers List -->
                     <ScrollViewer VerticalScrollBarVisibility="Auto">
@@ -593,7 +604,7 @@
                                                                    FontWeight="SemiBold"
                                                                    Foreground="#10B981" />
                                                     </Border>
-                                                    <TextBlock Text="{Binding PriceCents, Converter={StaticResource CentsToEur}}"
+                                                    <TextBlock Text="{Binding FormattedPrice}"
                                                                FontSize="14"
                                                                FontWeight="Bold"
                                                                Foreground="#10B981"

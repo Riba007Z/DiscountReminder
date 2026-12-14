@@ -53,6 +53,7 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
     public ObservableCollection<TrackedItem> Items { get; } = [];
     public ObservableCollection<DealNotification> Notifications { get; } = [];
     public ObservableCollection<ComparisonOffer> OtherShopOffers { get; } = [];
+    public ObservableCollection<QuickSearchLink> QuickSearchLinks { get; } = [];
 
     public IReadOnlyList<int> AvailableIntervals { get; } = [24, 12, 6];
     public IReadOnlyList<AppThemePreference> AvailableThemes { get; } =
@@ -331,6 +332,7 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
         OtherOptionsMatchedName = null;
         OtherOptionsFallbackUrl = null;
         OtherShopOffers.Clear();
+        QuickSearchLinks.Clear();
 
         _comparisonCts?.Cancel();
         _comparisonCts?.Dispose();
@@ -339,10 +341,7 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
 
         try
         {
-            var result = await _comparisonService.FindTopOffersAsync(
-                SelectedItem.Title,
-                SelectedItem.CurrentPriceCents,
-                ct);
+            var result = await _comparisonService.FindTopOffersAsync(SelectedItem, ct);
 
             if (ct.IsCancellationRequested)
             {
@@ -351,6 +350,14 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
 
             OtherOptionsFallbackUrl = result.ComparisonPageUrl;
             OtherOptionsMatchedName = result.MatchedProductName;
+
+            if (result.QuickSearchLinks is not null)
+            {
+                foreach (var link in result.QuickSearchLinks)
+                {
+                    QuickSearchLinks.Add(link);
+                }
+            }
 
             if (!result.IsSuccess || result.TopOffers.Count == 0)
             {
@@ -363,7 +370,7 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
                 OtherShopOffers.Add(offer);
             }
 
-            OtherOptionsStatus = $"Showing top {result.TopOffers.Count} of {result.TotalOffersFound} offers (sorted by lowest price)";
+            OtherOptionsStatus = $"Top {result.TopOffers.Count} cheapest across global Amazon, Alternate & billiger.de ({result.TotalOffersFound} offers)";
         }
         catch (OperationCanceledException)
         {

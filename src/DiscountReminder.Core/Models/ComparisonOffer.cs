@@ -10,7 +10,10 @@ public sealed record ComparisonOffer(
     string OfferPageUrl)
 {
     public bool IsCheaperThanTracked => SavingsCentsVsTracked.HasValue && SavingsCentsVsTracked.Value > 0;
+    public string FormattedPrice => CurrencyFormatter.FormatCents(PriceCents, Currency);
 }
+
+public sealed record QuickSearchLink(string Label, string Url);
 
 public sealed record ComparisonSearchResult(
     bool IsSuccess,
@@ -18,4 +21,5 @@ public sealed record ComparisonSearchResult(
     int TotalOffersFound,
     IReadOnlyList<ComparisonOffer> TopOffers,
     string ComparisonPageUrl,
-    string? ErrorMessage);
+    string? ErrorMessage,
+    IReadOnlyList<QuickSearchLink>? QuickSearchLinks = null);
