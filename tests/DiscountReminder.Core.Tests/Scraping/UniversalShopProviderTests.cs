@@ -162,4 +162,14 @@ public sealed class UniversalShopProviderTests
         Assert.Equal(65000, result.OriginalPriceCents);
         Assert.Equal(23, result.DiscountPercent);
     }
+
+    [Theory]
+    [InlineData("<html><body><script src='https://challenges.cloudflare.com/turnstile/v0/api.js'></script></body></html>", null, true)]
+    [InlineData("<html><body><div class='cf-turnstile'></div></body></html>", null, true)]
+    [InlineData("<html><body>Normal page</body></html>", "Just a moment...", true)]
+    [InlineData("<html><body><h1>JBL Tune 520BT</h1><span>44,99 €</span></body></html>", "JBL Tune 520BT | Big Bang", false)]
+    public void IsAntiBotChallengePage_DetectsChallengesAccurately(string html, string? title, bool expected)
+    {
+        Assert.Equal(expected, UniversalShopProvider.IsAntiBotChallengePage(html, title));
+    }
 }

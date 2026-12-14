@@ -342,8 +342,9 @@ public sealed class DiscountRepository
         var regionCode = dict.TryGetValue("region_code", out var rv) && !string.IsNullOrWhiteSpace(rv)
             ? rv.Trim()
             : "Auto";
+        var manualBrowser = dict.TryGetValue("manual_browser_capture", out var mbv) && bool.TryParse(mbv, out var parsedMb) && parsedMb;
 
-        return new AppSettings(interval, theme, historicalLowOnly, regionCode);
+        return new AppSettings(interval, theme, historicalLowOnly, regionCode, manualBrowser);
     }
 
     public async Task SaveSettingsAsync(AppSettings settings, CancellationToken ct = default)
@@ -355,6 +356,7 @@ public sealed class DiscountRepository
         await UpsertSettingAsync(conn, tx, "theme", settings.Theme.ToString(), ct);
         await UpsertSettingAsync(conn, tx, "historical_low_only", settings.HistoricalLowOnly ? "true" : "false", ct);
         await UpsertSettingAsync(conn, tx, "region_code", string.IsNullOrWhiteSpace(settings.RegionCode) ? "Auto" : settings.RegionCode.Trim(), ct);
+        await UpsertSettingAsync(conn, tx, "manual_browser_capture", settings.ManualBrowserCapture ? "true" : "false", ct);
 
         await tx.CommitAsync(ct);
     }

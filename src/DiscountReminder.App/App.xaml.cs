@@ -104,6 +104,7 @@ public partial class App : Application
         services.AddSingleton<ProductSearchService>();
         services.AddSingleton<BilligerComparisonService>();
         services.AddSingleton<IPriceComparisonService, MultiSourceComparisonService>();
+        services.AddSingleton<IBrowserFallbackFetcher, WebViewBrowserFallbackFetcher>();
         services.AddSingleton<IToastNotifier, WindowsToastNotifier>();
         services.AddSingleton<PriceCheckService>();
         services.AddSingleton<DailyCheckScheduler>();

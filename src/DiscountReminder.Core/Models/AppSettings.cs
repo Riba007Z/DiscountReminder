@@ -11,7 +11,8 @@ public sealed record AppSettings(
     int CheckIntervalHours,
     AppThemePreference Theme,
     bool HistoricalLowOnly,
-    string RegionCode = "Auto")
+    string RegionCode = "Auto",
+    bool ManualBrowserCapture = false)
 {
-    public static AppSettings Default => new(24, AppThemePreference.System, false, "Auto");
+    public static AppSettings Default => new(24, AppThemePreference.System, false, "Auto", false);
 }

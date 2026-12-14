@@ -844,6 +844,11 @@
 
                     <ui:ToggleSwitch Content="Historical low alerts only"
                                      IsChecked="{Binding HistoricalLowOnly}"
+                                     Margin="0,0,0,10" />
+
+                    <ui:ToggleSwitch Content="Manual browser capture mode"
+                                     ToolTip="When off, browser capture auto-reads and saves prices on your check interval (unless a site asks for human verification)."
+                                     IsChecked="{Binding ManualBrowserCapture}"
                                      Margin="0,0,0,14" />
 
                     <ui:Button Content="Save Settings"

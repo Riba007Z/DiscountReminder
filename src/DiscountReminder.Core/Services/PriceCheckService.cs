@@ -16,18 +16,21 @@ public sealed class PriceCheckService
     private readonly ShopRegistry _shops;
     private readonly IToastNotifier _toastNotifier;
     private readonly TimeProvider _timeProvider;
+    private readonly IBrowserFallbackFetcher? _browserFallback;
     private readonly SemaphoreSlim _checkGate = new(1, 1);
 
     public PriceCheckService(
         DiscountRepository repo,
         ShopRegistry shops,
         IToastNotifier toastNotifier,
-        TimeProvider? timeProvider = null)
+        TimeProvider? timeProvider = null,
+        IBrowserFallbackFetcher? browserFallback = null)
     {
         _repo = repo;
         _shops = shops;
         _toastNotifier = toastNotifier;
         _timeProvider = timeProvider ?? TimeProvider.System;
+        _browserFallback = browserFallback;
     }
 
     public event Action? StateChanged;
@@ -325,6 +328,21 @@ public sealed class PriceCheckService
         {
             fetched = ProductFetchResult.Failure(FetchErrorKind.NetworkOrParseError, $"Unexpected check error: {ex.Message}");
         }
+        if (!fetched.IsSuccess || !fetched.CurrentPriceCents.HasValue)
+        {
+            var fallbackSettings = await _repo.GetSettingsAsync(ct);
+            if (!fallbackSettings.ManualBrowserCapture
+                && _browserFallback is not null
+                && fetched.ErrorKind is FetchErrorKind.RateLimitedOrBlocked or FetchErrorKind.Unavailable)
+            {
+                var browserResult = await _browserFallback.FetchViaVisibleBrowserAsync(item, ct);
+                if (browserResult is { IsSuccess: true, CurrentPriceCents: not null })
+                {
+                    fetched = browserResult;
+                }
+            }
+        }
+
         if (!fetched.IsSuccess || !fetched.CurrentPriceCents.HasValue)
         {
             await _repo.RecordCheckErrorAsync(itemId, nowUtc, fetched.ErrorMessage ?? "Check failed.", ct);

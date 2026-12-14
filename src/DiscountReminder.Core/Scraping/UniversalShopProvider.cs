@@ -90,6 +90,30 @@ public sealed class UniversalShopProvider : IShopProvider
         }
     }
 
+    public static bool IsAntiBotChallengePage(string? html, string? pageTitle = null)
+    {
+        if (!string.IsNullOrWhiteSpace(pageTitle)
+            && (pageTitle.Contains("Just a moment", StringComparison.OrdinalIgnoreCase)
+                || pageTitle.Contains("Attention Required", StringComparison.OrdinalIgnoreCase)
+                || pageTitle.Contains("Verify you are human", StringComparison.OrdinalIgnoreCase)))
+        {
+            return true;
+        }
+
+        if (string.IsNullOrWhiteSpace(html))
+        {
+            return false;
+        }
+
+        return html.Contains("challenges.cloudflare.com", StringComparison.OrdinalIgnoreCase)
+            || html.Contains("cf-turnstile", StringComparison.OrdinalIgnoreCase)
+            || html.Contains("cf-challenge", StringComparison.OrdinalIgnoreCase)
+            || html.Contains("/errors/validateCaptcha", StringComparison.OrdinalIgnoreCase)
+            || html.Contains("captchacharacters", StringComparison.OrdinalIgnoreCase)
+            || html.Contains("g-recaptcha", StringComparison.OrdinalIgnoreCase)
+            || html.Contains("h-captcha", StringComparison.OrdinalIgnoreCase);
+    }
+
     public ProductFetchResult ParseHtml(string html, Uri pageUri)
     {
         if (string.IsNullOrWhiteSpace(html))

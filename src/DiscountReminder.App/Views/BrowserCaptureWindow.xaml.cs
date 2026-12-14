@@ -16,6 +16,8 @@ public partial class BrowserCaptureWindow : FluentWindow
     private readonly AmazonDeShopProvider _amazonProvider;
     private readonly UniversalShopProvider _universalProvider;
     private readonly bool _preserveExistingTitle;
+    private readonly bool _autoCapture;
+    private bool _autoCaptureAttempted;
 
     private string? _capturedImageUrl;
     private int? _capturedOriginalPriceCents;
@@ -25,11 +27,13 @@ public partial class BrowserCaptureWindow : FluentWindow
         string url,
         AmazonDeShopProvider amazonProvider,
         UniversalShopProvider universalProvider,
-        TrackedItem? existingItem = null)
+        TrackedItem? existingItem = null,
+        bool autoCapture = false)
     {
         _initialUrl = NormalizeUrl(url);
         _amazonProvider = amazonProvider;
         _universalProvider = universalProvider;
+        _autoCapture = autoCapture;
 
         InitializeComponent();
         UrlLabel.Text = _initialUrl;
@@ -62,11 +66,19 @@ public partial class BrowserCaptureWindow : FluentWindow
             var env = await CoreWebView2Environment.CreateAsync(userDataFolder: userDataFolder);
             await WebView.EnsureCoreWebView2Async(env);
 
-            WebView.CoreWebView2.NavigationCompleted += (_, args) =>
+            WebView.CoreWebView2.NavigationCompleted += async (_, args) =>
             {
-                Dispatcher.Invoke(() =>
+                await Dispatcher.InvokeAsync(async () =>
                 {
                     UrlLabel.Text = WebView.Source?.AbsoluteUri ?? _initialUrl;
+
+                    if (_autoCapture && !_autoCaptureAttempted && args.IsSuccess)
+                    {
+                        _autoCaptureAttempted = true;
+                        await TryReadPageAsync(autoSaveIfFound: true);
+                        return;
+                    }
+
                     CaptureStatusText.Text = args.IsSuccess
                         ? "Page loaded! Click 'Read Price from Page' to auto-detect title & price (or type them below)."
                         : "Page finished with warnings — if it looks loaded above, click 'Read Price from Page'.";
@@ -83,6 +95,11 @@ public partial class BrowserCaptureWindow : FluentWindow
 
     private async void OnReadPageClick(object sender, RoutedEventArgs e)
     {
+        await TryReadPageAsync(autoSaveIfFound: false);
+    }
+
+    private async Task TryReadPageAsync(bool autoSaveIfFound)
+    {
         if (WebView.CoreWebView2 is null)
         {
             CaptureStatusText.Text = "Browser is still starting — please wait a second and try again.";
@@ -90,22 +107,28 @@ public partial class BrowserCaptureWindow : FluentWindow
         }
 
         ReadPageButton.IsEnabled = false;
-        CaptureStatusText.Text = "Reading product details from page...";
+        CaptureStatusText.Text = autoSaveIfFound
+            ? "Auto-reading product price from page..."
+            : "Reading product details from page...";
         try
         {
             var jsonHtml = await WebView.CoreWebView2.ExecuteScriptAsync("document.documentElement.outerHTML");
             var html = JsonSerializer.Deserialize<string>(jsonHtml) ?? string.Empty;
+            var docTitle = WebView.CoreWebView2.DocumentTitle;
+
+            // Never auto-process or wait out anti-bot/CAPTCHA challenges — let the user handle it directly
+            if (UniversalShopProvider.IsAntiBotChallengePage(html, docTitle))
+            {
+                CaptureStatusText.Text =
+                    "Human verification check detected. Please complete it yourself above, then click 'Read Price from Page'.";
+                return;
+            }
+
             var currentUri = WebView.Source ?? new Uri(_initialUrl);
 
-            ProductFetchResult parsed;
-            if (_amazonProvider.CanHandleUrl(currentUri))
-            {
-                parsed = _amazonProvider.ParseHtml(html);
-            }
-            else
-            {
-                parsed = _universalProvider.ParseHtml(html, currentUri);
-            }
+            ProductFetchResult parsed = _amazonProvider.CanHandleUrl(currentUri)
+                ? _amazonProvider.ParseHtml(html)
+                : _universalProvider.ParseHtml(html, currentUri);
 
             if (parsed.IsSuccess && parsed.CurrentPriceCents.HasValue)
             {
@@ -120,6 +143,12 @@ public partial class BrowserCaptureWindow : FluentWindow
                 _capturedOriginalPriceCents = parsed.OriginalPriceCents;
                 _capturedDiscountPercent = parsed.DiscountPercent;
 
+                if (autoSaveIfFound && !string.IsNullOrWhiteSpace(TitleInput.Text))
+                {
+                    SaveAndClose();
+                    return;
+                }
+
                 var formatted = CurrencyFormatter.FormatCents(parsed.CurrentPriceCents, parsed.Currency);
                 var discountText = parsed.DiscountPercent.HasValue ? $" (-{parsed.DiscountPercent.Value}%)" : string.Empty;
                 CaptureStatusText.Text = $"Detected {formatted}{discountText}! Review below and click '{SaveButton.Content}'.";
@@ -128,11 +157,11 @@ public partial class BrowserCaptureWindow : FluentWindow
             {
                 if (string.IsNullOrWhiteSpace(TitleInput.Text))
                 {
-                    TitleInput.Text = WebView.CoreWebView2.DocumentTitle ?? string.Empty;
+                    TitleInput.Text = docTitle ?? string.Empty;
                 }
 
                 CaptureStatusText.Text =
-                    $"{parsed.ErrorMessage ?? "Could not auto-detect price."} You can type the price below and click 'Save to Wishlist'.";
+                    $"{parsed.ErrorMessage ?? "Could not auto-detect price."} You can type the price below and click '{SaveButton.Content}'.";
             }
         }
         catch (Exception ex)
@@ -146,6 +175,11 @@ public partial class BrowserCaptureWindow : FluentWindow
     }
 
     private void OnSaveClick(object sender, RoutedEventArgs e)
+    {
+        SaveAndClose();
+    }
+
+    private void SaveAndClose()
     {
         var title = TitleInput.Text.Trim();
         var priceCents = UniversalShopProvider.TryParseFlexiblePriceToCents(PriceInput.Text);

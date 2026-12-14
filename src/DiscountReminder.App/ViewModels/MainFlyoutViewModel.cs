@@ -143,6 +143,9 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
     private bool _historicalLowOnly;
 
     [ObservableProperty]
+    private bool _manualBrowserCapture;
+
+    [ObservableProperty]
     private bool _hasItems;
 
     [ObservableProperty]
@@ -233,6 +236,7 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
             SelectedRegion = settings.RegionCode;
             SelectedTheme = settings.Theme;
             HistoricalLowOnly = settings.HistoricalLowOnly;
+            ManualBrowserCapture = settings.ManualBrowserCapture;
             StartWithWindows = _startupService.IsEnabled();
         }
     }
@@ -357,7 +361,12 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
                 ? SelectedItem
                 : null;
 
-        var captureWindow = new Views.BrowserCaptureWindow(targetUrl, _amazonProvider, _universalProvider, existingItem);
+        var captureWindow = new Views.BrowserCaptureWindow(
+            targetUrl,
+            _amazonProvider,
+            _universalProvider,
+            existingItem,
+            autoCapture: !ManualBrowserCapture);
         var saved = captureWindow.ShowDialog() == true;
 
         if (saved && captureWindow.CapturedResult is not null)
@@ -618,7 +627,7 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
     [RelayCommand]
     private async Task SaveSettingsAsync()
     {
-        var updated = new AppSettings(SelectedIntervalHours, SelectedTheme, HistoricalLowOnly, SelectedRegion);
+        var updated = new AppSettings(SelectedIntervalHours, SelectedTheme, HistoricalLowOnly, SelectedRegion, ManualBrowserCapture);
         await _repo.SaveSettingsAsync(updated);
         _startupService.SetEnabled(StartWithWindows);
         ThemeChanged?.Invoke(SelectedTheme);
