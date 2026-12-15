@@ -564,6 +564,60 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
     }
 
     [RelayCommand]
+    private async Task TrackOfferInsteadAsync(ComparisonOffer? offer)
+    {
+        if (offer is null || SelectedItem is null || IsBusy)
+        {
+            return;
+        }
+
+        var oldItem = SelectedItem;
+        IsBusy = true;
+        OtherOptionsStatus = $"Switching to track {offer.SellerName} ({offer.FormattedPrice})...";
+
+        try
+        {
+            var addResult = await _priceCheckService.AddItemAsync(offer.OfferPageUrl);
+            TrackedItem? newItem = addResult.Item;
+
+            if (!addResult.IsSuccess && !addResult.IsDuplicate)
+            {
+                // Fallback: save directly with the known offer price + existing item metadata
+                var captured = ProductFetchResult.Success(
+                    title: OtherOptionsMatchedName ?? oldItem.Title,
+                    imageUrl: oldItem.ImageUrl,
+                    currentPriceCents: offer.PriceCents,
+                    originalPriceCents: oldItem.CurrentPriceCents > offer.PriceCents ? oldItem.CurrentPriceCents : null,
+                    discountPercent: offer.SavingsPercentVsTracked,
+                    currency: offer.Currency);
+
+                var saveResult = await _priceCheckService.SaveCapturedItemAsync(offer.OfferPageUrl, captured);
+                newItem = saveResult.Item;
+            }
+
+            if (newItem is null)
+            {
+                OtherOptionsStatus = $"Could not switch to {offer.SellerName}.";
+                return;
+            }
+
+            // Remove the old item only if we actually switched to a different tracked record
+            if (newItem.Id != oldItem.Id)
+            {
+                await _repo.DeleteItemAsync(oldItem.Id);
+            }
+
+            IsOtherOptionsOpen = false;
+            await LoadAsync();
+            SelectedItem = Items.FirstOrDefault(i => i.Id == newItem.Id) ?? SelectedItem;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    [RelayCommand]
     private void CloseOtherOptions()
     {
         IsOtherOptionsOpen = false;
