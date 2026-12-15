@@ -105,12 +105,16 @@ public sealed partial class ProductSearchService
 
         var amazonTask = SearchAmazonAsync(query, ct);
         var billigerTask = SearchBilligerAsync(query, ct);
+        var alternateTask = SearchAlternateAsync(query, ct);
+        var harveyTask = SearchHarveyNormanAsync(query, ct);
 
-        await Task.WhenAll(amazonTask, billigerTask);
+        await Task.WhenAll(amazonTask, billigerTask, alternateTask, harveyTask);
 
         var merged = new List<ProductSearchCandidate>();
         merged.AddRange(await amazonTask);
         merged.AddRange(await billigerTask);
+        merged.AddRange(await alternateTask);
+        merged.AddRange(await harveyTask);
 
         return DeduplicateAndRank(merged);
     }
@@ -175,6 +179,126 @@ public sealed partial class ProductSearchService
         }
     }
 
+    private async Task<IReadOnlyList<ProductSearchCandidate>> SearchAlternateAsync(string query, CancellationToken ct)
+    {
+        try
+        {
+            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeoutCts.CancelAfter(TimeSpan.FromSeconds(6));
+
+            var url = $"https://www.alternate.de/listing.xhtml?q={Uri.EscapeDataString(query.Trim())}";
+            using var req = new HttpRequestMessage(HttpMethod.Get, url);
+            req.Headers.TryAddWithoutValidation("User-Agent",
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36");
+            req.Headers.TryAddWithoutValidation("Accept-Language", "de-DE,de;q=0.9,en;q=0.8");
+
+            using var resp = await _httpClient.SendAsync(req, timeoutCts.Token);
+            if (!resp.IsSuccessStatusCode)
+            {
+                return [];
+            }
+
+            var html = await resp.Content.ReadAsStringAsync(timeoutCts.Token);
+            var parser = new HtmlParser();
+            using var doc = parser.ParseDocument(html);
+
+            var results = new List<ProductSearchCandidate>();
+            foreach (var card in doc.QuerySelectorAll("a.productBox").Take(6))
+            {
+                var title = card.QuerySelector(".product-name")?.TextContent.Trim()
+                    ?? card.GetAttribute("title")?.Trim();
+                var priceCents = GermanPriceParser.TryParseToCents(card.QuerySelector(".price")?.TextContent);
+                var href = card.GetAttribute("href");
+
+                if (string.IsNullOrWhiteSpace(title) || !priceCents.HasValue || string.IsNullOrWhiteSpace(href))
+                {
+                    continue;
+                }
+
+                var absUrl = Uri.TryCreate(new Uri("https://www.alternate.de"), href, out var abs) ? abs.AbsoluteUri : url;
+                var img = card.QuerySelector("img")?.GetAttribute("src");
+                if (!string.IsNullOrWhiteSpace(img) && Uri.TryCreate(new Uri("https://www.alternate.de"), img, out var absImg))
+                {
+                    img = absImg.AbsoluteUri;
+                }
+
+                results.Add(new ProductSearchCandidate(
+                    Title: title,
+                    Url: absUrl,
+                    SourceName: "alternate.de",
+                    ImageUrl: img,
+                    PriceCents: priceCents,
+                    Currency: "EUR",
+                    MatchScore: ScoreTitleMatch(query, title)));
+            }
+
+            return results;
+        }
+        catch
+        {
+            return [];
+        }
+    }
+
+    private async Task<IReadOnlyList<ProductSearchCandidate>> SearchHarveyNormanAsync(string query, CancellationToken ct)
+    {
+        try
+        {
+            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeoutCts.CancelAfter(TimeSpan.FromSeconds(6));
+
+            var url = $"https://www.harveynorman.si/catalogsearch/result/?q={Uri.EscapeDataString(query.Trim())}";
+            using var req = new HttpRequestMessage(HttpMethod.Get, url);
+            req.Headers.TryAddWithoutValidation("User-Agent",
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36");
+            req.Headers.TryAddWithoutValidation("Accept-Language", "sl-SI,sl;q=0.9,en;q=0.8");
+
+            using var resp = await _httpClient.SendAsync(req, timeoutCts.Token);
+            if (!resp.IsSuccessStatusCode)
+            {
+                return [];
+            }
+
+            var html = await resp.Content.ReadAsStringAsync(timeoutCts.Token);
+            var parser = new HtmlParser();
+            using var doc = parser.ParseDocument(html);
+
+            var results = new List<ProductSearchCandidate>();
+            foreach (var card in doc.QuerySelectorAll(".product-item").Take(6))
+            {
+                var link = card.QuerySelector("a.product-item-link");
+                var title = link?.TextContent.Trim();
+                var href = link?.GetAttribute("href");
+                var priceAttr = card.QuerySelector("[data-price-amount]")?.GetAttribute("data-price-amount")
+                    ?? card.QuerySelector(".price")?.TextContent;
+                var priceCents = UniversalShopProvider.TryParseFlexiblePriceToCents(priceAttr);
+
+                if (string.IsNullOrWhiteSpace(title) || !priceCents.HasValue || string.IsNullOrWhiteSpace(href))
+                {
+                    continue;
+                }
+
+                var img = card.QuerySelector("img.product-image-photo")?.GetAttribute("src")
+                    ?? card.QuerySelector("img")?.GetAttribute("src");
+
+                results.Add(new ProductSearchCandidate(
+                    Title: title,
+                    Url: href,
+                    SourceName: "harveynorman.si",
+                    ImageUrl: img,
+                    PriceCents: priceCents,
+                    Currency: "EUR",
+                    MatchScore: ScoreTitleMatch(query, title)));
+            }
+
+            return results;
+        }
+        catch
+        {
+            return [];
+        }
+    }
+
     public static IReadOnlyList<ProductSearchCandidate> ParseAmazonSearchHtml(string html, string query)
     {
         if (string.IsNullOrWhiteSpace(html)
@@ -205,8 +329,27 @@ public sealed partial class ProductSearchService
                 continue;
             }
 
-            var priceText = card.QuerySelector(".a-price .a-offscreen")?.TextContent;
-            var priceCents = UniversalShopProvider.TryParseFlexiblePriceToCents(priceText);
+            int? priceCents = null;
+            foreach (var offscreen in card.QuerySelectorAll(".a-price .a-offscreen"))
+            {
+                priceCents = UniversalShopProvider.TryParseFlexiblePriceToCents(offscreen.TextContent);
+                if (priceCents.HasValue)
+                {
+                    break;
+                }
+            }
+
+            if (!priceCents.HasValue)
+            {
+                var whole = card.QuerySelector(".a-price-whole")?.TextContent.Trim().TrimEnd(',', '.');
+                var frac = card.QuerySelector(".a-price-fraction")?.TextContent.Trim();
+                if (!string.IsNullOrWhiteSpace(whole))
+                {
+                    priceCents = UniversalShopProvider.TryParseFlexiblePriceToCents(
+                        string.IsNullOrWhiteSpace(frac) ? whole : $"{whole}.{frac}");
+                }
+            }
+
             if (!priceCents.HasValue)
             {
                 continue;
@@ -294,17 +437,58 @@ public sealed partial class ProductSearchService
 
     public static IReadOnlyList<ProductSearchCandidate> DeduplicateAndRank(List<ProductSearchCandidate> candidates)
     {
-        return candidates
+        var deduped = candidates
             .GroupBy(c => NormalizeTitleKey(c.Title), StringComparer.OrdinalIgnoreCase)
             .Select(g => g.OrderBy(EffectiveSortPrice).ThenByDescending(x => x.MatchScore).First())
+            .ToList();
+
+        // Filter out totally unrelated noise when we have real matches
+        if (deduped.Any(c => c.MatchScore >= 0.50))
+        {
+            deduped = deduped.Where(c => c.MatchScore > 0.15).ToList();
+        }
+
+        var ordered = deduped
             // Keep real product matches ahead of penalized accessories/bags
             .OrderBy(c => c.MatchScore >= 0.70 ? 0 : 1)
             // Primary sort: cheapest price (with a slight 5% preference for Amazon)
             .ThenBy(EffectiveSortPrice)
             // Secondary sort: highest relevancy
             .ThenByDescending(c => Math.Round(c.MatchScore, 2))
-            .Take(6)
             .ToList();
+
+        var distinctSources = ordered.Select(c => c.SourceName).Distinct(StringComparer.OrdinalIgnoreCase).Count();
+        if (distinctSources <= 1 || ordered.Count <= 6)
+        {
+            return ordered.Take(6).ToList();
+        }
+
+        // Mix stores cleanly: cap any single store to 3 slots first so multiple stores appear
+        var mixed = new List<ProductSearchCandidate>(6);
+        var perSourceCount = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var overflow = new List<ProductSearchCandidate>();
+
+        foreach (var item in ordered)
+        {
+            perSourceCount.TryGetValue(item.SourceName, out var count);
+            if (count < 3 && mixed.Count < 6)
+            {
+                mixed.Add(item);
+                perSourceCount[item.SourceName] = count + 1;
+            }
+            else
+            {
+                overflow.Add(item);
+            }
+        }
+
+        foreach (var item in overflow)
+        {
+            if (mixed.Count >= 6) break;
+            mixed.Add(item);
+        }
+
+        return mixed;
     }
 
     private static double EffectiveSortPrice(ProductSearchCandidate candidate)

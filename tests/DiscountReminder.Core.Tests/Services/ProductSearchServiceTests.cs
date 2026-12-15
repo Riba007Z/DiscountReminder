@@ -89,7 +89,7 @@ public sealed class ProductSearchServiceTests
 
         var results = ProductSearchService.ParseAmazonSearchHtml(html, "Logitech MX Keys Mini");
 
-        Assert.Equal(2, results.Count);
+        Assert.Single(results);
         Assert.Equal("Logitech MX Keys Mini Wireless Keyboard", results[0].Title);
         Assert.Equal("https://www.amazon.de/dp/B07W6HLJJT", results[0].Url);
         Assert.Equal(7830, results[0].PriceCents);
@@ -143,5 +143,27 @@ public sealed class ProductSearchServiceTests
         Assert.Equal("amazon.de", ranked[1].SourceName);             // Amazon wins close price tie (~1.3% diff)
         Assert.Equal("Razer Viper V3 Pro Schwarz", ranked[2].Title);
         Assert.Equal("Case für Razer Viper", ranked[3].Title);       // Cheap accessory stays at bottom
+    }
+
+    [Fact]
+    public void DeduplicateAndRank_BalancesMultipleStoresSoOneStoreCannotHogAll6Slots()
+    {
+        var list = new List<DiscountReminder.Core.Models.ProductSearchCandidate>
+        {
+            new("Item B1", "https://billiger.de/1", "billiger.de", null, 5000, "EUR", 1.25),
+            new("Item B2", "https://billiger.de/2", "billiger.de", null, 5100, "EUR", 1.25),
+            new("Item B3", "https://billiger.de/3", "billiger.de", null, 5200, "EUR", 1.25),
+            new("Item B4", "https://billiger.de/4", "billiger.de", null, 5300, "EUR", 1.25),
+            new("Item B5", "https://billiger.de/5", "billiger.de", null, 5400, "EUR", 1.25),
+            new("Item A1", "https://amazon.de/1", "amazon.de", null, 6000, "EUR", 1.25),
+            new("Item Alt1", "https://alternate.de/1", "alternate.de", null, 6100, "EUR", 1.25)
+        };
+
+        var ranked = ProductSearchService.DeduplicateAndRank(list);
+
+        Assert.Equal(6, ranked.Count);
+        Assert.Contains(ranked, r => r.SourceName == "amazon.de");
+        Assert.Contains(ranked, r => r.SourceName == "alternate.de");
+        Assert.True(ranked.Count(r => r.SourceName == "billiger.de") <= 4);
     }
 }
