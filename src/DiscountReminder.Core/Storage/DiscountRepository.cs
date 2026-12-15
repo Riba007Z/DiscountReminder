@@ -71,12 +71,12 @@ public sealed class DiscountRepository
                 shop_id, external_id, url, title, image_url, currency,
                 current_price_cents, original_price_cents, discount_percent,
                 lowest_price_cents, last_notified_price_cents, last_checked_utc,
-                last_error, created_utc
+                last_error, created_utc, category
             ) VALUES (
                 $shop_id, $external_id, $url, $title, $image_url, $currency,
                 $current_price_cents, $original_price_cents, $discount_percent,
                 $lowest_price_cents, $last_notified_price_cents, $last_checked_utc,
-                $last_error, $created_utc
+                $last_error, $created_utc, $category
             );
             SELECT last_insert_rowid();
             """;
@@ -95,6 +95,7 @@ public sealed class DiscountRepository
         cmd.Parameters.AddWithValue("$last_checked_utc", (object?)item.LastCheckedUtc?.ToString("O") ?? DBNull.Value);
         cmd.Parameters.AddWithValue("$last_error", (object?)item.LastError ?? DBNull.Value);
         cmd.Parameters.AddWithValue("$created_utc", item.CreatedUtc.ToString("O"));
+        cmd.Parameters.AddWithValue("$category", item.Category.ToString());
 
         var result = await cmd.ExecuteScalarAsync(ct);
         return Convert.ToInt64(result, CultureInfo.InvariantCulture);
@@ -395,5 +396,8 @@ public sealed class DiscountRepository
             LastNotifiedPriceCents: reader.IsDBNull(11) ? null : reader.GetInt32(11),
             LastCheckedUtc: reader.IsDBNull(12) ? null : DateTimeOffset.Parse(reader.GetString(12), CultureInfo.InvariantCulture),
             LastError: reader.IsDBNull(13) ? null : reader.GetString(13),
-            CreatedUtc: DateTimeOffset.Parse(reader.GetString(14), CultureInfo.InvariantCulture));
+            CreatedUtc: DateTimeOffset.Parse(reader.GetString(14), CultureInfo.InvariantCulture),
+            Category: reader.FieldCount > 15 && !reader.IsDBNull(15) && Enum.TryParse<ProductCategory>(reader.GetString(15), true, out var cat)
+                ? cat
+                : ProductCategory.All);
 }

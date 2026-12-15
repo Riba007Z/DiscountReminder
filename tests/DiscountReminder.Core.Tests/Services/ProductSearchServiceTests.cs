@@ -166,4 +166,35 @@ public sealed class ProductSearchServiceTests
         Assert.Contains(ranked, r => r.SourceName == "alternate.de");
         Assert.True(ranked.Count(r => r.SourceName == "billiger.de") <= 4);
     }
+
+    [Fact]
+    public void ScoreTitleMatch_FuzzyTypoTolerance_MatchesTruthearAndPlaymakerTypos()
+    {
+        var truthearScore = ProductSearchService.ScoreTitleMatch("tuether zero:2 blue", "TRUTHEAR x Crinacle ZERO:BLUE2 In-Ear");
+        var elanScore = ProductSearchService.ScoreTitleMatch("elan plalymaker 101", "PLAYMAKER 101 - Elan Sports");
+
+        Assert.True(truthearScore >= 0.85);
+        Assert.True(elanScore >= 0.85);
+    }
+
+    [Fact]
+    public void ParseDuckDuckGoHtml_UnwrapsOfficialBrandStoreAndFiltersNonShops()
+    {
+        const string ddgHtml = """
+            <html><body>
+              <div class="result">
+                <a class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Felansports.com%2Fen-si%2Fproducts%2Fplaymaker-101&amp;rut=1">PLAYMAKER 101 - Elan Sports</a>
+              </div>
+              <div class="result">
+                <a class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fwww.youtube.com%2Fwatch%3Fv%3D123">Elan Playmaker 101 Review</a>
+              </div>
+            </body></html>
+            """;
+
+        var results = ProductSearchService.ParseDuckDuckGoHtml(ddgHtml, "elan playmaker 101");
+
+        Assert.Single(results);
+        Assert.Equal("elansports.com", results[0].SourceName);
+        Assert.Equal("https://elansports.com/en-si/products/playmaker-101", results[0].Url);
+    }
 }

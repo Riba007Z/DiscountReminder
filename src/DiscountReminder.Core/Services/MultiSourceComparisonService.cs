@@ -22,6 +22,7 @@ public sealed partial class MultiSourceComparisonService : IPriceComparisonServi
     private readonly BilligerComparisonService _billiger;
     private readonly AmazonDeShopProvider _amazonProvider;
     private readonly UniversalShopProvider _universalProvider;
+    private readonly ProductSearchService _searchService;
     private readonly DiscountRepository _repo;
     private readonly HttpClient _httpClient;
 
@@ -29,12 +30,14 @@ public sealed partial class MultiSourceComparisonService : IPriceComparisonServi
         BilligerComparisonService billiger,
         AmazonDeShopProvider amazonProvider,
         UniversalShopProvider universalProvider,
+        ProductSearchService searchService,
         DiscountRepository repo,
         HttpClient httpClient)
     {
         _billiger = billiger;
         _amazonProvider = amazonProvider;
         _universalProvider = universalProvider;
+        _searchService = searchService;
         _repo = repo;
         _httpClient = httpClient;
     }
@@ -49,6 +52,7 @@ public sealed partial class MultiSourceComparisonService : IPriceComparisonServi
             referenceCurrency: "EUR",
             amazonAsin: null,
             currentStoreId: null,
+            category: ProductCategory.All,
             ct);
 
     public async Task<ComparisonSearchResult> FindTopOffersAsync(
@@ -64,6 +68,7 @@ public sealed partial class MultiSourceComparisonService : IPriceComparisonServi
             item.Currency,
             amazonAsin: isAmazon ? item.ExternalId : null,
             currentStoreId: item.ShopId,
+            category: item.Category,
             ct);
     }
 
@@ -73,17 +78,23 @@ public sealed partial class MultiSourceComparisonService : IPriceComparisonServi
         string referenceCurrency,
         string? amazonAsin,
         string? currentStoreId,
+        ProductCategory category = ProductCategory.All,
         CancellationToken ct = default)
     {
         var settings = await _repo.GetSettingsAsync(ct);
         var region = RegionalComparisonCatalog.ResolveEffectiveRegion(settings.RegionCode);
 
         var query = BilligerComparisonService.BuildSearchQuery(productTitle);
-        var quickLinks = RegionalComparisonCatalog.GetQuickSearchLinks(region, query);
+        var quickLinks = RegionalComparisonCatalog.GetQuickSearchLinks(region, query, category);
 
         var billigerTask = _billiger.FindTopOffersAsync(productTitle, referencePriceCents, ct);
-        var alternateTask = FetchAlternateOfferAsync(query, ct);
-        var includeSloveniaLive = region is "SI" or "HR";
+        var categorySearchTask = category is ProductCategory.Sports or ProductCategory.Audio or ProductCategory.Fashion
+            ? _searchService.SearchByNameAsync(query, category, ct)
+            : Task.FromResult<IReadOnlyList<ProductSearchCandidate>>([]);
+        var alternateTask = category is ProductCategory.All or ProductCategory.Tech or ProductCategory.Gaming
+            ? FetchAlternateOfferAsync(query, ct)
+            : Task.FromResult<(string Seller, int PriceCents, string Currency, string Url)?>(null);
+        var includeSloveniaLive = region is "SI" or "HR" && category is ProductCategory.All or ProductCategory.Tech or ProductCategory.Gaming or ProductCategory.Home;
         var anniTask = includeSloveniaLive
             ? FetchAnniSiOfferAsync(query, ct)
             : Task.FromResult<(string Seller, int PriceCents, string Currency, string Url)?>(null);
@@ -97,7 +108,7 @@ public sealed partial class MultiSourceComparisonService : IPriceComparisonServi
                 .ToArray()
             : [];
 
-        await Task.WhenAll([billigerTask, alternateTask, anniTask, harveyTask, .. amazonTasks]);
+        await Task.WhenAll([billigerTask, categorySearchTask, alternateTask, anniTask, harveyTask, .. amazonTasks]);
 
         var billigerResult = await billigerTask;
         var rawOffers = new List<(string Seller, int PriceCents, string Currency, string Url)>();
@@ -107,6 +118,14 @@ public sealed partial class MultiSourceComparisonService : IPriceComparisonServi
             foreach (var offer in billigerResult.TopOffers)
             {
                 rawOffers.Add((offer.SellerName, offer.PriceCents, offer.Currency, offer.OfferPageUrl));
+            }
+        }
+
+        foreach (var cand in await categorySearchTask)
+        {
+            if (cand.PriceCents.HasValue && cand.MatchScore >= 0.70)
+            {
+                rawOffers.Add((cand.SourceName, cand.PriceCents.Value, cand.Currency, cand.Url));
             }
         }
 

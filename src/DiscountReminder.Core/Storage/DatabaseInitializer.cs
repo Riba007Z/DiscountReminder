@@ -40,6 +40,7 @@ public static class DatabaseInitializer
                 last_checked_utc TEXT NULL,
                 last_error TEXT NULL,
                 created_utc TEXT NOT NULL,
+                category TEXT NOT NULL DEFAULT 'All',
                 UNIQUE(shop_id, external_id)
             );
 
@@ -76,5 +77,25 @@ public static class DatabaseInitializer
             INSERT OR IGNORE INTO app_settings (key, value) VALUES ('historical_low_only', 'false');
             """;
         cmd.ExecuteNonQuery();
+
+        EnsureColumnExists(connection, "tracked_items", "category", "TEXT NOT NULL DEFAULT 'All'");
+    }
+
+    private static void EnsureColumnExists(SqliteConnection connection, string table, string column, string definition)
+    {
+        using var check = connection.CreateCommand();
+        check.CommandText = $"PRAGMA table_info({table});";
+        using var reader = check.ExecuteReader();
+        while (reader.Read())
+        {
+            if (string.Equals(reader.GetString(1), column, StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+        }
+
+        using var alter = connection.CreateCommand();
+        alter.CommandText = $"ALTER TABLE {table} ADD COLUMN {column} {definition};";
+        alter.ExecuteNonQuery();
     }
 }

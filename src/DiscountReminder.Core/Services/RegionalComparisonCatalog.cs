@@ -28,9 +28,49 @@ public static class RegionalComparisonCatalog
         }
     }
 
-    public static IReadOnlyList<QuickSearchLink> GetQuickSearchLinks(string regionCode, string query)
+    public static IReadOnlyList<QuickSearchLink> GetQuickSearchLinks(
+        string regionCode,
+        string query,
+        ProductCategory category = ProductCategory.All)
     {
         var q = Uri.EscapeDataString(query);
+        var links = new List<QuickSearchLink>();
+
+        if (category == ProductCategory.Sports)
+        {
+            links.Add(new("Sport Conrad", $"https://www.sport-conrad.com/en/search/?q={q}"));
+            links.Add(new("Intersport", regionCode.Equals("SI", StringComparison.OrdinalIgnoreCase)
+                ? $"https://www.intersport.si/catalogsearch/result/?q={q}"
+                : $"https://www.intersport.de/search/?q={q}"));
+            links.Add(new("Decathlon", regionCode.Equals("SI", StringComparison.OrdinalIgnoreCase)
+                ? $"https://www.decathlon.si/search?Ntt={q}"
+                : $"https://www.decathlon.de/search?Ntt={q}"));
+            links.Add(new("Bike-Discount", $"https://www.bike-discount.de/en/search?sSearch={q}"));
+            links.Add(new("Blue Tomato", $"https://www.blue-tomato.com/en-GB/products/?q={q}"));
+            if (regionCode.Equals("SI", StringComparison.OrdinalIgnoreCase))
+            {
+                links.Add(new("Ceneje.si", $"https://www.ceneje.si/Iskanje/Izdelki?q={q}"));
+            }
+            return links;
+        }
+
+        if (category == ProductCategory.Audio)
+        {
+            links.Add(new("Thomann", $"https://www.thomann.de/intl/search_dir.html?sw={q}"));
+            links.Add(new("ShenzhenAudio", $"https://shenzhenaudio.com/search?q={q}"));
+            links.Add(new("Amazon.de", $"https://www.amazon.de/s?k={q}"));
+            if (regionCode.Equals("SI", StringComparison.OrdinalIgnoreCase))
+            {
+                links.Add(new("Ceneje.si", $"https://www.ceneje.si/Iskanje/Izdelki?q={q}"));
+                links.Add(new("BigBang.si", $"https://www.bigbang.si/izdelki/?search_q={q}"));
+            }
+            else
+            {
+                links.Add(new("Google Shopping", $"https://www.google.com/search?tbm=shop&q={q}"));
+            }
+            return links;
+        }
+
         return regionCode.ToUpperInvariant() switch
         {
             "SI" =>

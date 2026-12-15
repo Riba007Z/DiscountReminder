@@ -253,11 +253,18 @@
 
                             <Grid>
                                 <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="105" />
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
 
-                                <ui:TextBox Grid.Column="0"
+                                <ComboBox Grid.Column="0"
+                                          ItemsSource="{Binding AvailableCategories}"
+                                          SelectedItem="{Binding SelectedCategory}"
+                                          ToolTip="Category (prioritizes the right stores for searching and comparing)"
+                                          Margin="0,0,8,0" />
+
+                                <ui:TextBox Grid.Column="1"
                                             Text="{Binding UrlInput, UpdateSourceTrigger=PropertyChanged}"
                                             PlaceholderText="Paste product URL or type a product name to search..."
                                             Margin="0,0,8,0">
@@ -266,7 +273,7 @@
                                     </ui:TextBox.InputBindings>
                                 </ui:TextBox>
 
-                                <ui:Button Grid.Column="1"
+                                <ui:Button Grid.Column="2"
                                            Content="Track / Search"
                                            Appearance="Primary"
                                            Command="{Binding AddItemCommand}"
@@ -414,6 +421,8 @@
 
                                     <StackPanel Orientation="Horizontal" Margin="0,4,0,8">
                                         <TextBlock Text="{Binding SelectedItem.ShopId}" FontSize="11.5" Opacity="0.65" />
+                                        <TextBlock Text=" · " FontSize="11.5" Opacity="0.5" />
+                                        <TextBlock Text="{Binding SelectedItem.Category}" FontSize="11.5" Foreground="#60A5FA" FontWeight="SemiBold" />
                                         <TextBlock Text=" · " FontSize="11.5" Opacity="0.5" />
                                         <TextBlock Text="{Binding SelectedLastCheckedText}" FontSize="11.5" Opacity="0.65" />
                                     </StackPanel>

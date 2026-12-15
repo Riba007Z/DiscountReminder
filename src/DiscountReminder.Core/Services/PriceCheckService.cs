@@ -35,13 +35,13 @@ public sealed class PriceCheckService
 
     public event Action? StateChanged;
 
-    public Task<AddItemResult> AddItemAsync(string rawUrl, CancellationToken ct = default) =>
-        AddItemInternalAsync(explicitShopId: null, rawUrl, ct);
+    public Task<AddItemResult> AddItemAsync(string rawUrl, ProductCategory category = ProductCategory.All, CancellationToken ct = default) =>
+        AddItemInternalAsync(explicitShopId: null, rawUrl, category, ct);
 
     public Task<AddItemResult> AddItemAsync(string shopId, string rawUrl, CancellationToken ct = default) =>
-        AddItemInternalAsync(explicitShopId: shopId, rawUrl, ct);
+        AddItemInternalAsync(explicitShopId: shopId, rawUrl, ProductCategory.All, ct);
 
-    private async Task<AddItemResult> AddItemInternalAsync(string? explicitShopId, string rawUrl, CancellationToken ct)
+    private async Task<AddItemResult> AddItemInternalAsync(string? explicitShopId, string rawUrl, ProductCategory category, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(rawUrl))
         {
@@ -113,7 +113,8 @@ public sealed class PriceCheckService
             LastNotifiedPriceCents: null,
             LastCheckedUtc: nowUtc,
             LastError: null,
-            CreatedUtc: nowUtc);
+            CreatedUtc: nowUtc,
+            Category: category);
 
         var id = await _repo.InsertItemAsync(newItem, ct);
         await _repo.UpsertDailyPriceAsync(id, localDate, fetched.CurrentPriceCents.Value, fetched.OriginalPriceCents, nowUtc, ct);
@@ -126,6 +127,7 @@ public sealed class PriceCheckService
     public async Task<AddItemResult> SaveCapturedItemAsync(
         string rawUrl,
         ProductFetchResult captured,
+        ProductCategory category = ProductCategory.All,
         CancellationToken ct = default)
     {
         if (!captured.IsSuccess || !captured.CurrentPriceCents.HasValue || string.IsNullOrWhiteSpace(captured.Title))
@@ -184,7 +186,8 @@ public sealed class PriceCheckService
                 LastNotifiedPriceCents: null,
                 LastCheckedUtc: nowUtc,
                 LastError: null,
-                CreatedUtc: nowUtc);
+                CreatedUtc: nowUtc,
+                Category: category);
 
             var id = await _repo.InsertItemAsync(newItem, ct);
             await _repo.UpsertDailyPriceAsync(id, localDate, captured.CurrentPriceCents.Value, captured.OriginalPriceCents, nowUtc, ct);

@@ -69,6 +69,16 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
 
     public IReadOnlyList<int> AvailableIntervals { get; } = [24, 12, 6];
     public IReadOnlyList<string> AvailableRegions => RegionalComparisonCatalog.AvailableRegions;
+    public IReadOnlyList<ProductCategory> AvailableCategories { get; } =
+    [
+        ProductCategory.All,
+        ProductCategory.Tech,
+        ProductCategory.Sports,
+        ProductCategory.Audio,
+        ProductCategory.Gaming,
+        ProductCategory.Home,
+        ProductCategory.Fashion
+    ];
     public IReadOnlyList<AppThemePreference> AvailableThemes { get; } =
     [
         AppThemePreference.System,
@@ -81,6 +91,9 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
 
     [ObservableProperty]
     private string _urlInput = string.Empty;
+
+    [ObservableProperty]
+    private ProductCategory _selectedCategory = ProductCategory.All;
 
     [ObservableProperty]
     private bool _isOtherOptionsOpen;
@@ -276,8 +289,10 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
             }
             else
             {
-                BusyStatusText = $"Searching for \"{input}\"...";
-                var matches = await _searchService.SearchByNameAsync(input);
+                BusyStatusText = SelectedCategory == ProductCategory.All
+                    ? $"Searching for \"{input}\"..."
+                    : $"Searching {SelectedCategory} stores for \"{input}\"...";
+                var matches = await _searchService.SearchByNameAsync(input, SelectedCategory);
                 if (matches.Count == 0)
                 {
                     StatusError = $"No matches found for \"{input}\". Try adding a brand/model name or paste a direct product URL.";
@@ -325,7 +340,7 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
 
     private async Task TrackUrlCoreAsync(string url)
     {
-        var result = await _priceCheckService.AddItemAsync(url);
+        var result = await _priceCheckService.AddItemAsync(url, SelectedCategory);
         if (result.IsDuplicate && result.Item is not null)
         {
             StatusError = result.ErrorMessage;
@@ -371,9 +386,11 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
 
         if (saved && captureWindow.CapturedResult is not null)
         {
+            var categoryToSave = existingItem?.Category ?? SelectedCategory;
             var result = await _priceCheckService.SaveCapturedItemAsync(
                 captureWindow.CapturedUrl,
-                captureWindow.CapturedResult);
+                captureWindow.CapturedResult,
+                categoryToSave);
 
             if (result.IsSuccess && result.Item is not null)
             {
@@ -577,7 +594,7 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
 
         try
         {
-            var addResult = await _priceCheckService.AddItemAsync(offer.OfferPageUrl);
+            var addResult = await _priceCheckService.AddItemAsync(offer.OfferPageUrl, oldItem.Category);
             TrackedItem? newItem = addResult.Item;
 
             if (!addResult.IsSuccess && !addResult.IsDuplicate)
@@ -591,7 +608,7 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
                     discountPercent: offer.SavingsPercentVsTracked,
                     currency: offer.Currency);
 
-                var saveResult = await _priceCheckService.SaveCapturedItemAsync(offer.OfferPageUrl, captured);
+                var saveResult = await _priceCheckService.SaveCapturedItemAsync(offer.OfferPageUrl, captured, oldItem.Category);
                 newItem = saveResult.Item;
             }
 
