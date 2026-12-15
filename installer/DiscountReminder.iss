@@ -1,5 +1,5 @@
 #define MyAppName "DiscountReminder"
-#define MyAppVersion "1.2.1"
+#define MyAppVersion "1.3.0"
 #define MyAppPublisher "Riba007Z"
 #define MyAppURL "https://github.com/Riba007Z/DiscountReminder"
 #define MyAppExeName "DiscountReminder.exe"
