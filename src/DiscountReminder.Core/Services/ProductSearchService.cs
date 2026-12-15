@@ -273,8 +273,10 @@ public sealed partial class ProductSearchService
             }
 
             var priceCents = ComparisonPageOfferParser.ExtractEmbeddedPriceCents(container.TextContent);
-            var img = container.QuerySelector("img")?.GetAttribute("src")
-                ?? container.QuerySelector("img")?.GetAttribute("data-src");
+            var imgEl = container.QuerySelector("img");
+            var img = imgEl?.GetAttribute("src")
+                ?? imgEl?.GetAttribute("data-src")
+                ?? imgEl?.GetAttribute("srcset")?.Split(' ', ',').FirstOrDefault(s => s.StartsWith("http", StringComparison.OrdinalIgnoreCase));
 
             var score = ScoreTitleMatch(query, title);
             candidates.Add(new ProductSearchCandidate(
@@ -290,12 +292,13 @@ public sealed partial class ProductSearchService
         return DeduplicateAndRank(candidates);
     }
 
-    private static IReadOnlyList<ProductSearchCandidate> DeduplicateAndRank(List<ProductSearchCandidate> candidates)
+    public static IReadOnlyList<ProductSearchCandidate> DeduplicateAndRank(List<ProductSearchCandidate> candidates)
     {
         return candidates
             .GroupBy(c => NormalizeTitleKey(c.Title), StringComparer.OrdinalIgnoreCase)
             .Select(g => g.OrderByDescending(x => x.MatchScore).ThenBy(x => x.PriceCents ?? int.MaxValue).First())
-            .OrderByDescending(c => c.MatchScore)
+            .OrderByDescending(c => Math.Round(c.MatchScore, 2))
+            .ThenBy(c => c.PriceCents ?? int.MaxValue)
             .ThenBy(c => c.Title.Length)
             .Take(6)
             .ToList();

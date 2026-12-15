@@ -95,4 +95,32 @@ public sealed class ProductSearchServiceTests
         Assert.Equal(7830, results[0].PriceCents);
         Assert.Equal("https://img/mxkeys.jpg", results[0].ImageUrl);
     }
+
+    [Fact]
+    public void DeduplicateAndRank_EqualRelevancy_RanksCheaperStoreFirstEvenWithLongerTitle()
+    {
+        var amazon = new DiscountReminder.Core.Models.ProductSearchCandidate(
+            "Razer Viper V3 Pro Wireless Esports Gaming Mouse Lightweight 54g Black",
+            "https://www.amazon.de/dp/B0CSYG1234",
+            "amazon.de",
+            "https://img/razer.jpg",
+            7999,
+            "EUR",
+            ProductSearchService.ScoreTitleMatch("razer viper", "Razer Viper V3 Pro Wireless Esports Gaming Mouse Lightweight 54g Black"));
+
+        var billiger = new DiscountReminder.Core.Models.ProductSearchCandidate(
+            "Razer Viper V3 Pro Schwarz",
+            "https://www.billiger.de/pricelist/123-razer-viper-v3-pro",
+            "billiger.de",
+            null,
+            8290,
+            "EUR",
+            ProductSearchService.ScoreTitleMatch("razer viper", "Razer Viper V3 Pro Schwarz"));
+
+        var ranked = ProductSearchService.DeduplicateAndRank([billiger, amazon]);
+
+        Assert.Equal(2, ranked.Count);
+        Assert.Equal("amazon.de", ranked[0].SourceName);
+        Assert.Equal(7999, ranked[0].PriceCents);
+    }
 }
