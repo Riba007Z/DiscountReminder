@@ -550,7 +550,7 @@ public sealed partial class ProductSearchService
         using var doc = parser.ParseDocument(html);
 
         var results = new List<ProductSearchCandidate>();
-        foreach (var card in doc.QuerySelectorAll(cardSelector).Take(8))
+        foreach (var card in doc.QuerySelectorAll(cardSelector).Take(20))
         {
             var anchor = card.QuerySelector("a[href]");
             var href = anchor?.GetAttribute("href");
@@ -644,7 +644,7 @@ public sealed partial class ProductSearchService
                 MatchScore: score));
         }
 
-        return DeduplicateAndRank(candidates, maxResults: 50);
+        return DeduplicateAndRank(candidates, maxResults: 100);
     }
 
     public static IReadOnlyList<ProductSearchCandidate> ParseBilligerSearchHtml(string html, string query)
@@ -698,14 +698,14 @@ public sealed partial class ProductSearchService
                 MatchScore: score));
         }
 
-        return DeduplicateAndRank(candidates, maxResults: 50);
+        return DeduplicateAndRank(candidates, maxResults: 100);
     }
 
     public static IReadOnlyList<ProductSearchCandidate> DeduplicateAndRank(
         List<ProductSearchCandidate> candidates,
         int maxResults = 6)
     {
-        var limit = Math.Clamp(maxResults, 1, 50);
+        var limit = Math.Clamp(maxResults, 1, 100);
         var deduped = candidates
             .GroupBy(c => NormalizeTitleKey(c.Title), StringComparer.OrdinalIgnoreCase)
             .Select(g => g.OrderBy(EffectiveSortPrice).ThenByDescending(x => x.MatchScore).First())

@@ -190,7 +190,7 @@ public sealed partial class MultiSourceComparisonService : IPriceComparisonServi
         int? referenceEurCents,
         int maxResults = 5)
     {
-        var limit = Math.Clamp(maxResults, 1, 50);
+        var limit = Math.Clamp(maxResults, 1, 100);
         return rawOffers
             .Where(o => o.PriceCents > 0 && !string.IsNullOrWhiteSpace(o.Seller))
             .GroupBy(o => o.Seller.Trim(), StringComparer.OrdinalIgnoreCase)

@@ -68,7 +68,6 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
     public ObservableCollection<ProductSearchCandidate> SearchResults { get; } = [];
 
     public IReadOnlyList<int> AvailableIntervals { get; } = [24, 12, 6];
-    public IReadOnlyList<int> AvailableMaxResults { get; } = [5, 10, 15, 20, 25, 30, 35, 40, 45, 50];
     public IReadOnlyList<string> AvailableRegions => RegionalComparisonCatalog.AvailableRegions;
     public IReadOnlyList<ProductCategory> AvailableCategories { get; } =
     [

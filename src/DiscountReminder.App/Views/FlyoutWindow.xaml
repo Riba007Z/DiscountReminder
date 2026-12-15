@@ -851,10 +851,26 @@
                               SelectedItem="{Binding SelectedIntervalHours}"
                               Margin="0,0,0,10" />
 
-                    <TextBlock Text="Results shown (search &amp; compare)" FontSize="12" Opacity="0.75" Margin="0,0,0,4" />
-                    <ComboBox ItemsSource="{Binding AvailableMaxResults}"
-                              SelectedItem="{Binding SelectedMaxResults}"
-                              Margin="0,0,0,10" />
+                    <Grid Margin="0,0,0,2">
+                        <TextBlock Text="Results shown (search &amp; compare)"
+                                   FontSize="12"
+                                   Opacity="0.75"
+                                   VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding SelectedMaxResults}"
+                                   FontSize="12.5"
+                                   FontWeight="SemiBold"
+                                   Foreground="#60A5FA"
+                                   HorizontalAlignment="Right"
+                                   VerticalAlignment="Center" />
+                    </Grid>
+                    <Slider Minimum="5"
+                            Maximum="100"
+                            TickFrequency="5"
+                            SmallChange="5"
+                            LargeChange="10"
+                            IsSnapToTickEnabled="True"
+                            Value="{Binding SelectedMaxResults, Mode=TwoWay}"
+                            Margin="0,0,0,10" />
 
                     <TextBlock Text="Comparison region (Auto = Windows location)" FontSize="12" Opacity="0.75" Margin="0,0,0,4" />
                     <ComboBox ItemsSource="{Binding AvailableRegions}"
