@@ -188,6 +188,295 @@ public sealed partial class ProductSearchService
         return DeduplicateAndRank(merged, maxResults);
     }
 
+    public async Task<IReadOnlyList<ProductSearchCandidate>> SearchUsedByNameAsync(
+        string query,
+        int maxResults = 6,
+        CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(query))
+        {
+            return [];
+        }
+
+        var tasks = new List<Task<IReadOnlyList<ProductSearchCandidate>>>
+        {
+            SearchWillhabenAsync(query, ct),
+            SearchKleinanzeigenAsync(query, ct)
+        };
+
+        var batches = await Task.WhenAll(tasks);
+        var merged = batches.SelectMany(b => b).ToList();
+        return DeduplicateAndRank(merged, maxResults);
+    }
+
+    public static IReadOnlyList<QuickSearchLink> BuildUsedMarketplaceLinks(string query)
+    {
+        var trimmed = query.Trim();
+        var encoded = Uri.EscapeDataString(trimmed);
+        var slug = string.Join('-', Tokenize(trimmed));
+        if (string.IsNullOrWhiteSpace(slug))
+        {
+            slug = encoded;
+        }
+
+        return
+        [
+            new QuickSearchLink("Bolha.com", $"https://www.bolha.com/?ctl=search_ads&keywords={encoded}"),
+            new QuickSearchLink("eBay Used (DE)", $"https://www.ebay.de/sch/i.html?_nkw={encoded}&LH_ItemCondition=3000"),
+            new QuickSearchLink("eBay Used (.com)", $"https://www.ebay.com/sch/i.html?_nkw={encoded}&LH_ItemCondition=3000"),
+            new QuickSearchLink("Vinted", $"https://www.vinted.si/catalog?search_text={encoded}"),
+            new QuickSearchLink("Willhaben.at", $"https://www.willhaben.at/iad/kaufen-und-verkaufen/marktplatz?keyword={encoded}"),
+            new QuickSearchLink("Kleinanzeigen.de", $"https://www.kleinanzeigen.de/s-{slug}/k0")
+        ];
+    }
+
+    private async Task<IReadOnlyList<ProductSearchCandidate>> SearchWillhabenAsync(string query, CancellationToken ct)
+    {
+        try
+        {
+            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeoutCts.CancelAfter(TimeSpan.FromSeconds(7));
+
+            var url = $"https://www.willhaben.at/iad/kaufen-und-verkaufen/marktplatz?keyword={Uri.EscapeDataString(query.Trim())}";
+            var html = await GetHtmlAsync(url, "de-AT,de;q=0.9,en;q=0.8", timeoutCts.Token);
+            return html is null ? [] : ParseWillhabenSearchHtml(html, query);
+        }
+        catch
+        {
+            return [];
+        }
+    }
+
+    private async Task<IReadOnlyList<ProductSearchCandidate>> SearchKleinanzeigenAsync(string query, CancellationToken ct)
+    {
+        try
+        {
+            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeoutCts.CancelAfter(TimeSpan.FromSeconds(7));
+
+            var slug = string.Join('-', Tokenize(query));
+            if (string.IsNullOrWhiteSpace(slug))
+            {
+                return [];
+            }
+
+            var url = $"https://www.kleinanzeigen.de/s-{slug}/k0";
+            var html = await GetHtmlAsync(url, "de-DE,de;q=0.9,en;q=0.8", timeoutCts.Token);
+            return html is null ? [] : ParseKleinanzeigenSearchHtml(html, query);
+        }
+        catch
+        {
+            return [];
+        }
+    }
+
+    public static IReadOnlyList<ProductSearchCandidate> ParseWillhabenSearchHtml(string html, string query)
+    {
+        if (string.IsNullOrWhiteSpace(html))
+        {
+            return [];
+        }
+
+        var parser = new HtmlParser();
+        using var doc = parser.ParseDocument(html);
+        var nextData = doc.QuerySelector("script#__NEXT_DATA__")?.TextContent;
+        if (string.IsNullOrWhiteSpace(nextData))
+        {
+            return [];
+        }
+
+        try
+        {
+            using var json = System.Text.Json.JsonDocument.Parse(nextData);
+            if (!json.RootElement.TryGetProperty("props", out var props)
+                || !props.TryGetProperty("pageProps", out var pageProps)
+                || !pageProps.TryGetProperty("searchResult", out var searchResult)
+                || !searchResult.TryGetProperty("advertSummaryList", out var listEl)
+                || !listEl.TryGetProperty("advertSummary", out var adsEl)
+                || adsEl.ValueKind != System.Text.Json.JsonValueKind.Array)
+            {
+                return [];
+            }
+
+            var results = new List<ProductSearchCandidate>();
+            foreach (var ad in adsEl.EnumerateArray())
+            {
+                var title = ad.TryGetProperty("description", out var descEl) ? descEl.GetString()?.Trim() : null;
+                var id = ad.TryGetProperty("id", out var idEl) ? idEl.GetString()?.Trim() : null;
+
+                string? seoUrl = null;
+                int? priceCents = null;
+                string? location = null;
+
+                if (ad.TryGetProperty("attributes", out var attrsObj)
+                    && attrsObj.TryGetProperty("attribute", out var attrArr)
+                    && attrArr.ValueKind == System.Text.Json.JsonValueKind.Array)
+                {
+                    foreach (var attr in attrArr.EnumerateArray())
+                    {
+                        var name = attr.TryGetProperty("name", out var nEl) ? nEl.GetString() : null;
+                        if (string.IsNullOrWhiteSpace(name)
+                            || !attr.TryGetProperty("values", out var valsEl)
+                            || valsEl.ValueKind != System.Text.Json.JsonValueKind.Array
+                            || valsEl.GetArrayLength() == 0)
+                        {
+                            continue;
+                        }
+
+                        var firstVal = valsEl[0].GetString();
+                        if (string.IsNullOrWhiteSpace(firstVal)) continue;
+
+                        if (string.Equals(name, "SEO_URL", StringComparison.OrdinalIgnoreCase))
+                        {
+                            seoUrl = firstVal;
+                        }
+                        else if (string.Equals(name, "PRICE/AMOUNT", StringComparison.OrdinalIgnoreCase))
+                        {
+                            priceCents = UniversalShopProvider.TryParseFlexiblePriceToCents(firstVal);
+                        }
+                        else if (string.Equals(name, "LOCATION", StringComparison.OrdinalIgnoreCase))
+                        {
+                            location = firstVal;
+                        }
+                        else if (string.IsNullOrWhiteSpace(title) && string.Equals(name, "HEADING", StringComparison.OrdinalIgnoreCase))
+                        {
+                            title = firstVal.Trim();
+                        }
+                    }
+                }
+
+                if (string.IsNullOrWhiteSpace(title) || !priceCents.HasValue || priceCents.Value <= 0)
+                {
+                    continue;
+                }
+
+                var adUrl = !string.IsNullOrWhiteSpace(seoUrl)
+                    ? (seoUrl.StartsWith("http", StringComparison.OrdinalIgnoreCase)
+                        ? seoUrl
+                        : $"https://www.willhaben.at/iad/{seoUrl.TrimStart('/')}")
+                    : (!string.IsNullOrWhiteSpace(id) ? $"https://www.willhaben.at/iad/object?adId={id}" : null);
+
+                if (string.IsNullOrWhiteSpace(adUrl))
+                {
+                    continue;
+                }
+
+                string? imageUrl = null;
+                if (ad.TryGetProperty("advertImageList", out var imgListObj)
+                    && imgListObj.TryGetProperty("advertImage", out var imgArr)
+                    && imgArr.ValueKind == System.Text.Json.JsonValueKind.Array
+                    && imgArr.GetArrayLength() > 0)
+                {
+                    var firstImg = imgArr[0];
+                    if (firstImg.TryGetProperty("mainImageUrl", out var mainImgEl))
+                    {
+                        imageUrl = mainImgEl.GetString();
+                    }
+                    else if (firstImg.TryGetProperty("thumbnailImageUrl", out var thumbEl))
+                    {
+                        imageUrl = thumbEl.GetString();
+                    }
+                }
+
+                var sourceLabel = string.IsNullOrWhiteSpace(location)
+                    ? "willhaben.at (used)"
+                    : $"willhaben.at · {location}";
+
+                results.Add(new ProductSearchCandidate(
+                    Title: title,
+                    Url: adUrl,
+                    SourceName: sourceLabel,
+                    ImageUrl: string.IsNullOrWhiteSpace(imageUrl) ? null : imageUrl,
+                    PriceCents: priceCents,
+                    Currency: "EUR",
+                    MatchScore: ScoreTitleMatch(query, title)));
+            }
+
+            return results;
+        }
+        catch
+        {
+            return [];
+        }
+    }
+
+    public static IReadOnlyList<ProductSearchCandidate> ParseKleinanzeigenSearchHtml(string html, string query)
+    {
+        if (string.IsNullOrWhiteSpace(html))
+        {
+            return [];
+        }
+
+        var parser = new HtmlParser();
+        using var doc = parser.ParseDocument(html);
+        var baseUri = new Uri("https://www.kleinanzeigen.de");
+
+        var results = new List<ProductSearchCandidate>();
+        var seenUrls = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var card in doc.QuerySelectorAll("article[data-adid]"))
+        {
+            var href = card.GetAttribute("data-href")
+                ?? card.QuerySelector("a[href*='/s-anzeige/']")?.GetAttribute("href");
+            if (string.IsNullOrWhiteSpace(href) || !Uri.TryCreate(baseUri, href, out var absUrl))
+            {
+                continue;
+            }
+
+            if (!seenUrls.Add(absUrl.AbsoluteUri))
+            {
+                continue;
+            }
+
+            string? title = null;
+            string? imageUrl = null;
+
+            var ldJson = card.QuerySelector("script[type='application/ld+json']")?.TextContent;
+            if (!string.IsNullOrWhiteSpace(ldJson))
+            {
+                try
+                {
+                    using var jdoc = System.Text.Json.JsonDocument.Parse(ldJson);
+                    if (jdoc.RootElement.TryGetProperty("title", out var tEl))
+                        title = tEl.GetString()?.Trim();
+                    if (jdoc.RootElement.TryGetProperty("contentUrl", out var imgEl))
+                        imageUrl = imgEl.GetString()?.Trim();
+                }
+                catch
+                {
+                    // Fall back to DOM selectors below
+                }
+            }
+
+            title ??= card.QuerySelector("h2, .ellipsis, a[href*='/s-anzeige/']")?.TextContent.Trim();
+            imageUrl ??= card.QuerySelector("img")?.GetAttribute("src")
+                ?? card.QuerySelector("img")?.GetAttribute("data-src");
+
+            if (string.IsNullOrWhiteSpace(title) || title.Length < 3)
+            {
+                continue;
+            }
+
+            var priceCents = ComparisonPageOfferParser.ExtractEmbeddedPriceCents(card.TextContent)
+                ?? ExtractWholeEuroPriceCents(card.TextContent);
+            if (!priceCents.HasValue || priceCents.Value <= 0)
+            {
+                continue;
+            }
+
+            results.Add(new ProductSearchCandidate(
+                Title: title,
+                Url: absUrl.AbsoluteUri,
+                SourceName: "kleinanzeigen.de (used)",
+                ImageUrl: string.IsNullOrWhiteSpace(imageUrl) ? null : imageUrl,
+                PriceCents: priceCents,
+                Currency: "EUR",
+                MatchScore: ScoreTitleMatch(query, title)));
+        }
+
+        return results;
+    }
+
     private async Task<IReadOnlyList<ProductSearchCandidate>> SearchAmazonStoreAsync(
         string domain,
         string currency,
@@ -844,6 +1133,20 @@ public sealed partial class ProductSearchService
 
     [GeneratedRegex(@"\s+")]
     private static partial Regex WhitespaceRegex();
+
+    private static int? ExtractWholeEuroPriceCents(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return null;
+        var match = WholeEuroPriceRegex().Match(text);
+        if (!match.Success) return null;
+        var digits = match.Groups[1].Value.Replace(".", "", StringComparison.Ordinal).Replace(" ", "", StringComparison.Ordinal);
+        return int.TryParse(digits, System.Globalization.CultureInfo.InvariantCulture, out var euros) && euros > 0
+            ? euros * 100
+            : null;
+    }
+
+    [GeneratedRegex(@"(\d{1,3}(?:\.\d{3})*|\d{1,5})\s*€")]
+    private static partial Regex WholeEuroPriceRegex();
 
     [GeneratedRegex(@"uddg=([^&]+)", RegexOptions.IgnoreCase)]
     private static partial Regex UddgRegex();

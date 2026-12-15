@@ -209,4 +209,88 @@ public sealed class ProductSearchServiceTests
         Assert.Equal(5, ProductSearchService.DeduplicateAndRank(list, maxResults: 5).Count);
         Assert.Equal(10, ProductSearchService.DeduplicateAndRank(list, maxResults: 10).Count);
     }
+
+    [Fact]
+    public void ParseWillhabenSearchHtml_ExtractsUsedListingWithPriceAndImage()
+    {
+        const string html = """
+            <html><body>
+            <script id="__NEXT_DATA__" type="application/json">
+            {
+              "props": {
+                "pageProps": {
+                  "searchResult": {
+                    "advertSummaryList": {
+                      "advertSummary": [
+                        {
+                          "id": "1613361445",
+                          "description": "Logitech MX Keys Mini",
+                          "attributes": {
+                            "attribute": [
+                              { "name": "PRICE/AMOUNT", "values": ["55.0"] },
+                              { "name": "SEO_URL", "values": "kaufen-und-verkaufen/d/logitech-mx-keys-mini-1613361445/" },
+                              { "name": "LOCATION", "values": ["Graz"] }
+                            ]
+                          },
+                          "advertImageList": {
+                            "advertImage": [
+                              { "mainImageUrl": "https://cache.willhaben.at/mmo/5/161/336/1445.jpg" }
+                            ]
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+            </script>
+            </body></html>
+            """;
+
+        // Note: SEO_URL in real Willhaben JSON is an array ["..."], so also test array form:
+        var validHtml = html.Replace("\"values\": \"kaufen-und-verkaufen/d/logitech-mx-keys-mini-1613361445/\"", "\"values\": [\"kaufen-und-verkaufen/d/logitech-mx-keys-mini-1613361445/\"]");
+
+        var results = ProductSearchService.ParseWillhabenSearchHtml(validHtml, "logitech mx keys mini");
+
+        Assert.Single(results);
+        Assert.Equal("Logitech MX Keys Mini", results[0].Title);
+        Assert.Equal(5500, results[0].PriceCents);
+        Assert.Equal("https://www.willhaben.at/iad/kaufen-und-verkaufen/d/logitech-mx-keys-mini-1613361445/", results[0].Url);
+        Assert.Equal("willhaben.at · Graz", results[0].SourceName);
+        Assert.Equal("https://cache.willhaben.at/mmo/5/161/336/1445.jpg", results[0].ImageUrl);
+    }
+
+    [Fact]
+    public void ParseKleinanzeigenSearchHtml_ExtractsUsedListingWithPrice()
+    {
+        const string html = """
+            <html><body>
+              <article data-adid="3600418155" data-href="/s-anzeige/logitech-mx-keys-s/3600418155-225-3493">
+                <script type="application/ld+json">
+                  {"@type":"ImageObject","title":"Logitech MX Keys S","contentUrl":"https://img.kleinanzeigen.de/test.jpg"}
+                </script>
+                <p>65 € VB</p>
+              </article>
+            </body></html>
+            """;
+
+        var results = ProductSearchService.ParseKleinanzeigenSearchHtml(html, "logitech mx keys");
+
+        Assert.Single(results);
+        Assert.Equal("Logitech MX Keys S", results[0].Title);
+        Assert.Equal(6500, results[0].PriceCents);
+        Assert.Equal("https://www.kleinanzeigen.de/s-anzeige/logitech-mx-keys-s/3600418155-225-3493", results[0].Url);
+        Assert.Equal("kleinanzeigen.de (used)", results[0].SourceName);
+    }
+
+    [Fact]
+    public void BuildUsedMarketplaceLinks_IncludesBolhaAndGlobalUsedSites()
+    {
+        var links = ProductSearchService.BuildUsedMarketplaceLinks("elan playmaker 101");
+
+        Assert.Contains(links, l => l.Label == "Bolha.com" && l.Url.Contains("bolha.com", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(links, l => l.Label.Contains("eBay", StringComparison.OrdinalIgnoreCase) && l.Url.Contains("LH_ItemCondition=3000"));
+        Assert.Contains(links, l => l.Label == "Vinted");
+    }
 }

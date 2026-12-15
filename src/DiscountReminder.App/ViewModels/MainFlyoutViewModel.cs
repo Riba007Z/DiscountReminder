@@ -66,6 +66,8 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
     public ObservableCollection<ComparisonOffer> OtherShopOffers { get; } = [];
     public ObservableCollection<QuickSearchLink> QuickSearchLinks { get; } = [];
     public ObservableCollection<ProductSearchCandidate> SearchResults { get; } = [];
+    public ObservableCollection<ProductSearchCandidate> UsedSearchResults { get; } = [];
+    public ObservableCollection<QuickSearchLink> UsedMarketplaceLinks { get; } = [];
 
     public IReadOnlyList<int> AvailableIntervals { get; } = [24, 12, 6];
     public IReadOnlyList<string> AvailableRegions => RegionalComparisonCatalog.AvailableRegions;
@@ -127,6 +129,21 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
 
     [ObservableProperty]
     private bool _hasSearchResults;
+
+    [ObservableProperty]
+    private bool _isRetailSectionExpanded = true;
+
+    [ObservableProperty]
+    private bool _isUsedSectionExpanded;
+
+    [ObservableProperty]
+    private bool _hasUsedSearchResults;
+
+    [ObservableProperty]
+    private int _retailResultsCount;
+
+    [ObservableProperty]
+    private int _usedResultsCount;
 
     [ObservableProperty]
     private string _busyStatusText = "Fetching current price...";
@@ -281,6 +298,11 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
         StatusError = null;
         CanOpenBrowserCapture = false;
         SearchResults.Clear();
+        UsedSearchResults.Clear();
+        UsedMarketplaceLinks.Clear();
+        RetailResultsCount = 0;
+        UsedResultsCount = 0;
+        HasUsedSearchResults = false;
         HasSearchResults = false;
         IsBusy = true;
 
@@ -294,27 +316,122 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
             else
             {
                 BusyStatusText = SelectedCategory == ProductCategory.All
-                    ? $"Searching for \"{input}\"..."
-                    : $"Searching {SelectedCategory} stores for \"{input}\"...";
-                var matches = await _searchService.SearchByNameAsync(input, SelectedCategory, SelectedMaxResults);
-                if (matches.Count == 0)
-                {
-                    StatusError = $"No matches found for \"{input}\". Try adding a brand/model name or paste a direct product URL.";
-                    return;
-                }
+                    ? $"Searching new & used stores for \"{input}\"..."
+                    : $"Searching {SelectedCategory} & used stores for \"{input}\"...";
+
+                var retailTask = _searchService.SearchByNameAsync(input, SelectedCategory, SelectedMaxResults);
+                var usedTask = _searchService.SearchUsedByNameAsync(input, SelectedMaxResults);
+                await Task.WhenAll(retailTask, usedTask);
+
+                var matches = await retailTask;
+                var usedMatches = await usedTask;
 
                 foreach (var m in matches)
                 {
                     SearchResults.Add(m);
                 }
 
+                foreach (var u in usedMatches)
+                {
+                    UsedSearchResults.Add(u);
+                }
+
+                foreach (var link in ProductSearchService.BuildUsedMarketplaceLinks(input))
+                {
+                    UsedMarketplaceLinks.Add(link);
+                }
+
+                RetailResultsCount = SearchResults.Count;
+                UsedResultsCount = UsedSearchResults.Count;
+                HasUsedSearchResults = UsedSearchResults.Count > 0;
+
+                // CS2-style accordion: open Retail by default; if Retail is empty, open Used
+                IsRetailSectionExpanded = SearchResults.Count > 0;
+                IsUsedSectionExpanded = SearchResults.Count == 0;
                 HasSearchResults = true;
+
+                if (SearchResults.Count == 0 && UsedSearchResults.Count == 0)
+                {
+                    StatusError = $"No live listings matched \"{input}\" automatically. Expand Used & Second-Hand below to browse Bolha/eBay/Vinted, or paste a direct URL.";
+                }
             }
         }
         finally
         {
             IsBusy = false;
         }
+    }
+
+    [RelayCommand]
+    private void ToggleRetailSection()
+    {
+        if (IsRetailSectionExpanded)
+        {
+            IsRetailSectionExpanded = false;
+        }
+        else
+        {
+            IsRetailSectionExpanded = true;
+            IsUsedSectionExpanded = false;
+        }
+    }
+
+    [RelayCommand]
+    private void ToggleUsedSection()
+    {
+        if (IsUsedSectionExpanded)
+        {
+            IsUsedSectionExpanded = false;
+        }
+        else
+        {
+            IsUsedSectionExpanded = true;
+            IsRetailSectionExpanded = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task OpenUsedMarketplaceAsync(QuickSearchLink? link)
+    {
+        if (link is null || string.IsNullOrWhiteSpace(link.Url))
+        {
+            return;
+        }
+
+        // Open in interactive browser window so the user can browse Bolha/eBay/Vinted,
+        // click the listing they want, and capture it into their wishlist.
+        var captureWindow = new Views.BrowserCaptureWindow(
+            link.Url,
+            _amazonProvider,
+            _universalProvider,
+            existingItem: null,
+            autoCapture: false);
+
+        if (captureWindow.ShowDialog() == true && captureWindow.CapturedResult is not null)
+        {
+            var saveResult = await _priceCheckService.SaveCapturedItemAsync(
+                captureWindow.CapturedUrl,
+                captureWindow.CapturedResult,
+                SelectedCategory);
+            if (saveResult.IsSuccess && saveResult.Item is not null)
+            {
+                StatusError = null;
+                SearchResults.Clear();
+                UsedSearchResults.Clear();
+                UsedMarketplaceLinks.Clear();
+                HasSearchResults = false;
+                UrlInput = string.Empty;
+                IsAddBarOpen = false;
+                await LoadAsync();
+                SelectedItem = Items.FirstOrDefault(i => i.Id == saveResult.Item.Id) ?? SelectedItem;
+            }
+            else if (!string.IsNullOrWhiteSpace(saveResult.ErrorMessage))
+            {
+                StatusError = saveResult.ErrorMessage;
+            }
+        }
+
+        RequestShowFlyout?.Invoke();
     }
 
     [RelayCommand]
@@ -332,6 +449,8 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
         try
         {
             SearchResults.Clear();
+            UsedSearchResults.Clear();
+            UsedMarketplaceLinks.Clear();
             HasSearchResults = false;
             UrlInput = candidate.Url;
             await TrackUrlCoreAsync(candidate.Url);

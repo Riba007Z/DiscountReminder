@@ -287,64 +287,268 @@
                                 <TextBlock Text="{Binding BusyStatusText}" FontSize="12" Opacity="0.75" VerticalAlignment="Center" />
                             </StackPanel>
 
-                            <!-- Inline Search-by-Name Results -->
+                            <!-- Inline Search-by-Name Results (CS2-style 2-section accordion: Retail + Used) -->
                             <StackPanel Margin="0,10,0,0"
                                         Visibility="{Binding HasSearchResults, Converter={StaticResource BoolToVis}}">
-                                <TextBlock Text="Select the exact product to track:"
-                                           FontSize="11.5"
-                                           Opacity="0.7"
-                                           Margin="0,0,0,6" />
-                                <ScrollViewer MaxHeight="260" VerticalScrollBarVisibility="Auto">
-                                    <ItemsControl ItemsSource="{Binding SearchResults}">
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate>
-                                                <Button Command="{Binding DataContext.SelectSearchResultCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                        CommandParameter="{Binding}"
-                                                        HorizontalContentAlignment="Stretch"
-                                                        Background="Transparent"
-                                                        BorderThickness="0"
-                                                        Padding="0"
-                                                        Margin="0,0,0,5"
-                                                        Cursor="Hand">
-                                                    <Border CornerRadius="8"
-                                                            Padding="8,6"
-                                                            Background="{DynamicResource ApplicationBackgroundBrush}"
-                                                            BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
-                                                            BorderThickness="1">
-                                                        <Grid>
-                                                            <Grid.ColumnDefinitions>
-                                                                <ColumnDefinition Width="36" />
-                                                                <ColumnDefinition Width="*" />
-                                                                <ColumnDefinition Width="Auto" />
-                                                            </Grid.ColumnDefinitions>
+                                <!-- Component 1: Retail / New Shops -->
+                                <Border CornerRadius="8"
+                                        Background="{DynamicResource ApplicationBackgroundBrush}"
+                                        BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                                        BorderThickness="1"
+                                        Margin="0,0,0,6">
+                                    <StackPanel>
+                                        <Button Command="{Binding ToggleRetailSectionCommand}"
+                                                HorizontalAlignment="Stretch"
+                                                HorizontalContentAlignment="Stretch"
+                                                Background="Transparent"
+                                                BorderThickness="0"
+                                                Padding="10,7"
+                                                Cursor="Hand">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <Ellipse Grid.Column="0" Width="7" Height="7" Fill="#3B82F6" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                                <TextBlock Grid.Column="1"
+                                                           Text="Retail &amp; New Shops"
+                                                           FontSize="12"
+                                                           FontWeight="SemiBold"
+                                                           VerticalAlignment="Center" />
+                                                <Border Grid.Column="2"
+                                                        Background="#223B82F6"
+                                                        CornerRadius="10"
+                                                        Padding="7,1"
+                                                        Margin="0,0,8,0"
+                                                        VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding RetailResultsCount}"
+                                                               FontSize="11"
+                                                               FontWeight="SemiBold"
+                                                               Foreground="#60A5FA" />
+                                                </Border>
+                                                <TextBlock Grid.Column="3"
+                                                           FontSize="11"
+                                                           Opacity="0.65"
+                                                           VerticalAlignment="Center">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Setter Property="Text" Value="▸" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding IsRetailSectionExpanded}" Value="True">
+                                                                    <Setter Property="Text" Value="▾" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                            </Grid>
+                                        </Button>
 
-                                                            <Border Grid.Column="0" Width="32" Height="32" CornerRadius="5" Background="White" Padding="2">
-                                                                <Image Source="{Binding ImageUrl}" Stretch="Uniform" />
+                                        <ScrollViewer MaxHeight="240"
+                                                      VerticalScrollBarVisibility="Auto"
+                                                      Margin="6,0,6,6"
+                                                      Visibility="{Binding IsRetailSectionExpanded, Converter={StaticResource BoolToVis}}">
+                                            <ItemsControl ItemsSource="{Binding SearchResults}">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <Button Command="{Binding DataContext.SelectSearchResultCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                CommandParameter="{Binding}"
+                                                                HorizontalAlignment="Stretch"
+                                                                HorizontalContentAlignment="Stretch"
+                                                                Background="Transparent"
+                                                                BorderThickness="0"
+                                                                Padding="0"
+                                                                Margin="0,0,0,5"
+                                                                Cursor="Hand">
+                                                            <Border CornerRadius="8"
+                                                                    Padding="8,6"
+                                                                    Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                                                                    BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                                                                    BorderThickness="1">
+                                                                <Grid>
+                                                                    <Grid.ColumnDefinitions>
+                                                                        <ColumnDefinition Width="36" />
+                                                                        <ColumnDefinition Width="*" />
+                                                                        <ColumnDefinition Width="Auto" />
+                                                                    </Grid.ColumnDefinitions>
+
+                                                                    <Border Grid.Column="0" Width="32" Height="32" CornerRadius="5" Background="White" Padding="2">
+                                                                        <Image Source="{Binding ImageUrl}" Stretch="Uniform" />
+                                                                    </Border>
+
+                                                                    <StackPanel Grid.Column="1" Margin="8,0,8,0" VerticalAlignment="Center">
+                                                                        <TextBlock Text="{Binding Title}"
+                                                                                   FontSize="12"
+                                                                                   FontWeight="Medium"
+                                                                                   TextTrimming="CharacterEllipsis" />
+                                                                        <TextBlock Text="{Binding SourceName}"
+                                                                                   FontSize="10.5"
+                                                                                   Opacity="0.6" />
+                                                                    </StackPanel>
+
+                                                                    <TextBlock Grid.Column="2"
+                                                                               Text="{Binding FormattedPrice}"
+                                                                               FontSize="12.5"
+                                                                               FontWeight="Bold"
+                                                                               Foreground="#10B981"
+                                                                               VerticalAlignment="Center" />
+                                                                </Grid>
                                                             </Border>
+                                                        </Button>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </ScrollViewer>
+                                    </StackPanel>
+                                </Border>
 
-                                                            <StackPanel Grid.Column="1" Margin="8,0,8,0" VerticalAlignment="Center">
-                                                                <TextBlock Text="{Binding Title}"
-                                                                           FontSize="12"
-                                                                           FontWeight="Medium"
-                                                                           TextTrimming="CharacterEllipsis" />
-                                                                <TextBlock Text="{Binding SourceName}"
-                                                                           FontSize="10.5"
-                                                                           Opacity="0.6" />
-                                                            </StackPanel>
+                                <!-- Component 2: Used & Second-Hand (Bolha, Willhaben, Kleinanzeigen, eBay, Vinted) -->
+                                <Border CornerRadius="8"
+                                        Background="{DynamicResource ApplicationBackgroundBrush}"
+                                        BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                                        BorderThickness="1">
+                                    <StackPanel>
+                                        <Button Command="{Binding ToggleUsedSectionCommand}"
+                                                HorizontalAlignment="Stretch"
+                                                HorizontalContentAlignment="Stretch"
+                                                Background="Transparent"
+                                                BorderThickness="0"
+                                                Padding="10,7"
+                                                Cursor="Hand">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <Ellipse Grid.Column="0" Width="7" Height="7" Fill="#F59E0B" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <TextBlock Text="Used &amp; Second-Hand"
+                                                               FontSize="12"
+                                                               FontWeight="SemiBold"
+                                                               VerticalAlignment="Center" />
+                                                    <TextBlock Text=" · Bolha, Willhaben, Kleinanzeigen, eBay"
+                                                               FontSize="10.5"
+                                                               Opacity="0.55"
+                                                               TextTrimming="CharacterEllipsis"
+                                                               VerticalAlignment="Center" />
+                                                </StackPanel>
+                                                <Border Grid.Column="2"
+                                                        Background="#22F59E0B"
+                                                        CornerRadius="10"
+                                                        Padding="7,1"
+                                                        Margin="6,0,8,0"
+                                                        VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding UsedResultsCount}"
+                                                               FontSize="11"
+                                                               FontWeight="SemiBold"
+                                                               Foreground="#F59E0B" />
+                                                </Border>
+                                                <TextBlock Grid.Column="3"
+                                                           FontSize="11"
+                                                           Opacity="0.65"
+                                                           VerticalAlignment="Center">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Setter Property="Text" Value="▸" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding IsUsedSectionExpanded}" Value="True">
+                                                                    <Setter Property="Text" Value="▾" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                            </Grid>
+                                        </Button>
 
-                                                            <TextBlock Grid.Column="2"
-                                                                       Text="{Binding FormattedPrice}"
-                                                                       FontSize="12.5"
-                                                                       FontWeight="Bold"
-                                                                       Foreground="#10B981"
-                                                                       VerticalAlignment="Center" />
-                                                        </Grid>
-                                                    </Border>
-                                                </Button>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                </ScrollViewer>
+                                        <StackPanel Margin="6,0,6,6"
+                                                    Visibility="{Binding IsUsedSectionExpanded, Converter={StaticResource BoolToVis}}">
+                                            <!-- Quick-open used marketplaces (Bolha.com, eBay Used, Vinted, etc.) -->
+                                            <TextBlock Text="Browse &amp; capture from classifieds:"
+                                                       FontSize="10.5"
+                                                       Opacity="0.6"
+                                                       Margin="2,0,0,4" />
+                                            <ItemsControl ItemsSource="{Binding UsedMarketplaceLinks}" Margin="0,0,0,6">
+                                                <ItemsControl.ItemsPanel>
+                                                    <ItemsPanelTemplate>
+                                                        <WrapPanel />
+                                                    </ItemsPanelTemplate>
+                                                </ItemsControl.ItemsPanel>
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <ui:Button Content="{Binding Label}"
+                                                                   Command="{Binding DataContext.OpenUsedMarketplaceCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                   CommandParameter="{Binding}"
+                                                                   Appearance="Secondary"
+                                                                   FontSize="11"
+                                                                   Padding="8,3"
+                                                                   Margin="0,0,5,5" />
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+
+                                            <!-- Live parsed used listings (Willhaben.at & Kleinanzeigen.de) -->
+                                            <ScrollViewer MaxHeight="220"
+                                                          VerticalScrollBarVisibility="Auto"
+                                                          Visibility="{Binding HasUsedSearchResults, Converter={StaticResource BoolToVis}}">
+                                                <ItemsControl ItemsSource="{Binding UsedSearchResults}">
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <Button Command="{Binding DataContext.SelectSearchResultCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                    CommandParameter="{Binding}"
+                                                                    HorizontalAlignment="Stretch"
+                                                                    HorizontalContentAlignment="Stretch"
+                                                                    Background="Transparent"
+                                                                    BorderThickness="0"
+                                                                    Padding="0"
+                                                                    Margin="0,0,0,5"
+                                                                    Cursor="Hand">
+                                                                <Border CornerRadius="8"
+                                                                        Padding="8,6"
+                                                                        Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                                                                        BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                                                                        BorderThickness="1">
+                                                                    <Grid>
+                                                                        <Grid.ColumnDefinitions>
+                                                                            <ColumnDefinition Width="36" />
+                                                                            <ColumnDefinition Width="*" />
+                                                                            <ColumnDefinition Width="Auto" />
+                                                                        </Grid.ColumnDefinitions>
+
+                                                                        <Border Grid.Column="0" Width="32" Height="32" CornerRadius="5" Background="White" Padding="2">
+                                                                            <Image Source="{Binding ImageUrl}" Stretch="Uniform" />
+                                                                        </Border>
+
+                                                                        <StackPanel Grid.Column="1" Margin="8,0,8,0" VerticalAlignment="Center">
+                                                                            <TextBlock Text="{Binding Title}"
+                                                                                       FontSize="12"
+                                                                                       FontWeight="Medium"
+                                                                                       TextTrimming="CharacterEllipsis" />
+                                                                            <TextBlock Text="{Binding SourceName}"
+                                                                                       FontSize="10.5"
+                                                                                       Opacity="0.6" />
+                                                                        </StackPanel>
+
+                                                                        <TextBlock Grid.Column="2"
+                                                                                   Text="{Binding FormattedPrice}"
+                                                                                   FontSize="12.5"
+                                                                                   FontWeight="Bold"
+                                                                                   Foreground="#F59E0B"
+                                                                                   VerticalAlignment="Center" />
+                                                                    </Grid>
+                                                                </Border>
+                                                            </Button>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                            </ScrollViewer>
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Border>
                             </StackPanel>
 
                             <TextBlock Text="{Binding StatusError}"
