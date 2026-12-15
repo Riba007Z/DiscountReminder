@@ -89,7 +89,7 @@ public sealed partial class MultiSourceComparisonService : IPriceComparisonServi
 
         var billigerTask = _billiger.FindTopOffersAsync(productTitle, referencePriceCents, ct);
         var categorySearchTask = category is ProductCategory.Sports or ProductCategory.Audio or ProductCategory.Fashion
-            ? _searchService.SearchByNameAsync(query, category, ct)
+            ? _searchService.SearchByNameAsync(query, category, settings.MaxResultsCount, ct)
             : Task.FromResult<IReadOnlyList<ProductSearchCandidate>>([]);
         var alternateTask = category is ProductCategory.All or ProductCategory.Tech or ProductCategory.Gaming
             ? FetchAlternateOfferAsync(query, ct)
@@ -160,10 +160,10 @@ public sealed partial class MultiSourceComparisonService : IPriceComparisonServi
             ? CurrencyFormatter.ToApproxEurCents(referencePriceCents.Value, referenceCurrency)
             : (int?)null;
 
-        var top5 = AggregateTop5Offers(rawOffers, referenceEurCents);
+        var topOffers = AggregateTop5Offers(rawOffers, referenceEurCents, settings.MaxResultsCount);
         var totalCount = Math.Max(rawOffers.Count, billigerResult.TotalOffersFound);
 
-        if (top5.Count == 0)
+        if (topOffers.Count == 0)
         {
             return new ComparisonSearchResult(
                 IsSuccess: false,
@@ -179,7 +179,7 @@ public sealed partial class MultiSourceComparisonService : IPriceComparisonServi
             IsSuccess: true,
             MatchedProductName: billigerResult.MatchedProductName ?? query,
             TotalOffersFound: totalCount,
-            TopOffers: top5,
+            TopOffers: topOffers,
             ComparisonPageUrl: billigerResult.ComparisonPageUrl,
             ErrorMessage: null,
             QuickSearchLinks: quickLinks);
@@ -187,14 +187,16 @@ public sealed partial class MultiSourceComparisonService : IPriceComparisonServi
 
     public static IReadOnlyList<ComparisonOffer> AggregateTop5Offers(
         IEnumerable<(string Seller, int PriceCents, string Currency, string Url)> rawOffers,
-        int? referenceEurCents)
+        int? referenceEurCents,
+        int maxResults = 5)
     {
+        var limit = Math.Clamp(maxResults, 1, 50);
         return rawOffers
             .Where(o => o.PriceCents > 0 && !string.IsNullOrWhiteSpace(o.Seller))
             .GroupBy(o => o.Seller.Trim(), StringComparer.OrdinalIgnoreCase)
             .Select(g => g.OrderBy(x => CurrencyFormatter.ToApproxEurCents(x.PriceCents, x.Currency)).First())
             .OrderBy(o => CurrencyFormatter.ToApproxEurCents(o.PriceCents, o.Currency))
-            .Take(5)
+            .Take(limit)
             .Select((o, idx) =>
             {
                 var offerEurCents = CurrencyFormatter.ToApproxEurCents(o.PriceCents, o.Currency);

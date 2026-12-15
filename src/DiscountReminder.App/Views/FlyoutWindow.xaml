@@ -294,55 +294,57 @@
                                            FontSize="11.5"
                                            Opacity="0.7"
                                            Margin="0,0,0,6" />
-                                <ItemsControl ItemsSource="{Binding SearchResults}">
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate>
-                                            <Button Command="{Binding DataContext.SelectSearchResultCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                    CommandParameter="{Binding}"
-                                                    HorizontalContentAlignment="Stretch"
-                                                    Background="Transparent"
-                                                    BorderThickness="0"
-                                                    Padding="0"
-                                                    Margin="0,0,0,5"
-                                                    Cursor="Hand">
-                                                <Border CornerRadius="8"
-                                                        Padding="8,6"
-                                                        Background="{DynamicResource ApplicationBackgroundBrush}"
-                                                        BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
-                                                        BorderThickness="1">
-                                                    <Grid>
-                                                        <Grid.ColumnDefinitions>
-                                                            <ColumnDefinition Width="36" />
-                                                            <ColumnDefinition Width="*" />
-                                                            <ColumnDefinition Width="Auto" />
-                                                        </Grid.ColumnDefinitions>
+                                <ScrollViewer MaxHeight="260" VerticalScrollBarVisibility="Auto">
+                                    <ItemsControl ItemsSource="{Binding SearchResults}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Button Command="{Binding DataContext.SelectSearchResultCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                        CommandParameter="{Binding}"
+                                                        HorizontalContentAlignment="Stretch"
+                                                        Background="Transparent"
+                                                        BorderThickness="0"
+                                                        Padding="0"
+                                                        Margin="0,0,0,5"
+                                                        Cursor="Hand">
+                                                    <Border CornerRadius="8"
+                                                            Padding="8,6"
+                                                            Background="{DynamicResource ApplicationBackgroundBrush}"
+                                                            BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                                                            BorderThickness="1">
+                                                        <Grid>
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="36" />
+                                                                <ColumnDefinition Width="*" />
+                                                                <ColumnDefinition Width="Auto" />
+                                                            </Grid.ColumnDefinitions>
 
-                                                        <Border Grid.Column="0" Width="32" Height="32" CornerRadius="5" Background="White" Padding="2">
-                                                            <Image Source="{Binding ImageUrl}" Stretch="Uniform" />
-                                                        </Border>
+                                                            <Border Grid.Column="0" Width="32" Height="32" CornerRadius="5" Background="White" Padding="2">
+                                                                <Image Source="{Binding ImageUrl}" Stretch="Uniform" />
+                                                            </Border>
 
-                                                        <StackPanel Grid.Column="1" Margin="8,0,8,0" VerticalAlignment="Center">
-                                                            <TextBlock Text="{Binding Title}"
-                                                                       FontSize="12"
-                                                                       FontWeight="Medium"
-                                                                       TextTrimming="CharacterEllipsis" />
-                                                            <TextBlock Text="{Binding SourceName}"
-                                                                       FontSize="10.5"
-                                                                       Opacity="0.6" />
-                                                        </StackPanel>
+                                                            <StackPanel Grid.Column="1" Margin="8,0,8,0" VerticalAlignment="Center">
+                                                                <TextBlock Text="{Binding Title}"
+                                                                           FontSize="12"
+                                                                           FontWeight="Medium"
+                                                                           TextTrimming="CharacterEllipsis" />
+                                                                <TextBlock Text="{Binding SourceName}"
+                                                                           FontSize="10.5"
+                                                                           Opacity="0.6" />
+                                                            </StackPanel>
 
-                                                        <TextBlock Grid.Column="2"
-                                                                   Text="{Binding FormattedPrice}"
-                                                                   FontSize="12.5"
-                                                                   FontWeight="Bold"
-                                                                   Foreground="#10B981"
-                                                                   VerticalAlignment="Center" />
-                                                    </Grid>
-                                                </Border>
-                                            </Button>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
+                                                            <TextBlock Grid.Column="2"
+                                                                       Text="{Binding FormattedPrice}"
+                                                                       FontSize="12.5"
+                                                                       FontWeight="Bold"
+                                                                       Foreground="#10B981"
+                                                                       VerticalAlignment="Center" />
+                                                        </Grid>
+                                                    </Border>
+                                                </Button>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </ScrollViewer>
                             </StackPanel>
 
                             <TextBlock Text="{Binding StatusError}"
@@ -585,7 +587,7 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <StackPanel Grid.Column="0" Margin="0,0,8,0">
-                            <TextBlock Text="Other Shops — Top 5 Cheapest" FontSize="14.5" FontWeight="SemiBold" />
+                            <TextBlock Text="Other Shops — Cheapest Offers" FontSize="14.5" FontWeight="SemiBold" />
                             <TextBlock Text="{Binding OtherOptionsMatchedName}"
                                        FontSize="11.5"
                                        Opacity="0.65"
@@ -847,6 +849,11 @@
                     <TextBlock Text="Check interval (hours)" FontSize="12" Opacity="0.75" Margin="0,0,0,4" />
                     <ComboBox ItemsSource="{Binding AvailableIntervals}"
                               SelectedItem="{Binding SelectedIntervalHours}"
+                              Margin="0,0,0,10" />
+
+                    <TextBlock Text="Results shown (search &amp; compare)" FontSize="12" Opacity="0.75" Margin="0,0,0,4" />
+                    <ComboBox ItemsSource="{Binding AvailableMaxResults}"
+                              SelectedItem="{Binding SelectedMaxResults}"
                               Margin="0,0,0,10" />
 
                     <TextBlock Text="Comparison region (Auto = Windows location)" FontSize="12" Opacity="0.75" Margin="0,0,0,4" />

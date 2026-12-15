@@ -39,13 +39,14 @@ public static class RegionalComparisonCatalog
         if (category == ProductCategory.Sports)
         {
             links.Add(new("Sport Conrad", $"https://www.sport-conrad.com/en/search/?q={q}"));
+            links.Add(new("Evo.com", $"https://www.evo.com/shop?text={q}"));
+            links.Add(new("Backcountry.com", $"https://www.backcountry.com/Store/catalog/search.jsp?q={q}"));
             links.Add(new("Intersport", regionCode.Equals("SI", StringComparison.OrdinalIgnoreCase)
                 ? $"https://www.intersport.si/catalogsearch/result/?q={q}"
                 : $"https://www.intersport.de/search/?q={q}"));
             links.Add(new("Decathlon", regionCode.Equals("SI", StringComparison.OrdinalIgnoreCase)
                 ? $"https://www.decathlon.si/search?Ntt={q}"
                 : $"https://www.decathlon.de/search?Ntt={q}"));
-            links.Add(new("Bike-Discount", $"https://www.bike-discount.de/en/search?sSearch={q}"));
             links.Add(new("Blue Tomato", $"https://www.blue-tomato.com/en-GB/products/?q={q}"));
             if (regionCode.Equals("SI", StringComparison.OrdinalIgnoreCase))
             {
@@ -56,9 +57,10 @@ public static class RegionalComparisonCatalog
 
         if (category == ProductCategory.Audio)
         {
+            links.Add(new("Amazon.com", $"https://www.amazon.com/s?k={q}"));
+            links.Add(new("ShenzhenAudio.com", $"https://shenzhenaudio.com/search?q={q}"));
+            links.Add(new("Linsoul.com", $"https://www.linsoul.com/search?q={q}"));
             links.Add(new("Thomann", $"https://www.thomann.de/intl/search_dir.html?sw={q}"));
-            links.Add(new("ShenzhenAudio", $"https://shenzhenaudio.com/search?q={q}"));
-            links.Add(new("Amazon.de", $"https://www.amazon.de/s?k={q}"));
             if (regionCode.Equals("SI", StringComparison.OrdinalIgnoreCase))
             {
                 links.Add(new("Ceneje.si", $"https://www.ceneje.si/Iskanje/Izdelki?q={q}"));
@@ -68,6 +70,21 @@ public static class RegionalComparisonCatalog
             {
                 links.Add(new("Google Shopping", $"https://www.google.com/search?tbm=shop&q={q}"));
             }
+            return links;
+        }
+
+        if (category is ProductCategory.Tech or ProductCategory.Gaming)
+        {
+            if (regionCode.Equals("SI", StringComparison.OrdinalIgnoreCase))
+            {
+                links.Add(new("Ceneje.si", $"https://www.ceneje.si/Iskanje/Izdelki?q={q}"));
+                links.Add(new("BigBang.si", $"https://www.bigbang.si/izdelki/?search_q={q}"));
+                links.Add(new("Mimovrste", $"https://www.mimovrste.com/iskanje?s={q}"));
+            }
+            links.Add(new("Amazon.com", $"https://www.amazon.com/s?k={q}"));
+            links.Add(new("Newegg.com", $"https://www.newegg.com/p/pl?d={q}"));
+            links.Add(new("eBay.com", $"https://www.ebay.com/sch/i.html?_nkw={q}&LH_BIN=1&_sop=15"));
+            links.Add(new("Google Shopping", $"https://www.google.com/search?tbm=shop&q={q}"));
             return links;
         }
 

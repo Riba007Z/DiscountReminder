@@ -197,4 +197,16 @@ public sealed class ProductSearchServiceTests
         Assert.Equal("elansports.com", results[0].SourceName);
         Assert.Equal("https://elansports.com/en-si/products/playmaker-101", results[0].Url);
     }
+
+    [Fact]
+    public void DeduplicateAndRank_RespectsCustomMaxResultsCount()
+    {
+        var list = Enumerable.Range(1, 12)
+            .Select(i => new DiscountReminder.Core.Models.ProductSearchCandidate(
+                $"Product {i}", $"https://amazon.com/dp/B0000000{i:D2}", "amazon.com", null, 1000 + i * 100, "USD", 1.25))
+            .ToList();
+
+        Assert.Equal(5, ProductSearchService.DeduplicateAndRank(list, maxResults: 5).Count);
+        Assert.Equal(10, ProductSearchService.DeduplicateAndRank(list, maxResults: 10).Count);
+    }
 }

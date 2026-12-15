@@ -116,6 +116,7 @@ public sealed partial class ProductSearchService
     public async Task<IReadOnlyList<ProductSearchCandidate>> SearchByNameAsync(
         string query,
         ProductCategory category = ProductCategory.All,
+        int maxResults = 5,
         CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(query))
@@ -131,12 +132,16 @@ public sealed partial class ProductSearchService
                 tasks.Add(SearchXspoAsync(query, ct));
                 tasks.Add(SearchBergzeitAsync(query, ct));
                 tasks.Add(SearchBlueTomatoAsync(query, ct));
+                tasks.Add(SearchShopifySuggestAsync("www.skiessentials.com", "skiessentials.com", "USD", query, ct));
                 tasks.Add(SearchBilligerAsync(query, ct));
                 tasks.Add(SearchDuckDuckGoAsync($"{query} buy", query, ct));
                 break;
 
             case ProductCategory.Audio:
-                tasks.Add(SearchAmazonAsync(query, ct));
+                tasks.Add(SearchAmazonStoreAsync("amazon.de", "EUR", "de-DE,de;q=0.9,en;q=0.8", query, ct));
+                tasks.Add(SearchAmazonStoreAsync("amazon.com", "USD", "en-US,en;q=0.9", query, ct));
+                tasks.Add(SearchShopifySuggestAsync("shenzhenaudio.com", "shenzhenaudio.com", "USD", query, ct));
+                tasks.Add(SearchShopifySuggestAsync("www.linsoul.com", "linsoul.com", "USD", query, ct));
                 tasks.Add(SearchThomannAsync(query, ct));
                 tasks.Add(SearchBilligerAsync(query, ct));
                 tasks.Add(SearchDuckDuckGoAsync($"{query} buy", query, ct));
@@ -144,7 +149,8 @@ public sealed partial class ProductSearchService
 
             case ProductCategory.Tech:
             case ProductCategory.Gaming:
-                tasks.Add(SearchAmazonAsync(query, ct));
+                tasks.Add(SearchAmazonStoreAsync("amazon.de", "EUR", "de-DE,de;q=0.9,en;q=0.8", query, ct));
+                tasks.Add(SearchAmazonStoreAsync("amazon.com", "USD", "en-US,en;q=0.9", query, ct));
                 tasks.Add(SearchAlternateAsync(query, ct));
                 tasks.Add(SearchBilligerAsync(query, ct));
                 tasks.Add(SearchHarveyNormanAsync(query, ct));
@@ -152,21 +158,24 @@ public sealed partial class ProductSearchService
                 break;
 
             case ProductCategory.Home:
-                tasks.Add(SearchAmazonAsync(query, ct));
+                tasks.Add(SearchAmazonStoreAsync("amazon.de", "EUR", "de-DE,de;q=0.9,en;q=0.8", query, ct));
+                tasks.Add(SearchAmazonStoreAsync("amazon.com", "USD", "en-US,en;q=0.9", query, ct));
                 tasks.Add(SearchBilligerAsync(query, ct));
                 tasks.Add(SearchHarveyNormanAsync(query, ct));
                 tasks.Add(SearchDuckDuckGoAsync($"{query} buy", query, ct));
                 break;
 
             case ProductCategory.Fashion:
-                tasks.Add(SearchAmazonAsync(query, ct));
+                tasks.Add(SearchAmazonStoreAsync("amazon.de", "EUR", "de-DE,de;q=0.9,en;q=0.8", query, ct));
+                tasks.Add(SearchAmazonStoreAsync("amazon.com", "USD", "en-US,en;q=0.9", query, ct));
                 tasks.Add(SearchBlueTomatoAsync(query, ct));
                 tasks.Add(SearchBilligerAsync(query, ct));
                 tasks.Add(SearchDuckDuckGoAsync($"{query} buy", query, ct));
                 break;
 
             default: // All (universal)
-                tasks.Add(SearchAmazonAsync(query, ct));
+                tasks.Add(SearchAmazonStoreAsync("amazon.de", "EUR", "de-DE,de;q=0.9,en;q=0.8", query, ct));
+                tasks.Add(SearchAmazonStoreAsync("amazon.com", "USD", "en-US,en;q=0.9", query, ct));
                 tasks.Add(SearchBilligerAsync(query, ct));
                 tasks.Add(SearchAlternateAsync(query, ct));
                 tasks.Add(SearchDuckDuckGoAsync($"{query} buy", query, ct));
@@ -176,19 +185,89 @@ public sealed partial class ProductSearchService
         var batches = await Task.WhenAll(tasks);
         var merged = batches.SelectMany(b => b).ToList();
 
-        return DeduplicateAndRank(merged);
+        return DeduplicateAndRank(merged, maxResults);
     }
 
-    private async Task<IReadOnlyList<ProductSearchCandidate>> SearchAmazonAsync(string query, CancellationToken ct)
+    private async Task<IReadOnlyList<ProductSearchCandidate>> SearchAmazonStoreAsync(
+        string domain,
+        string currency,
+        string acceptLanguage,
+        string query,
+        CancellationToken ct)
     {
         try
         {
             using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeoutCts.CancelAfter(TimeSpan.FromSeconds(7));
 
-            var url = $"https://www.amazon.de/s?k={Uri.EscapeDataString(query.Trim())}";
-            var html = await GetHtmlAsync(url, "de-DE,de;q=0.9,en-US;q=0.8,en;q=0.7", timeoutCts.Token);
-            return html is null ? [] : ParseAmazonSearchHtml(html, query);
+            var url = $"https://www.{domain}/s?k={Uri.EscapeDataString(query.Trim())}";
+            var html = await GetHtmlAsync(url, acceptLanguage, timeoutCts.Token);
+            return html is null ? [] : ParseAmazonSearchHtml(html, query, domain, currency);
+        }
+        catch
+        {
+            return [];
+        }
+    }
+
+    private async Task<IReadOnlyList<ProductSearchCandidate>> SearchShopifySuggestAsync(
+        string host,
+        string sourceName,
+        string currency,
+        string query,
+        CancellationToken ct)
+    {
+        try
+        {
+            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeoutCts.CancelAfter(TimeSpan.FromSeconds(6));
+
+            var url = $"https://{host}/search/suggest.json?q={Uri.EscapeDataString(query.Trim())}&resources[type]=product&resources[limit]=10";
+            var jsonText = await GetHtmlAsync(url, "en-US,en;q=0.9", timeoutCts.Token);
+            if (string.IsNullOrWhiteSpace(jsonText))
+            {
+                return [];
+            }
+
+            using var doc = System.Text.Json.JsonDocument.Parse(jsonText);
+            if (!doc.RootElement.TryGetProperty("resources", out var res)
+                || !res.TryGetProperty("results", out var resultsObj)
+                || !resultsObj.TryGetProperty("products", out var products)
+                || products.ValueKind != System.Text.Json.JsonValueKind.Array)
+            {
+                return [];
+            }
+
+            var list = new List<ProductSearchCandidate>();
+            foreach (var p in products.EnumerateArray())
+            {
+                var title = p.TryGetProperty("title", out var t) ? t.GetString()?.Trim() : null;
+                var relUrl = p.TryGetProperty("url", out var u) ? u.GetString()?.Trim() : null;
+                var priceRaw = p.TryGetProperty("price", out var pr)
+                    ? (pr.ValueKind == System.Text.Json.JsonValueKind.String ? pr.GetString() : pr.ToString())
+                    : null;
+                var img = p.TryGetProperty("image", out var im) && im.ValueKind == System.Text.Json.JsonValueKind.String
+                    ? im.GetString()?.Trim()
+                    : null;
+
+                var priceCents = UniversalShopProvider.TryParseFlexiblePriceToCents(priceRaw);
+                if (string.IsNullOrWhiteSpace(title) || string.IsNullOrWhiteSpace(relUrl) || !priceCents.HasValue)
+                {
+                    continue;
+                }
+
+                var absUrl = Uri.TryCreate(new Uri($"https://{host}"), relUrl, out var abs) ? abs.AbsoluteUri : $"https://{host}{relUrl}";
+                list.Add(new ProductSearchCandidate(
+                    Title: title,
+                    Url: absUrl,
+                    SourceName: sourceName,
+                    ImageUrl: string.IsNullOrWhiteSpace(img) ? null : img,
+                    PriceCents: priceCents,
+                    Currency: currency,
+                    MatchScore: ScoreTitleMatch(query, title)));
+            }
+
+            return list;
         }
         catch
         {
@@ -501,7 +580,11 @@ public sealed partial class ProductSearchService
         return results;
     }
 
-    public static IReadOnlyList<ProductSearchCandidate> ParseAmazonSearchHtml(string html, string query)
+    public static IReadOnlyList<ProductSearchCandidate> ParseAmazonSearchHtml(
+        string html,
+        string query,
+        string domain = "amazon.de",
+        string currency = "EUR")
     {
         if (string.IsNullOrWhiteSpace(html)
             || html.Contains("/errors/validateCaptcha", StringComparison.OrdinalIgnoreCase)
@@ -553,15 +636,15 @@ public sealed partial class ProductSearchService
 
             candidates.Add(new ProductSearchCandidate(
                 Title: title,
-                Url: $"https://www.amazon.de/dp/{asin.ToUpperInvariant()}",
-                SourceName: "amazon.de",
+                Url: $"https://www.{domain}/dp/{asin.ToUpperInvariant()}",
+                SourceName: domain,
                 ImageUrl: string.IsNullOrWhiteSpace(imageUrl) ? null : imageUrl,
                 PriceCents: priceCents,
-                Currency: "EUR",
+                Currency: currency,
                 MatchScore: score));
         }
 
-        return DeduplicateAndRank(candidates);
+        return DeduplicateAndRank(candidates, maxResults: 50);
     }
 
     public static IReadOnlyList<ProductSearchCandidate> ParseBilligerSearchHtml(string html, string query)
@@ -615,11 +698,14 @@ public sealed partial class ProductSearchService
                 MatchScore: score));
         }
 
-        return DeduplicateAndRank(candidates);
+        return DeduplicateAndRank(candidates, maxResults: 50);
     }
 
-    public static IReadOnlyList<ProductSearchCandidate> DeduplicateAndRank(List<ProductSearchCandidate> candidates)
+    public static IReadOnlyList<ProductSearchCandidate> DeduplicateAndRank(
+        List<ProductSearchCandidate> candidates,
+        int maxResults = 6)
     {
+        var limit = Math.Clamp(maxResults, 1, 50);
         var deduped = candidates
             .GroupBy(c => NormalizeTitleKey(c.Title), StringComparer.OrdinalIgnoreCase)
             .Select(g => g.OrderBy(EffectiveSortPrice).ThenByDescending(x => x.MatchScore).First())
@@ -631,27 +717,26 @@ public sealed partial class ProductSearchService
         }
 
         var ordered = deduped
-            // Tier 0: high-relevancy exact/fuzzy matches (>= 0.70), Tier 1: partial/accessories
             .OrderBy(c => c.MatchScore >= 0.70 ? 0 : 1)
-            // Within Tier 0, if we have unpriced official brand matches with very high relevancy (>= 0.90), keep them competitive
             .ThenBy(EffectiveSortPrice)
             .ThenByDescending(c => Math.Round(c.MatchScore, 2))
             .ToList();
 
         var distinctSources = ordered.Select(c => c.SourceName).Distinct(StringComparer.OrdinalIgnoreCase).Count();
-        if (distinctSources <= 1 || ordered.Count <= 6)
+        if (distinctSources <= 1 || ordered.Count <= limit)
         {
-            return ordered.Take(6).ToList();
+            return ordered.Take(limit).ToList();
         }
 
-        var mixed = new List<ProductSearchCandidate>(6);
+        var perSourceCap = Math.Max(2, (int)Math.Ceiling(limit / 2.5));
+        var mixed = new List<ProductSearchCandidate>(limit);
         var perSourceCount = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         var overflow = new List<ProductSearchCandidate>();
 
         foreach (var item in ordered)
         {
             perSourceCount.TryGetValue(item.SourceName, out var count);
-            if (count < 2 && mixed.Count < 6)
+            if (count < perSourceCap && mixed.Count < limit)
             {
                 mixed.Add(item);
                 perSourceCount[item.SourceName] = count + 1;
@@ -664,7 +749,7 @@ public sealed partial class ProductSearchService
 
         foreach (var item in overflow)
         {
-            if (mixed.Count >= 6) break;
+            if (mixed.Count >= limit) break;
             mixed.Add(item);
         }
 

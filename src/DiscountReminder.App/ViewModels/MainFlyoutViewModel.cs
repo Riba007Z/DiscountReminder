@@ -68,6 +68,7 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
     public ObservableCollection<ProductSearchCandidate> SearchResults { get; } = [];
 
     public IReadOnlyList<int> AvailableIntervals { get; } = [24, 12, 6];
+    public IReadOnlyList<int> AvailableMaxResults { get; } = [5, 10, 15, 20, 25, 30, 35, 40, 45, 50];
     public IReadOnlyList<string> AvailableRegions => RegionalComparisonCatalog.AvailableRegions;
     public IReadOnlyList<ProductCategory> AvailableCategories { get; } =
     [
@@ -142,6 +143,9 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
 
     [ObservableProperty]
     private int _selectedIntervalHours = 24;
+
+    [ObservableProperty]
+    private int _selectedMaxResults = 5;
 
     [ObservableProperty]
     private string _selectedRegion = "Auto";
@@ -246,6 +250,7 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
         {
             var settings = await _repo.GetSettingsAsync();
             SelectedIntervalHours = settings.CheckIntervalHours;
+            SelectedMaxResults = settings.MaxResultsCount;
             SelectedRegion = settings.RegionCode;
             SelectedTheme = settings.Theme;
             HistoricalLowOnly = settings.HistoricalLowOnly;
@@ -292,7 +297,7 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
                 BusyStatusText = SelectedCategory == ProductCategory.All
                     ? $"Searching for \"{input}\"..."
                     : $"Searching {SelectedCategory} stores for \"{input}\"...";
-                var matches = await _searchService.SearchByNameAsync(input, SelectedCategory);
+                var matches = await _searchService.SearchByNameAsync(input, SelectedCategory, SelectedMaxResults);
                 if (matches.Count == 0)
                 {
                     StatusError = $"No matches found for \"{input}\". Try adding a brand/model name or paste a direct product URL.";
@@ -566,14 +571,14 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
                 ? CurrencyFormatter.ToApproxEurCents(SelectedItem.CurrentPriceCents.Value, SelectedItem.Currency)
                 : (int?)null;
 
-            var mergedTop5 = MultiSourceComparisonService.AggregateTop5Offers(_rawComparisonOffers, referenceEurCents);
+            var mergedTop = MultiSourceComparisonService.AggregateTop5Offers(_rawComparisonOffers, referenceEurCents, SelectedMaxResults);
             OtherShopOffers.Clear();
-            foreach (var offer in mergedTop5)
+            foreach (var offer in mergedTop)
             {
                 OtherShopOffers.Add(offer);
             }
 
-            OtherOptionsStatus = $"Imported {win.ImportedOffers.Count} offer(s) from {link.Label} — Top {mergedTop5.Count} cheapest updated!";
+            OtherOptionsStatus = $"Imported {win.ImportedOffers.Count} offer(s) from {link.Label} — Top {mergedTop.Count} cheapest updated!";
         }
 
         IsOtherOptionsOpen = true;
@@ -698,7 +703,7 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
     [RelayCommand]
     private async Task SaveSettingsAsync()
     {
-        var updated = new AppSettings(SelectedIntervalHours, SelectedTheme, HistoricalLowOnly, SelectedRegion, ManualBrowserCapture);
+        var updated = new AppSettings(SelectedIntervalHours, SelectedTheme, HistoricalLowOnly, SelectedRegion, ManualBrowserCapture, SelectedMaxResults);
         await _repo.SaveSettingsAsync(updated);
         _startupService.SetEnabled(StartWithWindows);
         ThemeChanged?.Invoke(SelectedTheme);

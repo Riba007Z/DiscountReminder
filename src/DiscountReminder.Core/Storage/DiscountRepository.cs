@@ -344,8 +344,11 @@ public sealed class DiscountRepository
             ? rv.Trim()
             : "Auto";
         var manualBrowser = dict.TryGetValue("manual_browser_capture", out var mbv) && bool.TryParse(mbv, out var parsedMb) && parsedMb;
+        var maxResults = dict.TryGetValue("max_results_count", out var mrv) && int.TryParse(mrv, CultureInfo.InvariantCulture, out var parsedMr) && parsedMr is >= 5 and <= 50
+            ? parsedMr
+            : 5;
 
-        return new AppSettings(interval, theme, historicalLowOnly, regionCode, manualBrowser);
+        return new AppSettings(interval, theme, historicalLowOnly, regionCode, manualBrowser, maxResults);
     }
 
     public async Task SaveSettingsAsync(AppSettings settings, CancellationToken ct = default)
@@ -358,6 +361,7 @@ public sealed class DiscountRepository
         await UpsertSettingAsync(conn, tx, "historical_low_only", settings.HistoricalLowOnly ? "true" : "false", ct);
         await UpsertSettingAsync(conn, tx, "region_code", string.IsNullOrWhiteSpace(settings.RegionCode) ? "Auto" : settings.RegionCode.Trim(), ct);
         await UpsertSettingAsync(conn, tx, "manual_browser_capture", settings.ManualBrowserCapture ? "true" : "false", ct);
+        await UpsertSettingAsync(conn, tx, "max_results_count", Math.Clamp(settings.MaxResultsCount, 5, 50).ToString(CultureInfo.InvariantCulture), ct);
 
         await tx.CommitAsync(ct);
     }
