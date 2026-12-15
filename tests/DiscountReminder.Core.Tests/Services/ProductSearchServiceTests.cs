@@ -123,4 +123,25 @@ public sealed class ProductSearchServiceTests
         Assert.Equal("amazon.de", ranked[0].SourceName);
         Assert.Equal(7999, ranked[0].PriceCents);
     }
+
+    [Fact]
+    public void DeduplicateAndRank_SortsByPriceFirstWithSlightAmazonBoostWhileKeepingAccessoriesBelow()
+    {
+        var amazonClose = new DiscountReminder.Core.Models.ProductSearchCandidate(
+            "Razer Viper V3 Pro Wireless", "https://www.amazon.de/dp/B000000001", "amazon.de", null, 8400, "EUR", 1.25);
+        var billigerSlightlyCheaper = new DiscountReminder.Core.Models.ProductSearchCandidate(
+            "Razer Viper V3 Pro Schwarz", "https://www.billiger.de/pricelist/1", "billiger.de", null, 8290, "EUR", 1.25);
+        var billigerMuchCheaper = new DiscountReminder.Core.Models.ProductSearchCandidate(
+            "Razer Viper 8KHz", "https://www.billiger.de/pricelist/2", "billiger.de", null, 4175, "EUR", 1.25);
+        var cheapAccessory = new DiscountReminder.Core.Models.ProductSearchCandidate(
+            "Case für Razer Viper", "https://www.amazon.de/dp/B000000002", "amazon.de", null, 1200, "EUR", 0.35);
+
+        var ranked = ProductSearchService.DeduplicateAndRank([cheapAccessory, billigerSlightlyCheaper, amazonClose, billigerMuchCheaper]);
+
+        Assert.Equal(4, ranked.Count);
+        Assert.Equal("Razer Viper 8KHz", ranked[0].Title);           // Much cheaper real product wins #1
+        Assert.Equal("amazon.de", ranked[1].SourceName);             // Amazon wins close price tie (~1.3% diff)
+        Assert.Equal("Razer Viper V3 Pro Schwarz", ranked[2].Title);
+        Assert.Equal("Case für Razer Viper", ranked[3].Title);       // Cheap accessory stays at bottom
+    }
 }

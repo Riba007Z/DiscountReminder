@@ -296,12 +296,26 @@ public sealed partial class ProductSearchService
     {
         return candidates
             .GroupBy(c => NormalizeTitleKey(c.Title), StringComparer.OrdinalIgnoreCase)
-            .Select(g => g.OrderByDescending(x => x.MatchScore).ThenBy(x => x.PriceCents ?? int.MaxValue).First())
-            .OrderByDescending(c => Math.Round(c.MatchScore, 2))
-            .ThenBy(c => c.PriceCents ?? int.MaxValue)
-            .ThenBy(c => c.Title.Length)
+            .Select(g => g.OrderBy(EffectiveSortPrice).ThenByDescending(x => x.MatchScore).First())
+            // Keep real product matches ahead of penalized accessories/bags
+            .OrderBy(c => c.MatchScore >= 0.70 ? 0 : 1)
+            // Primary sort: cheapest price (with a slight 5% preference for Amazon)
+            .ThenBy(EffectiveSortPrice)
+            // Secondary sort: highest relevancy
+            .ThenByDescending(c => Math.Round(c.MatchScore, 2))
             .Take(6)
             .ToList();
+    }
+
+    private static double EffectiveSortPrice(ProductSearchCandidate candidate)
+    {
+        if (!candidate.PriceCents.HasValue)
+        {
+            return double.MaxValue;
+        }
+
+        var isAmazon = candidate.SourceName.StartsWith("amazon.", StringComparison.OrdinalIgnoreCase);
+        return isAmazon ? candidate.PriceCents.Value * 0.95 : candidate.PriceCents.Value;
     }
 
     private static string NormalizeTitleKey(string title) =>
