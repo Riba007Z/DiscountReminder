@@ -3,7 +3,8 @@ namespace DiscountReminder.Core.Models;
 public enum NotificationKind
 {
     PriceDrop,
-    HistoricalLow
+    HistoricalLow,
+    TargetPriceReached
 }
 
 public sealed record DealNotification(

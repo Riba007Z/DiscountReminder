@@ -1,0 +1,109 @@
+using DiscountReminder.Core.Models;
+using DiscountReminder.Core.Services;
+using DiscountReminder.Core.Storage;
+using Microsoft.Data.Sqlite;
+using Xunit;
+
+namespace DiscountReminder.Core.Tests.Services;
+
+public sealed class BackupAndUpdateTests : IDisposable
+{
+    private readonly string _srcDbPath;
+    private readonly string _dstDbPath;
+    private readonly DiscountRepository _srcRepo;
+    private readonly DiscountRepository _dstRepo;
+
+    public BackupAndUpdateTests()
+    {
+        _srcDbPath = Path.Combine(Path.GetTempPath(), $"dr-bak-src-{Guid.NewGuid():N}.db");
+        _dstDbPath = Path.Combine(Path.GetTempPath(), $"dr-bak-dst-{Guid.NewGuid():N}.db");
+        var srcCs = $"Data Source={_srcDbPath}";
+        var dstCs = $"Data Source={_dstDbPath}";
+        DatabaseInitializer.Initialize(srcCs);
+        DatabaseInitializer.Initialize(dstCs);
+        _srcRepo = new DiscountRepository(srcCs);
+        _dstRepo = new DiscountRepository(dstCs);
+    }
+
+    [Fact]
+    public void GitHubUpdateService_DetectsNewerVersionAndInstallerAsset()
+    {
+        const string json = """
+            {
+              "tag_name": "v1.5.0",
+              "html_url": "https://github.com/Riba007Z/DiscountReminder/releases/tag/v1.5.0",
+              "assets": [
+                {
+                  "name": "DiscountReminder-Setup-1.5.0.exe",
+                  "browser_download_url": "https://github.com/Riba007Z/DiscountReminder/releases/download/v1.5.0/DiscountReminder-Setup-1.5.0.exe"
+                },
+                {
+                  "name": "DiscountReminder.exe",
+                  "browser_download_url": "https://github.com/Riba007Z/DiscountReminder/releases/download/v1.5.0/DiscountReminder.exe"
+                }
+              ]
+            }
+            """;
+
+        var newer = GitHubUpdateService.ParseLatestReleaseJson(json, new Version(1, 4, 1));
+        Assert.NotNull(newer);
+        Assert.True(newer.IsUpdateAvailable);
+        Assert.Equal("v1.5.0", newer.LatestTag);
+        Assert.Equal("DiscountReminder-Setup-1.5.0.exe", newer.InstallerFileName);
+
+        var same = GitHubUpdateService.ParseLatestReleaseJson(json, new Version(1, 5, 0));
+        Assert.NotNull(same);
+        Assert.False(same.IsUpdateAvailable);
+    }
+
+    [Fact]
+    public async Task BackupService_RoundTripPreservesTargetPriceGroupsHistoryAndSources()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var itemId = await _srcRepo.InsertItemAsync(new TrackedItem(
+            0, "amazon.de", "B09BAK0001", "https://www.amazon.de/dp/B09BAK0001",
+            "Elan Playmaker 101", null, "EUR", 54900, 59900, 8, 52000, null, now, null, now, ProductCategory.Sports));
+
+        await _srcRepo.SetItemFavoriteAsync(itemId, true);
+        await _srcRepo.SetItemTargetPriceAsync(itemId, 49900);
+        await _srcRepo.UpsertDailyPriceAsync(itemId, new DateOnly(2026, 12, 16), 54900, 59900, now);
+
+        var group = await _srcRepo.CreateGroupAsync("Ski Gear");
+        await _srcRepo.SetItemGroupMembershipAsync(itemId, group.Id, true);
+
+        var src = await _srcRepo.AddOrUpdateItemSourceAsync(
+            itemId, "xspo.de", "https://www.xspo.de/elan-playmaker-101", "#3B82F6", "EUR", 53900, now);
+        await _srcRepo.UpsertSourceDailyPriceAsync(src.Id, new DateOnly(2026, 12, 16), 53900, now);
+
+        var json = await BackupService.ExportJsonAsync(_srcRepo);
+        var csv = await BackupService.ExportCsvAsync(_srcRepo);
+        Assert.Contains("Elan Playmaker 101", csv);
+        Assert.Contains("499.00", csv);
+        Assert.Contains("Ski Gear", csv);
+
+        var importRes = await BackupService.ImportJsonAsync(_dstRepo, json);
+        Assert.Equal(1, importRes.ImportedItems);
+        Assert.Equal(1, importRes.ImportedGroups);
+
+        var restoredItems = await _dstRepo.GetAllItemsAsync();
+        Assert.Single(restoredItems);
+        var restored = restoredItems[0];
+        Assert.True(restored.IsFavorite);
+        Assert.Equal(49900, restored.TargetPriceCents);
+
+        var restoredHistory = await _dstRepo.GetPriceHistoryAsync(restored.Id);
+        Assert.Single(restoredHistory);
+        Assert.Equal(54900, restoredHistory[0].PriceCents);
+
+        var restoredSources = await _dstRepo.GetItemSourcesAsync(restored.Id);
+        Assert.Single(restoredSources);
+        Assert.Equal("xspo.de", restoredSources[0].SourceName);
+    }
+
+    public void Dispose()
+    {
+        SqliteConnection.ClearAllPools();
+        if (File.Exists(_srcDbPath)) File.Delete(_srcDbPath);
+        if (File.Exists(_dstDbPath)) File.Delete(_dstDbPath);
+    }
+}

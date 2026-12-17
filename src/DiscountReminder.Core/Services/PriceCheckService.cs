@@ -218,7 +218,16 @@ public sealed class PriceCheckService
         NotificationKind? alertKind = null;
         int alertOldPrice = 0;
 
-        if (previousLowest.HasValue && newPrice < previousLowest.Value)
+        if (item.TargetPriceCents.HasValue
+            && item.TargetPriceCents.Value > 0
+            && newPrice <= item.TargetPriceCents.Value
+            && newPrice != lastNotifiedPrice)
+        {
+            alertKind = NotificationKind.TargetPriceReached;
+            alertOldPrice = item.TargetPriceCents.Value;
+            lastNotifiedPrice = newPrice;
+        }
+        else if (previousLowest.HasValue && newPrice < previousLowest.Value)
         {
             alertKind = NotificationKind.HistoricalLow;
             alertOldPrice = previousLowest.Value;
@@ -492,7 +501,16 @@ public sealed class PriceCheckService
         NotificationKind? alertKind = null;
         int alertOldPrice = 0;
 
-        if (previousLowest.HasValue && newPrice < previousLowest.Value)
+        if (item.TargetPriceCents.HasValue
+            && item.TargetPriceCents.Value > 0
+            && newPrice <= item.TargetPriceCents.Value
+            && newPrice != lastNotifiedPrice)
+        {
+            alertKind = NotificationKind.TargetPriceReached;
+            alertOldPrice = item.TargetPriceCents.Value;
+            lastNotifiedPrice = newPrice;
+        }
+        else if (previousLowest.HasValue && newPrice < previousLowest.Value)
         {
             alertKind = NotificationKind.HistoricalLow;
             alertOldPrice = previousLowest.Value;

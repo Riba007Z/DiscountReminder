@@ -1,6 +1,9 @@
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Globalization;
+using System.IO;
+using System.Reflection;
+using System.Text;
 using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -13,6 +16,7 @@ using LiveChartsCore;
 using LiveChartsCore.Defaults;
 using LiveChartsCore.SkiaSharpView;
 using LiveChartsCore.SkiaSharpView.Painting;
+using LiveChartsCore.SkiaSharpView.Painting.Effects;
 using SkiaSharp;
 
 namespace DiscountReminder.App.ViewModels;
@@ -29,8 +33,10 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
     private readonly StartupRegistrationService _startupService;
     private readonly AmazonDeShopProvider _amazonProvider;
     private readonly UniversalShopProvider _universalProvider;
+    private readonly GitHubUpdateService _updateService;
     private readonly SemaphoreSlim _loadGate = new(1, 1);
     private readonly List<(string Seller, int PriceCents, string Currency, string Url)> _rawComparisonOffers = [];
+    private UpdateCheckResult? _latestUpdate;
     private sealed record UndoEntry(string Description, Func<Task> RestoreAsync);
 
     private readonly Stack<UndoEntry> _undoStack = new();
@@ -51,7 +57,8 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
         DailyCheckScheduler scheduler,
         StartupRegistrationService startupService,
         AmazonDeShopProvider amazonProvider,
-        UniversalShopProvider universalProvider)
+        UniversalShopProvider universalProvider,
+        GitHubUpdateService updateService)
     {
         _repo = repo;
         _priceCheckService = priceCheckService;
@@ -61,6 +68,7 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
         _startupService = startupService;
         _amazonProvider = amazonProvider;
         _universalProvider = universalProvider;
+        _updateService = updateService;
 
         _priceCheckService.StateChanged += OnServiceStateChanged;
     }
@@ -282,6 +290,39 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
     [ObservableProperty]
     private Axis[] _yAxes = [];
 
+    [ObservableProperty]
+    private RectangularSection[] _chartSections = [];
+
+    [ObservableProperty]
+    private string _targetPriceInput = string.Empty;
+
+    [ObservableProperty]
+    private bool _isPlacingAlertOnGraph;
+
+    [ObservableProperty]
+    private string? _hoverAlertPriceText;
+
+    [ObservableProperty]
+    private bool _isUpdateAvailable;
+
+    [ObservableProperty]
+    private string? _availableUpdateTag;
+
+    [ObservableProperty]
+    private string? _updateStatusText;
+
+    [ObservableProperty]
+    private string? _backupStatusText;
+
+    public string CurrentAppVersionText
+    {
+        get
+        {
+            var v = Assembly.GetExecutingAssembly().GetName().Version ?? new Version(1, 4, 1);
+            return $"v{v.Major}.{v.Minor}.{Math.Max(0, v.Build)}";
+        }
+    }
+
     public string UnreadBadgeText => UnreadCount > 9 ? "9+" : UnreadCount.ToString(CultureInfo.InvariantCulture);
 
     partial void OnUnreadCountChanged(int value)
@@ -293,6 +334,11 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
     partial void OnSelectedItemChanged(TrackedItem? value)
     {
         IsItemGroupsPopoverOpen = false;
+        IsPlacingAlertOnGraph = false;
+        HoverAlertPriceText = null;
+        TargetPriceInput = value?.TargetPriceCents.HasValue == true
+            ? (value.TargetPriceCents.Value / 100.0m).ToString("0.##", CultureInfo.InvariantCulture)
+            : string.Empty;
         UpdateSelectedLastCheckedText(value);
         RebuildSelectedItemGroupToggles(value);
         _historyCts?.Cancel();
@@ -981,6 +1027,271 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
     }
 
     [RelayCommand]
+    private void TogglePlaceAlertOnGraph()
+    {
+        IsPlacingAlertOnGraph = !IsPlacingAlertOnGraph;
+        if (!IsPlacingAlertOnGraph)
+        {
+            HoverAlertPriceText = null;
+        }
+    }
+
+    [RelayCommand]
+    private async Task SetTargetPriceFromInputAsync()
+    {
+        if (SelectedItem is null) return;
+
+        if (string.IsNullOrWhiteSpace(TargetPriceInput))
+        {
+            await ClearTargetPriceAsync();
+            return;
+        }
+
+        var cents = UniversalShopProvider.TryParseFlexiblePriceToCents(TargetPriceInput);
+        if (!cents.HasValue || cents.Value <= 0)
+        {
+            StatusError = "Enter a valid target price (e.g. 65 or 65.50).";
+            return;
+        }
+
+        StatusError = null;
+        await SaveTargetPriceWithUndoAsync(SelectedItem, cents.Value);
+    }
+
+    [RelayCommand]
+    private async Task ClearTargetPriceAsync()
+    {
+        if (SelectedItem is null || !SelectedItem.TargetPriceCents.HasValue) return;
+        await SaveTargetPriceWithUndoAsync(SelectedItem, null);
+    }
+
+    public void PreviewTargetLineOnChart(double priceEur)
+    {
+        if (SelectedItem is null || double.IsNaN(priceEur) || double.IsInfinity(priceEur) || priceEur <= 0)
+        {
+            return;
+        }
+
+        var snappedCents = SnapPriceEurToCents(priceEur);
+        var formatted = CurrencyFormatter.FormatCents(snappedCents, SelectedItem.Currency);
+        HoverAlertPriceText = $"Alert ≤ {formatted}";
+        ChartSections = BuildTargetPriceSections(snappedCents, SelectedItem.Currency);
+    }
+
+    public async Task CommitTargetPriceFromChartAsync(double priceEur)
+    {
+        if (SelectedItem is null || double.IsNaN(priceEur) || double.IsInfinity(priceEur) || priceEur <= 0)
+        {
+            return;
+        }
+
+        var snappedCents = SnapPriceEurToCents(priceEur);
+        IsPlacingAlertOnGraph = false;
+        HoverAlertPriceText = null;
+        await SaveTargetPriceWithUndoAsync(SelectedItem, snappedCents);
+    }
+
+    private async Task SaveTargetPriceWithUndoAsync(TrackedItem item, int? newTargetCents)
+    {
+        var oldTargetCents = item.TargetPriceCents;
+        if (oldTargetCents == newTargetCents)
+        {
+            ChartSections = BuildTargetPriceSections(newTargetCents, item.Currency);
+            return;
+        }
+
+        await _repo.SetItemTargetPriceAsync(item.Id, newTargetCents);
+        var desc = newTargetCents.HasValue
+            ? $"Alert set ≤ {CurrencyFormatter.FormatCents(newTargetCents, item.Currency)}"
+            : $"Cleared alert on \"{ShortTitle(item.Title)}\"";
+
+        PushUndo(desc, async () =>
+        {
+            await _repo.SetItemTargetPriceAsync(item.Id, oldTargetCents);
+            await LoadAsync();
+        });
+
+        await LoadAsync();
+    }
+
+    private static int SnapPriceEurToCents(double priceEur)
+    {
+        if (priceEur < 10.0)
+        {
+            return Math.Max(1, (int)Math.Round(priceEur * 100.0));
+        }
+
+        // Snap to clean 0.50 increments like trading platforms
+        var snapped = Math.Round(priceEur * 2.0, MidpointRounding.AwayFromZero) / 2.0;
+        return Math.Max(50, (int)Math.Round(snapped * 100.0));
+    }
+
+    private static RectangularSection[] BuildTargetPriceSections(int? targetCents, string currency)
+    {
+        if (!targetCents.HasValue || targetCents.Value <= 0)
+        {
+            return [];
+        }
+
+        var yVal = Math.Round(targetCents.Value / 100.0, 2);
+        var amber = new SKColor(245, 158, 11);
+
+        return
+        [
+            new RectangularSection
+            {
+                Yi = yVal,
+                Yj = yVal,
+                Stroke = new SolidColorPaint(amber, 2f)
+                {
+                    PathEffect = new DashEffect([6f, 4f])
+                },
+                Label = $"🎯 Alert ≤ {CurrencyFormatter.FormatCents(targetCents, currency)}",
+                LabelPaint = new SolidColorPaint(amber),
+                LabelSize = 11
+            }
+        ];
+    }
+
+    public async Task CheckForUpdatesSilentAsync()
+    {
+        await CheckForUpdatesCoreAsync(silent: true);
+    }
+
+    [RelayCommand]
+    private async Task CheckForUpdatesAsync()
+    {
+        await CheckForUpdatesCoreAsync(silent: false);
+    }
+
+    private async Task CheckForUpdatesCoreAsync(bool silent)
+    {
+        if (!silent)
+        {
+            UpdateStatusText = "Checking GitHub Releases...";
+        }
+
+        var current = Assembly.GetExecutingAssembly().GetName().Version ?? new Version(1, 4, 1);
+        var result = await _updateService.CheckForUpdateAsync(current);
+        if (result is null)
+        {
+            if (!silent)
+            {
+                UpdateStatusText = "Could not reach GitHub Releases.";
+            }
+            return;
+        }
+
+        _latestUpdate = result;
+        IsUpdateAvailable = result.IsUpdateAvailable;
+        AvailableUpdateTag = result.LatestTag;
+
+        if (!silent)
+        {
+            UpdateStatusText = result.IsUpdateAvailable
+                ? $"New version {result.LatestTag} is available!"
+                : $"You're up to date ({CurrentAppVersionText}).";
+        }
+    }
+
+    [RelayCommand]
+    private async Task InstallUpdateAsync()
+    {
+        if (_latestUpdate is null || !_latestUpdate.IsUpdateAvailable)
+        {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(_latestUpdate.InstallerDownloadUrl))
+        {
+            Process.Start(new ProcessStartInfo(_latestUpdate.ReleaseUrl) { UseShellExecute = true });
+            return;
+        }
+
+        IsBusy = true;
+        BusyStatusText = $"Downloading {_latestUpdate.LatestTag} installer...";
+        UpdateStatusText = $"Downloading {_latestUpdate.LatestTag}...";
+        try
+        {
+            var path = await _updateService.DownloadInstallerAsync(
+                _latestUpdate.InstallerDownloadUrl,
+                _latestUpdate.InstallerFileName ?? $"DiscountReminder-Setup-{_latestUpdate.LatestTag}.exe");
+
+            if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+            {
+                UpdateStatusText = "Download failed — opening GitHub Releases...";
+                Process.Start(new ProcessStartInfo(_latestUpdate.ReleaseUrl) { UseShellExecute = true });
+                return;
+            }
+
+            Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+            System.Windows.Application.Current?.Shutdown();
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task ExportJsonBackupAsync()
+    {
+        var dlg = new Microsoft.Win32.SaveFileDialog
+        {
+            Title = "Export Full Backup (JSON)",
+            Filter = "JSON Backup (*.json)|*.json",
+            FileName = $"DiscountReminder-Backup-{DateTime.Now:yyyy-MM-dd}.json"
+        };
+
+        if (dlg.ShowDialog() != true) return;
+
+        var json = await BackupService.ExportJsonAsync(_repo);
+        await File.WriteAllTextAsync(dlg.FileName, json, new UTF8Encoding(false));
+        BackupStatusText = $"Exported full backup ({Items.Count} items).";
+    }
+
+    [RelayCommand]
+    private async Task ExportCsvAsync()
+    {
+        var dlg = new Microsoft.Win32.SaveFileDialog
+        {
+            Title = "Export My List (CSV)",
+            Filter = "CSV Spreadsheet (*.csv)|*.csv",
+            FileName = $"DiscountReminder-MyList-{DateTime.Now:yyyy-MM-dd}.csv"
+        };
+
+        if (dlg.ShowDialog() != true) return;
+
+        var csv = await BackupService.ExportCsvAsync(_repo);
+        await File.WriteAllTextAsync(dlg.FileName, csv, new UTF8Encoding(true));
+        BackupStatusText = $"Exported CSV ({Items.Count} items).";
+    }
+
+    [RelayCommand]
+    private async Task ImportJsonBackupAsync()
+    {
+        var dlg = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = "Import Backup (JSON)",
+            Filter = "JSON Backup (*.json)|*.json"
+        };
+
+        if (dlg.ShowDialog() != true) return;
+
+        try
+        {
+            var json = await File.ReadAllTextAsync(dlg.FileName);
+            var res = await BackupService.ImportJsonAsync(_repo, json);
+            BackupStatusText = $"Imported {res.ImportedItems} new items ({res.UpdatedExisting} merged, {res.ImportedGroups} groups).";
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            BackupStatusText = $"Import failed: {ex.Message}";
+        }
+    }
+
+    [RelayCommand]
     private void ToggleSettings()
     {
         IsNotificationsOpen = false;
@@ -1481,6 +1792,7 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
         if (item is null)
         {
             PriceSeries = [];
+            ChartSections = [];
             XAxes = [];
             YAxes = [];
             GraphLegendEntries.Clear();
@@ -1576,6 +1888,7 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
 
         HasMultipleHistoryPoints = maxPoints > 1;
         PriceSeries = allSeries.ToArray();
+        ChartSections = BuildTargetPriceSections(item.TargetPriceCents, item.Currency);
 
         var labelPaint = new SolidColorPaint(new SKColor(156, 163, 175));
         var gridPaint = new SolidColorPaint(new SKColor(128, 128, 128, 40), 1);

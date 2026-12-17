@@ -18,7 +18,8 @@ public sealed record TrackedItem(
     DateTimeOffset CreatedUtc,
     ProductCategory Category = ProductCategory.All,
     bool IsFavorite = false,
-    long? GroupId = null)
+    long? GroupId = null,
+    int? TargetPriceCents = null)
 {
     public bool IsAtHistoricalLow =>
         CurrentPriceCents.HasValue &&
@@ -30,7 +31,10 @@ public sealed record TrackedItem(
         CurrentPriceCents.HasValue &&
         OriginalPriceCents.Value > CurrentPriceCents.Value;
 
+    public bool HasTargetPrice => TargetPriceCents.HasValue && TargetPriceCents.Value > 0;
+
     public string FormattedCurrentPrice => CurrencyFormatter.FormatCents(CurrentPriceCents, Currency);
     public string FormattedOriginalPrice => CurrencyFormatter.FormatCents(OriginalPriceCents, Currency);
     public string FormattedLowestPrice => CurrencyFormatter.FormatCents(LowestPriceCents, Currency);
+    public string FormattedTargetPrice => CurrencyFormatter.FormatCents(TargetPriceCents, Currency);
 }

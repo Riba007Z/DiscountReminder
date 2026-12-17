@@ -245,7 +245,12 @@ public sealed class DiscountRepository
             """;
 
         cmd.Parameters.AddWithValue("$item_id", itemId);
-        cmd.Parameters.AddWithValue("$kind", kind == NotificationKind.HistoricalLow ? "historical_low" : "price_drop");
+        cmd.Parameters.AddWithValue("$kind", kind switch
+        {
+            NotificationKind.HistoricalLow => "historical_low",
+            NotificationKind.TargetPriceReached => "target_price_reached",
+            _ => "price_drop"
+        });
         cmd.Parameters.AddWithValue("$old_price_cents", oldPriceCents);
         cmd.Parameters.AddWithValue("$new_price_cents", newPriceCents);
         cmd.Parameters.AddWithValue("$discount_percent", (object?)discountPercent ?? DBNull.Value);
@@ -272,9 +277,12 @@ public sealed class DiscountRepository
         await using var reader = await cmd.ExecuteReaderAsync(ct);
         while (await reader.ReadAsync(ct))
         {
-            var kind = reader.GetString(4) == "historical_low"
-                ? NotificationKind.HistoricalLow
-                : NotificationKind.PriceDrop;
+            var kind = reader.GetString(4) switch
+            {
+                "historical_low" => NotificationKind.HistoricalLow,
+                "target_price_reached" => NotificationKind.TargetPriceReached,
+                _ => NotificationKind.PriceDrop
+            };
 
             list.Add(new DealNotification(
                 reader.GetInt64(0),
@@ -390,6 +398,16 @@ public sealed class DiscountRepository
         await using var cmd = conn.CreateCommand();
         cmd.CommandText = "UPDATE tracked_items SET is_favorite = $fav WHERE id = $id;";
         cmd.Parameters.AddWithValue("$fav", isFavorite ? 1 : 0);
+        cmd.Parameters.AddWithValue("$id", itemId);
+        await cmd.ExecuteNonQueryAsync(ct);
+    }
+
+    public async Task SetItemTargetPriceAsync(long itemId, int? targetPriceCents, CancellationToken ct = default)
+    {
+        await using var conn = await OpenConnectionAsync(ct);
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = "UPDATE tracked_items SET target_price_cents = $target WHERE id = $id;";
+        cmd.Parameters.AddWithValue("$target", (object?)targetPriceCents ?? DBNull.Value);
         cmd.Parameters.AddWithValue("$id", itemId);
         await cmd.ExecuteNonQueryAsync(ct);
     }
@@ -679,6 +697,7 @@ public sealed class DiscountRepository
     {
         var isFav = false;
         long? groupId = null;
+        int? targetPriceCents = null;
 
         for (var i = 15; i < reader.FieldCount; i++)
         {
@@ -690,6 +709,10 @@ public sealed class DiscountRepository
             else if (string.Equals(col, "group_id", StringComparison.OrdinalIgnoreCase) && !reader.IsDBNull(i))
             {
                 groupId = reader.GetInt64(i);
+            }
+            else if (string.Equals(col, "target_price_cents", StringComparison.OrdinalIgnoreCase) && !reader.IsDBNull(i))
+            {
+                targetPriceCents = reader.GetInt32(i);
             }
         }
 
@@ -713,6 +736,7 @@ public sealed class DiscountRepository
                 ? cat
                 : ProductCategory.All,
             IsFavorite: isFav,
-            GroupId: groupId);
+            GroupId: groupId,
+            TargetPriceCents: targetPriceCents);
     }
 }

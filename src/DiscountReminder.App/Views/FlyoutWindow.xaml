@@ -142,6 +142,18 @@
 
                 <!-- Header Actions -->
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <ui:Button Command="{Binding InstallUpdateCommand}"
+                               ToolTip="Download and install the latest version from GitHub"
+                               Appearance="Success"
+                               Padding="8,5"
+                               Margin="0,0,6,0"
+                               Visibility="{Binding IsUpdateAvailable, Converter={StaticResource BoolToVis}}">
+                        <StackPanel Orientation="Horizontal">
+                            <ui:SymbolIcon Symbol="ArrowDownload24" FontSize="13" Margin="0,0,4,0" />
+                            <TextBlock Text="{Binding AvailableUpdateTag, StringFormat=Update {0}}" FontSize="11.5" FontWeight="SemiBold" />
+                        </StackPanel>
+                    </ui:Button>
+
                     <ui:Button Command="{Binding UndoCommand}"
                                ToolTip="Undo last action (Ctrl+Z)"
                                Appearance="Transparent"
@@ -1101,10 +1113,86 @@
                                                Padding="9,4" />
                                 </Grid>
 
-                                <lvc:CartesianChart Series="{Binding PriceSeries}"
+                                <!-- Target Price Alert Controls (Typing + Stock-Style Graph Marking) -->
+                                <WrapPanel Orientation="Horizontal" Margin="0,0,0,8" VerticalAlignment="Center">
+                                    <TextBlock Text="Alert ≤"
+                                               FontSize="11.5"
+                                               Opacity="0.7"
+                                               VerticalAlignment="Center"
+                                               Margin="0,0,5,4" />
+                                    <ui:TextBox Text="{Binding TargetPriceInput, UpdateSourceTrigger=PropertyChanged}"
+                                                PlaceholderText="e.g. 65"
+                                                Width="72"
+                                                FontSize="11.5"
+                                                Padding="6,3"
+                                                Margin="0,0,4,4">
+                                        <ui:TextBox.InputBindings>
+                                            <KeyBinding Key="Return" Command="{Binding SetTargetPriceFromInputCommand}" />
+                                        </ui:TextBox.InputBindings>
+                                    </ui:TextBox>
+                                    <ui:Button Content="Set"
+                                               Command="{Binding SetTargetPriceFromInputCommand}"
+                                               Appearance="Secondary"
+                                               FontSize="11"
+                                               Padding="7,3"
+                                               Margin="0,0,4,4" />
+                                    <ui:Button Content="×"
+                                               Command="{Binding ClearTargetPriceCommand}"
+                                               ToolTip="Clear target price alert"
+                                               Appearance="Transparent"
+                                               FontSize="12"
+                                               Padding="5,2"
+                                               Margin="0,0,6,4"
+                                               Visibility="{Binding SelectedItem.HasTargetPrice, Converter={StaticResource BoolToVis}}" />
+
+                                    <ui:Button Command="{Binding TogglePlaceAlertOnGraphCommand}"
+                                               ToolTip="Click or drag directly on the graph to mark your target price line (or Shift+Click anytime)"
+                                               FontSize="11"
+                                               Padding="8,3"
+                                               Margin="0,0,6,4">
+                                        <ui:Button.Style>
+                                            <Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
+                                                <Setter Property="Appearance" Value="Secondary" />
+                                                <Setter Property="Content" Value="🎯 Mark on Graph" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsPlacingAlertOnGraph}" Value="True">
+                                                        <Setter Property="Appearance" Value="Primary" />
+                                                        <Setter Property="Content" Value="🎯 Click / Drag on Graph..." />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </ui:Button.Style>
+                                    </ui:Button>
+
+                                    <TextBlock Text="{Binding HoverAlertPriceText}"
+                                               FontSize="11.5"
+                                               FontWeight="SemiBold"
+                                               Foreground="#F59E0B"
+                                               VerticalAlignment="Center"
+                                               Margin="0,0,0,4"
+                                               Visibility="{Binding HoverAlertPriceText, Converter={StaticResource BoolToVis}}" />
+                                </WrapPanel>
+
+                                <lvc:CartesianChart x:Name="PriceChart"
+                                                    Series="{Binding PriceSeries}"
+                                                    Sections="{Binding ChartSections}"
                                                     XAxes="{Binding XAxes}"
                                                     YAxes="{Binding YAxes}"
-                                                    Height="205" />
+                                                    PreviewMouseLeftButtonDown="PriceChart_PreviewMouseLeftButtonDown"
+                                                    PreviewMouseMove="PriceChart_PreviewMouseMove"
+                                                    PreviewMouseLeftButtonUp="PriceChart_PreviewMouseLeftButtonUp"
+                                                    Height="205">
+                                    <lvc:CartesianChart.Style>
+                                        <Style TargetType="lvc:CartesianChart">
+                                            <Setter Property="Cursor" Value="Arrow" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsPlacingAlertOnGraph}" Value="True">
+                                                    <Setter Property="Cursor" Value="Cross" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </lvc:CartesianChart.Style>
+                                </lvc:CartesianChart>
 
                                 <!-- Color Legend Below Graph -->
                                 <ItemsControl ItemsSource="{Binding GraphLegendEntries}" Margin="0,8,0,0">
@@ -1451,6 +1539,10 @@
                                                                     <DataTrigger Binding="{Binding Kind}" Value="HistoricalLow">
                                                                         <Setter Property="Visibility" Value="Visible" />
                                                                     </DataTrigger>
+                                                                    <DataTrigger Binding="{Binding Kind}" Value="TargetPriceReached">
+                                                                        <Setter Property="Visibility" Value="Visible" />
+                                                                        <Setter Property="Text" Value=" · 🎯 Target Hit" />
+                                                                    </DataTrigger>
                                                                 </Style.Triggers>
                                                             </Style>
                                                         </TextBlock.Style>
@@ -1472,7 +1564,8 @@
                     Visibility="{Binding IsSettingsOpen, Converter={StaticResource BoolToVis}}"
                     HorizontalAlignment="Right"
                     VerticalAlignment="Top"
-                    Width="270"
+                    Width="285"
+                    MaxHeight="470"
                     Margin="0,6,12,0"
                     CornerRadius="10"
                     Padding="14"
@@ -1482,8 +1575,9 @@
                 <Border.Effect>
                     <DropShadowEffect BlurRadius="18" ShadowDepth="4" Opacity="0.35" />
                 </Border.Effect>
-                <StackPanel>
-                    <TextBlock Text="Settings" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,12" />
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel>
+                        <TextBlock Text="Settings" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,12" />
 
                     <TextBlock Text="Check interval (hours)" FontSize="12" Opacity="0.75" Margin="0,0,0,4" />
                     <ComboBox ItemsSource="{Binding AvailableIntervals}"
@@ -1534,11 +1628,80 @@
                                      IsChecked="{Binding ManualBrowserCapture}"
                                      Margin="0,0,0,14" />
 
-                    <ui:Button Content="Save Settings"
-                               Appearance="Primary"
-                               HorizontalAlignment="Stretch"
-                               Command="{Binding SaveSettingsCommand}" />
-                </StackPanel>
+                        <ui:Button Content="Save Settings"
+                                   Appearance="Primary"
+                                   HorizontalAlignment="Stretch"
+                                   Command="{Binding SaveSettingsCommand}" />
+
+                        <!-- Backup & Export -->
+                        <Border BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
+                                BorderThickness="0,1,0,0"
+                                Margin="0,12,0,0"
+                                Padding="0,10,0,0">
+                            <StackPanel>
+                                <TextBlock Text="Backup &amp; Export" FontSize="12" FontWeight="SemiBold" Opacity="0.8" Margin="0,0,0,6" />
+                                <WrapPanel Orientation="Horizontal">
+                                    <ui:Button Content="Export JSON"
+                                               Command="{Binding ExportJsonBackupCommand}"
+                                               Appearance="Secondary"
+                                               FontSize="11"
+                                               Padding="8,4"
+                                               Margin="0,0,5,5" />
+                                    <ui:Button Content="Export CSV"
+                                               Command="{Binding ExportCsvCommand}"
+                                               Appearance="Secondary"
+                                               FontSize="11"
+                                               Padding="8,4"
+                                               Margin="0,0,5,5" />
+                                    <ui:Button Content="Import JSON"
+                                               Command="{Binding ImportJsonBackupCommand}"
+                                               Appearance="Secondary"
+                                               FontSize="11"
+                                               Padding="8,4"
+                                               Margin="0,0,0,5" />
+                                </WrapPanel>
+                                <TextBlock Text="{Binding BackupStatusText}"
+                                           FontSize="11"
+                                           Opacity="0.7"
+                                           TextWrapping="Wrap"
+                                           Visibility="{Binding BackupStatusText, Converter={StaticResource BoolToVis}}" />
+                            </StackPanel>
+                        </Border>
+
+                        <!-- In-App Auto-Updater -->
+                        <Border BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
+                                BorderThickness="0,1,0,0"
+                                Margin="0,10,0,0"
+                                Padding="0,10,0,0">
+                            <StackPanel>
+                                <Grid Margin="0,0,0,6">
+                                    <TextBlock Text="Updates" FontSize="12" FontWeight="SemiBold" Opacity="0.8" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding CurrentAppVersionText}" FontSize="11" Opacity="0.6" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                </Grid>
+                                <StackPanel Orientation="Horizontal">
+                                    <ui:Button Content="Check for Updates"
+                                               Command="{Binding CheckForUpdatesCommand}"
+                                               Appearance="Secondary"
+                                               FontSize="11"
+                                               Padding="8,4"
+                                               Margin="0,0,6,0" />
+                                    <ui:Button Content="{Binding AvailableUpdateTag, StringFormat=Install {0}}"
+                                               Command="{Binding InstallUpdateCommand}"
+                                               Appearance="Success"
+                                               FontSize="11"
+                                               Padding="8,4"
+                                               Visibility="{Binding IsUpdateAvailable, Converter={StaticResource BoolToVis}}" />
+                                </StackPanel>
+                                <TextBlock Text="{Binding UpdateStatusText}"
+                                           FontSize="11"
+                                           Opacity="0.7"
+                                           TextWrapping="Wrap"
+                                           Margin="0,5,0,0"
+                                           Visibility="{Binding UpdateStatusText, Converter={StaticResource BoolToVis}}" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
             </Border>
 
             <!-- Floating Undo Toast Bar (Bottom Center) -->

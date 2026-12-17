@@ -76,6 +76,7 @@ public partial class App : Application
 
         var scheduler = _services.GetRequiredService<DailyCheckScheduler>();
         scheduler.Start();
+        _ = vm.CheckForUpdatesSilentAsync();
 
         var startMinimized = e.Args.Any(a => string.Equals(a, "--minimized", StringComparison.OrdinalIgnoreCase));
         if (!startMinimized)
@@ -109,6 +110,7 @@ public partial class App : Application
         services.AddSingleton<PriceCheckService>();
         services.AddSingleton<DailyCheckScheduler>();
         services.AddSingleton<StartupRegistrationService>();
+        services.AddSingleton<GitHubUpdateService>();
         services.AddSingleton<MainFlyoutViewModel>();
         services.AddSingleton<FlyoutWindow>();
     }

@@ -6,6 +6,7 @@ using System.Windows.Media;
 using DiscountReminder.App.Services;
 using DiscountReminder.App.ViewModels;
 using DiscountReminder.Core.Models;
+using LiveChartsCore.Drawing;
 using Wpf.Ui.Controls;
 
 namespace DiscountReminder.App.Views;
@@ -20,6 +21,7 @@ public partial class FlyoutWindow : FluentWindow
     private DateTime _lastDeactivatedUtc = DateTime.MinValue;
     private System.Windows.Point _dragStartPoint;
     private DragItemPayload? _pendingDragPayload;
+    private bool _isDraggingAlertLine;
 
     public FlyoutWindow(MainFlyoutViewModel viewModel)
     {
@@ -204,6 +206,74 @@ public partial class FlyoutWindow : FluentWindow
 
         e.Handled = true;
         await _viewModel.RemoveItemFromGroupAsync(payload.ItemId, payload.SourceGroupId.Value);
+    }
+
+    private void PriceChart_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        var shiftHeld = (Keyboard.Modifiers & ModifierKeys.Shift) == ModifierKeys.Shift;
+        if (!_viewModel.IsPlacingAlertOnGraph && !shiftHeld)
+        {
+            return;
+        }
+
+        if (TryGetChartPriceAtMouse(e, out var priceEur))
+        {
+            _isDraggingAlertLine = true;
+            PriceChart.CaptureMouse();
+            _viewModel.PreviewTargetLineOnChart(priceEur);
+            e.Handled = true;
+        }
+    }
+
+    private void PriceChart_PreviewMouseMove(object sender, System.Windows.Input.MouseEventArgs e)
+    {
+        if (!_isDraggingAlertLine && !_viewModel.IsPlacingAlertOnGraph)
+        {
+            return;
+        }
+
+        if (TryGetChartPriceAtMouse(e, out var priceEur))
+        {
+            _viewModel.PreviewTargetLineOnChart(priceEur);
+        }
+    }
+
+    private async void PriceChart_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (!_isDraggingAlertLine)
+        {
+            return;
+        }
+
+        _isDraggingAlertLine = false;
+        PriceChart.ReleaseMouseCapture();
+
+        if (TryGetChartPriceAtMouse(e, out var priceEur))
+        {
+            e.Handled = true;
+            await _viewModel.CommitTargetPriceFromChartAsync(priceEur);
+        }
+    }
+
+    private bool TryGetChartPriceAtMouse(System.Windows.Input.MouseEventArgs e, out double priceEur)
+    {
+        priceEur = 0;
+        try
+        {
+            var pos = e.GetPosition(PriceChart);
+            var scaled = PriceChart.ScalePixelsToData(new LvcPointD(pos.X, pos.Y));
+            if (double.IsNaN(scaled.Y) || double.IsInfinity(scaled.Y) || scaled.Y <= 0)
+            {
+                return false;
+            }
+
+            priceEur = scaled.Y;
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     private static T? FindAncestorDataContext<T>(DependencyObject? current) where T : class

@@ -22,13 +22,19 @@ public sealed class WindowsToastNotifier : IToastNotifier
             var newText = FormatEur(newPriceCents);
             var discountSuffix = discountPercent.HasValue ? $" (-{discountPercent.Value}%)" : string.Empty;
 
-            var headline = kind == NotificationKind.HistoricalLow
-                ? $"★ Historical Low! {item.Title}"
-                : $"Price Drop! {item.Title}";
+            var headline = kind switch
+            {
+                NotificationKind.TargetPriceReached => $"🎯 Target Price Hit! {item.Title}",
+                NotificationKind.HistoricalLow => $"★ Historical Low! {item.Title}",
+                _ => $"Price Drop! {item.Title}"
+            };
 
-            var body = kind == NotificationKind.HistoricalLow
-                ? $"New lowest recorded price: {newText}{discountSuffix} (previous low {oldText})"
-                : $"Now {newText}{discountSuffix} (was {oldText})";
+            var body = kind switch
+            {
+                NotificationKind.TargetPriceReached => $"Dropped to {newText}{discountSuffix} (at or below your {oldText} target!)",
+                NotificationKind.HistoricalLow => $"New lowest recorded price: {newText}{discountSuffix} (previous low {oldText})",
+                _ => $"Now {newText}{discountSuffix} (was {oldText})"
+            };
 
             new ToastContentBuilder()
                 .AddArgument("action", "openDeal")
