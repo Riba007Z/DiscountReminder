@@ -34,6 +34,9 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
     private CancellationTokenSource? _historyCts;
     private CancellationTokenSource? _comparisonCts;
     private bool _reloadPending;
+    private bool _suppressGroupChoiceUpdate;
+    private readonly Dictionary<long, bool> _groupExpandedState = [];
+    private IReadOnlyList<ItemGroup> _cachedGroups = [];
 
     public MainFlyoutViewModel(
         DiscountRepository repo,
@@ -68,6 +71,21 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
     public ObservableCollection<ProductSearchCandidate> SearchResults { get; } = [];
     public ObservableCollection<ProductSearchCandidate> UsedSearchResults { get; } = [];
     public ObservableCollection<QuickSearchLink> UsedMarketplaceLinks { get; } = [];
+    public ObservableCollection<TrackedItem> FavoriteItems { get; } = [];
+    public ObservableCollection<SidebarGroupViewModel> SidebarGroups { get; } = [];
+    public ObservableCollection<TrackedItem> UngroupedItems { get; } = [];
+    public ObservableCollection<GroupOptionChoice> GroupChoices { get; } = [];
+    public ObservableCollection<GraphLegendEntry> GraphLegendEntries { get; } = [];
+
+    public IReadOnlyList<SortOptionChoice> AvailableSortOptions { get; } =
+    [
+        new(WishlistSortOption.RecentlyAdded, "Recently Added"),
+        new(WishlistSortOption.NameAsc, "Name (A → Z)"),
+        new(WishlistSortOption.NameDesc, "Name (Z → A)"),
+        new(WishlistSortOption.PriceLowToHigh, "Price (Low → High)"),
+        new(WishlistSortOption.PriceHighToLow, "Price (High → Low)"),
+        new(WishlistSortOption.BiggestDiscount, "Biggest Discount")
+    ];
 
     public IReadOnlyList<int> AvailableIntervals { get; } = [24, 12, 6];
     public IReadOnlyList<string> AvailableRegions => RegionalComparisonCatalog.AvailableRegions;
@@ -185,6 +203,42 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
     private bool _hasMultipleHistoryPoints;
 
     [ObservableProperty]
+    private WishlistSortOption _selectedSortOption = WishlistSortOption.RecentlyAdded;
+
+    [ObservableProperty]
+    private bool _isSortMenuOpen;
+
+    [ObservableProperty]
+    private bool _isFavoritesExpanded = true;
+
+    [ObservableProperty]
+    private bool _hasFavorites;
+
+    [ObservableProperty]
+    private bool _hasGroups;
+
+    [ObservableProperty]
+    private bool _hasUngroupedItems;
+
+    [ObservableProperty]
+    private bool _isNewGroupOpen;
+
+    [ObservableProperty]
+    private string _newGroupName = string.Empty;
+
+    [ObservableProperty]
+    private GroupOptionChoice? _selectedItemGroupChoice;
+
+    [ObservableProperty]
+    private bool _isAddGraphSourceOpen;
+
+    [ObservableProperty]
+    private string _newGraphSourceUrl = string.Empty;
+
+    public string ActiveSortLabel => AvailableSortOptions
+        .FirstOrDefault(o => o.Option == SelectedSortOption)?.Label ?? "Recently Added";
+
+    [ObservableProperty]
     private string _selectedLastCheckedText = string.Empty;
 
     [ObservableProperty]
@@ -207,11 +261,54 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
     partial void OnSelectedItemChanged(TrackedItem? value)
     {
         UpdateSelectedLastCheckedText(value);
+        SyncSelectedItemGroupChoice(value);
         _historyCts?.Cancel();
         _historyCts?.Dispose();
         _historyCts = new CancellationTokenSource();
         var ct = _historyCts.Token;
         _ = LoadPriceHistorySafeAsync(value, ct);
+    }
+
+    partial void OnSelectedSortOptionChanged(WishlistSortOption value)
+    {
+        OnPropertyChanged(nameof(ActiveSortLabel));
+        RebuildSidebarCollections();
+    }
+
+    partial void OnSelectedItemGroupChoiceChanged(GroupOptionChoice? value)
+    {
+        if (_suppressGroupChoiceUpdate || SelectedItem is null || value is null)
+        {
+            return;
+        }
+
+        if (SelectedItem.GroupId == value.GroupId)
+        {
+            return;
+        }
+
+        _ = AssignSelectedItemGroupAsync(SelectedItem.Id, value.GroupId);
+    }
+
+    private async Task AssignSelectedItemGroupAsync(long itemId, long? groupId)
+    {
+        await _repo.SetItemGroupAsync(itemId, groupId);
+        await LoadAsync();
+    }
+
+    private void SyncSelectedItemGroupChoice(TrackedItem? item)
+    {
+        _suppressGroupChoiceUpdate = true;
+        try
+        {
+            SelectedItemGroupChoice = item is null
+                ? null
+                : GroupChoices.FirstOrDefault(g => g.GroupId == item.GroupId) ?? GroupChoices.FirstOrDefault();
+        }
+        finally
+        {
+            _suppressGroupChoiceUpdate = false;
+        }
     }
 
     [RelayCommand]
@@ -243,11 +340,31 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
         var previousSelectedId = SelectedItem?.Id;
 
         var items = await _repo.GetAllItemsAsync();
+        var groups = await _repo.GetAllGroupsAsync();
+        _cachedGroups = groups;
+
         Items.Clear();
         foreach (var item in items)
         {
             Items.Add(item);
         }
+
+        _suppressGroupChoiceUpdate = true;
+        try
+        {
+            GroupChoices.Clear();
+            GroupChoices.Add(new GroupOptionChoice(null, "No Group"));
+            foreach (var g in groups)
+            {
+                GroupChoices.Add(new GroupOptionChoice(g.Id, g.Name));
+            }
+        }
+        finally
+        {
+            _suppressGroupChoiceUpdate = false;
+        }
+
+        RebuildSidebarCollections();
 
         HasItems = Items.Count > 0;
         if (!HasItems)
@@ -258,6 +375,7 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
         else
         {
             SelectedItem = Items.FirstOrDefault(i => i.Id == previousSelectedId) ?? Items[0];
+            SyncSelectedItemGroupChoice(SelectedItem);
         }
 
         await ReloadNotificationsAsync();
@@ -831,16 +949,214 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
 
     public bool CloseOpenPopups()
     {
-        if (IsNotificationsOpen || IsSettingsOpen || IsOtherOptionsOpen)
+        if (IsNotificationsOpen || IsSettingsOpen || IsOtherOptionsOpen || IsSortMenuOpen)
         {
             IsNotificationsOpen = false;
             IsSettingsOpen = false;
             IsOtherOptionsOpen = false;
+            IsSortMenuOpen = false;
             return true;
         }
 
         return false;
     }
+
+    [RelayCommand]
+    private void SelectItem(TrackedItem? item)
+    {
+        if (item is not null)
+        {
+            SelectedItem = item;
+        }
+    }
+
+    [RelayCommand]
+    private void ToggleSortMenu()
+    {
+        IsNotificationsOpen = false;
+        IsSettingsOpen = false;
+        IsOtherOptionsOpen = false;
+        IsSortMenuOpen = !IsSortMenuOpen;
+    }
+
+    [RelayCommand]
+    private void SelectSortOption(SortOptionChoice? choice)
+    {
+        if (choice is null) return;
+        SelectedSortOption = choice.Option;
+        IsSortMenuOpen = false;
+    }
+
+    [RelayCommand]
+    private void ToggleFavoritesExpanded()
+    {
+        IsFavoritesExpanded = !IsFavoritesExpanded;
+    }
+
+    [RelayCommand]
+    private async Task ToggleFavoriteAsync(TrackedItem? item)
+    {
+        var target = item ?? SelectedItem;
+        if (target is null) return;
+
+        await _repo.SetItemFavoriteAsync(target.Id, !target.IsFavorite);
+        await LoadAsync();
+    }
+
+    [RelayCommand]
+    private void ToggleNewGroup()
+    {
+        IsNewGroupOpen = !IsNewGroupOpen;
+        if (!IsNewGroupOpen)
+        {
+            NewGroupName = string.Empty;
+        }
+    }
+
+    [RelayCommand]
+    private async Task CreateGroupAsync()
+    {
+        var name = NewGroupName.Trim();
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            return;
+        }
+
+        var created = await _repo.CreateGroupAsync(name);
+        _groupExpandedState[created.Id] = true;
+        NewGroupName = string.Empty;
+        IsNewGroupOpen = false;
+        await LoadAsync();
+    }
+
+    [RelayCommand]
+    private async Task DeleteGroupAsync(SidebarGroupViewModel? groupVm)
+    {
+        if (groupVm is null) return;
+        _groupExpandedState.Remove(groupVm.GroupId);
+        await _repo.DeleteGroupAsync(groupVm.GroupId);
+        await LoadAsync();
+    }
+
+    [RelayCommand]
+    private void ToggleAddGraphSource()
+    {
+        IsAddGraphSourceOpen = !IsAddGraphSourceOpen;
+        if (!IsAddGraphSourceOpen)
+        {
+            NewGraphSourceUrl = string.Empty;
+        }
+    }
+
+    [RelayCommand]
+    private async Task AddGraphSourceFromUrlAsync()
+    {
+        if (SelectedItem is null || string.IsNullOrWhiteSpace(NewGraphSourceUrl))
+        {
+            return;
+        }
+
+        var url = NewGraphSourceUrl.Trim();
+        IsBusy = true;
+        BusyStatusText = "Adding store to price graph...";
+        try
+        {
+            var added = await _priceCheckService.AddItemGraphSourceAsync(SelectedItem.Id, null, url);
+            if (added is not null)
+            {
+                NewGraphSourceUrl = string.Empty;
+                IsAddGraphSourceOpen = false;
+                await LoadPriceHistoryAsync(SelectedItem, CancellationToken.None);
+            }
+            else
+            {
+                StatusError = "Could not add that store URL to the graph.";
+            }
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task AddOfferToGraphAsync(ComparisonOffer? offer)
+    {
+        if (offer is null || SelectedItem is null)
+        {
+            return;
+        }
+
+        var added = await _priceCheckService.AddItemGraphSourceAsync(
+            SelectedItem.Id,
+            offer.SellerName,
+            offer.OfferPageUrl,
+            offer.PriceCents,
+            offer.Currency);
+
+        if (added is not null)
+        {
+            OtherOptionsStatus = $"Added {offer.SellerName} ({offer.FormattedPrice}) to price history graph.";
+            await LoadPriceHistoryAsync(SelectedItem, CancellationToken.None);
+        }
+    }
+
+    [RelayCommand]
+    private async Task RemoveGraphSourceAsync(GraphLegendEntry? entry)
+    {
+        if (entry is null || !entry.SourceId.HasValue || SelectedItem is null)
+        {
+            return;
+        }
+
+        await _repo.DeleteItemSourceAsync(entry.SourceId.Value);
+        await LoadPriceHistoryAsync(SelectedItem, CancellationToken.None);
+    }
+
+    private void RebuildSidebarCollections()
+    {
+        // Preserve current expand/collapse state of existing sidebar groups
+        foreach (var existing in SidebarGroups)
+        {
+            _groupExpandedState[existing.GroupId] = existing.IsExpanded;
+        }
+
+        var sortedAll = SortItems(Items).ToList();
+
+        FavoriteItems.Clear();
+        foreach (var fav in sortedAll.Where(i => i.IsFavorite))
+        {
+            FavoriteItems.Add(fav);
+        }
+        HasFavorites = FavoriteItems.Count > 0;
+
+        SidebarGroups.Clear();
+        foreach (var group in _cachedGroups)
+        {
+            var groupItems = sortedAll.Where(i => i.GroupId == group.Id).ToList();
+            var expanded = _groupExpandedState.TryGetValue(group.Id, out var isExp) ? isExp : true;
+            SidebarGroups.Add(new SidebarGroupViewModel(group.Id, group.Name, groupItems, expanded));
+        }
+        HasGroups = SidebarGroups.Count > 0;
+
+        UngroupedItems.Clear();
+        foreach (var item in sortedAll.Where(i => !i.GroupId.HasValue))
+        {
+            UngroupedItems.Add(item);
+        }
+        HasUngroupedItems = UngroupedItems.Count > 0;
+    }
+
+    private IEnumerable<TrackedItem> SortItems(IEnumerable<TrackedItem> source) =>
+        SelectedSortOption switch
+        {
+            WishlistSortOption.NameAsc => source.OrderBy(i => i.Title, StringComparer.OrdinalIgnoreCase),
+            WishlistSortOption.NameDesc => source.OrderByDescending(i => i.Title, StringComparer.OrdinalIgnoreCase),
+            WishlistSortOption.PriceLowToHigh => source.OrderBy(i => i.CurrentPriceCents ?? int.MaxValue).ThenBy(i => i.Title, StringComparer.OrdinalIgnoreCase),
+            WishlistSortOption.PriceHighToLow => source.OrderByDescending(i => i.CurrentPriceCents ?? -1).ThenBy(i => i.Title, StringComparer.OrdinalIgnoreCase),
+            WishlistSortOption.BiggestDiscount => source.OrderByDescending(i => i.DiscountPercent ?? 0).ThenBy(i => i.CurrentPriceCents ?? int.MaxValue),
+            _ => source.OrderByDescending(i => i.Id)
+        };
 
     private async Task ReloadNotificationsAsync()
     {
@@ -877,44 +1193,99 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
             PriceSeries = [];
             XAxes = [];
             YAxes = [];
+            GraphLegendEntries.Clear();
             HasMultipleHistoryPoints = false;
             return;
         }
 
         var points = await _repo.GetPriceHistoryAsync(item.Id, ct);
+        var extraSources = await _repo.GetItemSourcesAsync(item.Id, ct);
         if (ct.IsCancellationRequested || SelectedItem?.Id != item.Id)
         {
             return;
         }
 
-        HasMultipleHistoryPoints = points.Count > 1;
+        var allSeries = new List<ISeries>();
+        GraphLegendEntries.Clear();
 
-        var chartPoints = points
+        var primaryChartPoints = points
             .Select(p => new DateTimePoint(p.RecordedDate.ToDateTime(TimeOnly.MinValue), Math.Round(p.PriceCents / 100.0, 2)))
             .ToArray();
 
-        var accent = new SKColor(16, 185, 129);
+        var primaryColor = new SKColor(16, 185, 129);
         var fill = new LinearGradientPaint(
-            [accent.WithAlpha(90), accent.WithAlpha(0)],
+            [primaryColor.WithAlpha(extraSources.Count == 0 ? (byte)90 : (byte)35), primaryColor.WithAlpha(0)],
             new SKPoint(0.5f, 0f),
             new SKPoint(0.5f, 1f));
 
-        PriceSeries =
-        [
-            new LineSeries<DateTimePoint>
+        allSeries.Add(new LineSeries<DateTimePoint>
+        {
+            Name = item.ShopId,
+            Values = primaryChartPoints,
+            Fill = fill,
+            Stroke = new SolidColorPaint(primaryColor, 2.5f),
+            GeometrySize = points.Count == 1 ? 8 : 5,
+            GeometryFill = new SolidColorPaint(primaryColor),
+            GeometryStroke = new SolidColorPaint(SKColors.White, 1.5f),
+            LineSmoothness = 0.25,
+            YToolTipLabelFormatter = point =>
+                $"{item.ShopId}: {((decimal)point.Coordinate.PrimaryValue).ToString("C2", GermanCulture)}"
+        });
+
+        GraphLegendEntries.Add(new GraphLegendEntry(
+            SourceId: null,
+            Label: item.ShopId,
+            ColorHex: "#10B981",
+            LatestPriceText: item.FormattedCurrentPrice,
+            IsRemovable: false));
+
+        var maxPoints = points.Count;
+        foreach (var src in extraSources)
+        {
+            var srcPoints = await _repo.GetSourcePriceHistoryAsync(src.Id, ct);
+            if (ct.IsCancellationRequested || SelectedItem?.Id != item.Id)
             {
-                Name = "Price",
-                Values = chartPoints,
-                Fill = fill,
-                Stroke = new SolidColorPaint(accent, 2.5f),
-                GeometrySize = points.Count == 1 ? 8 : 5,
-                GeometryFill = new SolidColorPaint(accent),
+                return;
+            }
+
+            if (srcPoints.Count > maxPoints)
+            {
+                maxPoints = srcPoints.Count;
+            }
+
+            var skColor = SKColor.TryParse(src.ColorHex, out var parsed)
+                ? parsed
+                : new SKColor(59, 130, 246);
+
+            var srcChartPoints = srcPoints
+                .Select(p => new DateTimePoint(p.RecordedDate.ToDateTime(TimeOnly.MinValue), Math.Round(p.PriceCents / 100.0, 2)))
+                .ToArray();
+
+            var labelName = src.SourceName;
+            allSeries.Add(new LineSeries<DateTimePoint>
+            {
+                Name = labelName,
+                Values = srcChartPoints,
+                Fill = null,
+                Stroke = new SolidColorPaint(skColor, 2.2f),
+                GeometrySize = srcChartPoints.Length == 1 ? 8 : 5,
+                GeometryFill = new SolidColorPaint(skColor),
                 GeometryStroke = new SolidColorPaint(SKColors.White, 1.5f),
                 LineSmoothness = 0.25,
                 YToolTipLabelFormatter = point =>
-                    ((decimal)point.Coordinate.PrimaryValue).ToString("C2", GermanCulture)
-            }
-        ];
+                    $"{labelName}: {((decimal)point.Coordinate.PrimaryValue).ToString("C2", GermanCulture)}"
+            });
+
+            GraphLegendEntries.Add(new GraphLegendEntry(
+                SourceId: src.Id,
+                Label: labelName,
+                ColorHex: src.ColorHex,
+                LatestPriceText: src.FormattedCurrentPrice,
+                IsRemovable: true));
+        }
+
+        HasMultipleHistoryPoints = maxPoints > 1;
+        PriceSeries = allSeries.ToArray();
 
         var labelPaint = new SolidColorPaint(new SKColor(156, 163, 175));
         var gridPaint = new SolidColorPaint(new SKColor(128, 128, 128, 40), 1);

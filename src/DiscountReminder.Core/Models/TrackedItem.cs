@@ -16,7 +16,9 @@ public sealed record TrackedItem(
     DateTimeOffset? LastCheckedUtc,
     string? LastError,
     DateTimeOffset CreatedUtc,
-    ProductCategory Category = ProductCategory.All)
+    ProductCategory Category = ProductCategory.All,
+    bool IsFavorite = false,
+    long? GroupId = null)
 {
     public bool IsAtHistoricalLow =>
         CurrentPriceCents.HasValue &&

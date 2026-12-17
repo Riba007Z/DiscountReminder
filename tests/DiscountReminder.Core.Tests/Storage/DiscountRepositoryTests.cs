@@ -130,6 +130,58 @@ public sealed class DiscountRepositoryTests : IDisposable
         Assert.True(loaded.HistoricalLowOnly);
     }
 
+    [Fact]
+    public async Task FavoritesAndGroups_PersistAndDeleteGroupKeepsItems()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var itemId = await _repo.InsertItemAsync(new TrackedItem(
+            0, "amazon.de", "B09FAVGRP1", "https://www.amazon.de/dp/B09FAVGRP1",
+            "Ski Boots", null, "EUR", 25000, null, null, 25000, null, now, null, now));
+
+        var group = await _repo.CreateGroupAsync("Winter Gear");
+        await _repo.SetItemFavoriteAsync(itemId, true);
+        await _repo.SetItemGroupAsync(itemId, group.Id);
+
+        var loaded = await _repo.GetItemByIdAsync(itemId);
+        Assert.NotNull(loaded);
+        Assert.True(loaded.IsFavorite);
+        Assert.Equal(group.Id, loaded.GroupId);
+
+        await _repo.DeleteGroupAsync(group.Id);
+        var afterDelete = await _repo.GetItemByIdAsync(itemId);
+        Assert.NotNull(afterDelete);
+        Assert.Null(afterDelete.GroupId);
+        Assert.True(afterDelete.IsFavorite);
+    }
+
+    [Fact]
+    public async Task ItemSources_PersistColorAndDailyHistory()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var itemId = await _repo.InsertItemAsync(new TrackedItem(
+            0, "amazon.de", "B09SRC0001", "https://www.amazon.de/dp/B09SRC0001",
+            "Headphones", null, "EUR", 9900, null, null, 9900, null, now, null, now));
+
+        var src = await _repo.AddOrUpdateItemSourceAsync(
+            itemId, "Thomann.de", "https://www.thomann.de/intl/test.htm", "#3B82F6", "EUR", 8900, now);
+
+        await _repo.UpsertSourceDailyPriceAsync(src.Id, new DateOnly(2026, 12, 16), 9200, now.AddDays(-1));
+        await _repo.UpsertSourceDailyPriceAsync(src.Id, new DateOnly(2026, 12, 17), 8900, now);
+
+        var sources = await _repo.GetItemSourcesAsync(itemId);
+        Assert.Single(sources);
+        Assert.Equal("#3B82F6", sources[0].ColorHex);
+        Assert.Equal(8900, sources[0].CurrentPriceCents);
+
+        var history = await _repo.GetSourcePriceHistoryAsync(src.Id);
+        Assert.Equal(2, history.Count);
+        Assert.Equal(9200, history[0].PriceCents);
+        Assert.Equal(8900, history[1].PriceCents);
+
+        await _repo.DeleteItemSourceAsync(src.Id);
+        Assert.Empty(await _repo.GetItemSourcesAsync(itemId));
+    }
+
     public void Dispose()
     {
         SqliteConnection.ClearAllPools();

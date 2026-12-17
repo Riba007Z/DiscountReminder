@@ -1,0 +1,37 @@
+namespace DiscountReminder.Core.Models;
+
+public sealed record ItemGroup(
+    long Id,
+    string Name,
+    DateTimeOffset CreatedUtc);
+
+public sealed record TrackedItemSource(
+    long Id,
+    long ItemId,
+    string SourceName,
+    string Url,
+    string ColorHex,
+    string Currency,
+    int? CurrentPriceCents,
+    DateTimeOffset? LastCheckedUtc,
+    DateTimeOffset CreatedUtc)
+{
+    public string FormattedCurrentPrice => CurrencyFormatter.FormatCents(CurrentPriceCents, Currency);
+}
+
+public sealed record SourcePricePoint(
+    long Id,
+    long SourceId,
+    DateOnly RecordedDate,
+    int PriceCents,
+    DateTimeOffset RecordedUtc);
+
+public enum WishlistSortOption
+{
+    RecentlyAdded,
+    NameAsc,
+    NameDesc,
+    PriceLowToHigh,
+    PriceHighToLow,
+    BiggestDiscount
+}

@@ -384,8 +384,256 @@ public sealed class DiscountRepository
         await cmd.ExecuteNonQueryAsync(ct);
     }
 
-    private static TrackedItem ReadTrackedItem(SqliteDataReader reader) =>
-        new(
+    public async Task SetItemFavoriteAsync(long itemId, bool isFavorite, CancellationToken ct = default)
+    {
+        await using var conn = await OpenConnectionAsync(ct);
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = "UPDATE tracked_items SET is_favorite = $fav WHERE id = $id;";
+        cmd.Parameters.AddWithValue("$fav", isFavorite ? 1 : 0);
+        cmd.Parameters.AddWithValue("$id", itemId);
+        await cmd.ExecuteNonQueryAsync(ct);
+    }
+
+    public async Task SetItemGroupAsync(long itemId, long? groupId, CancellationToken ct = default)
+    {
+        await using var conn = await OpenConnectionAsync(ct);
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = "UPDATE tracked_items SET group_id = $gid WHERE id = $id;";
+        cmd.Parameters.AddWithValue("$gid", (object?)groupId ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$id", itemId);
+        await cmd.ExecuteNonQueryAsync(ct);
+    }
+
+    public async Task<IReadOnlyList<ItemGroup>> GetAllGroupsAsync(CancellationToken ct = default)
+    {
+        await using var conn = await OpenConnectionAsync(ct);
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT id, name, created_utc FROM item_groups ORDER BY name COLLATE NOCASE ASC;";
+
+        var list = new List<ItemGroup>();
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct))
+        {
+            list.Add(new ItemGroup(
+                reader.GetInt64(0),
+                reader.GetString(1),
+                DateTimeOffset.Parse(reader.GetString(2), CultureInfo.InvariantCulture)));
+        }
+
+        return list;
+    }
+
+    public async Task<ItemGroup> CreateGroupAsync(string name, CancellationToken ct = default)
+    {
+        var trimmed = name.Trim();
+        var now = DateTimeOffset.UtcNow;
+        await using var conn = await OpenConnectionAsync(ct);
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            INSERT OR IGNORE INTO item_groups (name, created_utc) VALUES ($name, $created);
+            SELECT id, name, created_utc FROM item_groups WHERE name = $name;
+            """;
+        cmd.Parameters.AddWithValue("$name", trimmed);
+        cmd.Parameters.AddWithValue("$created", now.ToString("O"));
+
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        await reader.ReadAsync(ct);
+        return new ItemGroup(
+            reader.GetInt64(0),
+            reader.GetString(1),
+            DateTimeOffset.Parse(reader.GetString(2), CultureInfo.InvariantCulture));
+    }
+
+    public async Task RenameGroupAsync(long groupId, string newName, CancellationToken ct = default)
+    {
+        await using var conn = await OpenConnectionAsync(ct);
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = "UPDATE item_groups SET name = $name WHERE id = $id;";
+        cmd.Parameters.AddWithValue("$name", newName.Trim());
+        cmd.Parameters.AddWithValue("$id", groupId);
+        await cmd.ExecuteNonQueryAsync(ct);
+    }
+
+    public async Task DeleteGroupAsync(long groupId, CancellationToken ct = default)
+    {
+        await using var conn = await OpenConnectionAsync(ct);
+        await using var tx = await conn.BeginTransactionAsync(ct);
+
+        await using (var clear = conn.CreateCommand())
+        {
+            clear.Transaction = (SqliteTransaction)tx;
+            clear.CommandText = "UPDATE tracked_items SET group_id = NULL WHERE group_id = $id;";
+            clear.Parameters.AddWithValue("$id", groupId);
+            await clear.ExecuteNonQueryAsync(ct);
+        }
+
+        await using (var del = conn.CreateCommand())
+        {
+            del.Transaction = (SqliteTransaction)tx;
+            del.CommandText = "DELETE FROM item_groups WHERE id = $id;";
+            del.Parameters.AddWithValue("$id", groupId);
+            await del.ExecuteNonQueryAsync(ct);
+        }
+
+        await tx.CommitAsync(ct);
+    }
+
+    public async Task<IReadOnlyList<TrackedItemSource>> GetItemSourcesAsync(long itemId, CancellationToken ct = default)
+    {
+        await using var conn = await OpenConnectionAsync(ct);
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            SELECT id, item_id, source_name, url, color_hex, currency, current_price_cents, last_checked_utc, created_utc
+            FROM tracked_item_sources
+            WHERE item_id = $item_id
+            ORDER BY id ASC;
+            """;
+        cmd.Parameters.AddWithValue("$item_id", itemId);
+
+        var list = new List<TrackedItemSource>();
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct))
+        {
+            list.Add(new TrackedItemSource(
+                Id: reader.GetInt64(0),
+                ItemId: reader.GetInt64(1),
+                SourceName: reader.GetString(2),
+                Url: reader.GetString(3),
+                ColorHex: reader.GetString(4),
+                Currency: reader.GetString(5),
+                CurrentPriceCents: reader.IsDBNull(6) ? null : reader.GetInt32(6),
+                LastCheckedUtc: reader.IsDBNull(7) ? null : DateTimeOffset.Parse(reader.GetString(7), CultureInfo.InvariantCulture),
+                CreatedUtc: DateTimeOffset.Parse(reader.GetString(8), CultureInfo.InvariantCulture)));
+        }
+
+        return list;
+    }
+
+    public async Task<TrackedItemSource> AddOrUpdateItemSourceAsync(
+        long itemId,
+        string sourceName,
+        string url,
+        string colorHex,
+        string currency,
+        int? currentPriceCents,
+        DateTimeOffset checkedUtc,
+        CancellationToken ct = default)
+    {
+        await using var conn = await OpenConnectionAsync(ct);
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            INSERT INTO tracked_item_sources (item_id, source_name, url, color_hex, currency, current_price_cents, last_checked_utc, created_utc)
+            VALUES ($item_id, $source_name, $url, $color_hex, $currency, $price, $checked, $created)
+            ON CONFLICT(item_id, url) DO UPDATE SET
+                source_name = excluded.source_name,
+                currency = excluded.currency,
+                current_price_cents = COALESCE(excluded.current_price_cents, tracked_item_sources.current_price_cents),
+                last_checked_utc = excluded.last_checked_utc;
+            SELECT id, item_id, source_name, url, color_hex, currency, current_price_cents, last_checked_utc, created_utc
+            FROM tracked_item_sources
+            WHERE item_id = $item_id AND url = $url;
+            """;
+        cmd.Parameters.AddWithValue("$item_id", itemId);
+        cmd.Parameters.AddWithValue("$source_name", sourceName.Trim());
+        cmd.Parameters.AddWithValue("$url", url.Trim());
+        cmd.Parameters.AddWithValue("$color_hex", colorHex);
+        cmd.Parameters.AddWithValue("$currency", string.IsNullOrWhiteSpace(currency) ? "EUR" : currency.Trim().ToUpperInvariant());
+        cmd.Parameters.AddWithValue("$price", (object?)currentPriceCents ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$checked", checkedUtc.ToString("O"));
+        cmd.Parameters.AddWithValue("$created", checkedUtc.ToString("O"));
+
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        await reader.ReadAsync(ct);
+        return new TrackedItemSource(
+            Id: reader.GetInt64(0),
+            ItemId: reader.GetInt64(1),
+            SourceName: reader.GetString(2),
+            Url: reader.GetString(3),
+            ColorHex: reader.GetString(4),
+            Currency: reader.GetString(5),
+            CurrentPriceCents: reader.IsDBNull(6) ? null : reader.GetInt32(6),
+            LastCheckedUtc: reader.IsDBNull(7) ? null : DateTimeOffset.Parse(reader.GetString(7), CultureInfo.InvariantCulture),
+            CreatedUtc: DateTimeOffset.Parse(reader.GetString(8), CultureInfo.InvariantCulture));
+    }
+
+    public async Task DeleteItemSourceAsync(long sourceId, CancellationToken ct = default)
+    {
+        await using var conn = await OpenConnectionAsync(ct);
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = "DELETE FROM tracked_item_sources WHERE id = $id;";
+        cmd.Parameters.AddWithValue("$id", sourceId);
+        await cmd.ExecuteNonQueryAsync(ct);
+    }
+
+    public async Task UpsertSourceDailyPriceAsync(
+        long sourceId,
+        DateOnly recordedDate,
+        int priceCents,
+        DateTimeOffset recordedUtc,
+        CancellationToken ct = default)
+    {
+        await using var conn = await OpenConnectionAsync(ct);
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            INSERT INTO source_price_history (source_id, recorded_date, price_cents, recorded_utc)
+            VALUES ($source_id, $date, $price, $utc)
+            ON CONFLICT(source_id, recorded_date) DO UPDATE SET
+                price_cents = excluded.price_cents,
+                recorded_utc = excluded.recorded_utc;
+            """;
+        cmd.Parameters.AddWithValue("$source_id", sourceId);
+        cmd.Parameters.AddWithValue("$date", recordedDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+        cmd.Parameters.AddWithValue("$price", priceCents);
+        cmd.Parameters.AddWithValue("$utc", recordedUtc.ToString("O"));
+        await cmd.ExecuteNonQueryAsync(ct);
+    }
+
+    public async Task<IReadOnlyList<SourcePricePoint>> GetSourcePriceHistoryAsync(long sourceId, CancellationToken ct = default)
+    {
+        await using var conn = await OpenConnectionAsync(ct);
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            SELECT id, source_id, recorded_date, price_cents, recorded_utc
+            FROM source_price_history
+            WHERE source_id = $source_id
+            ORDER BY recorded_date ASC;
+            """;
+        cmd.Parameters.AddWithValue("$source_id", sourceId);
+
+        var list = new List<SourcePricePoint>();
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct))
+        {
+            list.Add(new SourcePricePoint(
+                Id: reader.GetInt64(0),
+                SourceId: reader.GetInt64(1),
+                RecordedDate: DateOnly.ParseExact(reader.GetString(2), "yyyy-MM-dd", CultureInfo.InvariantCulture),
+                PriceCents: reader.GetInt32(3),
+                RecordedUtc: DateTimeOffset.Parse(reader.GetString(4), CultureInfo.InvariantCulture)));
+        }
+
+        return list;
+    }
+
+    private static TrackedItem ReadTrackedItem(SqliteDataReader reader)
+    {
+        var isFav = false;
+        long? groupId = null;
+
+        for (var i = 15; i < reader.FieldCount; i++)
+        {
+            var col = reader.GetName(i);
+            if (string.Equals(col, "is_favorite", StringComparison.OrdinalIgnoreCase) && !reader.IsDBNull(i))
+            {
+                isFav = reader.GetInt32(i) != 0;
+            }
+            else if (string.Equals(col, "group_id", StringComparison.OrdinalIgnoreCase) && !reader.IsDBNull(i))
+            {
+                groupId = reader.GetInt64(i);
+            }
+        }
+
+        return new TrackedItem(
             Id: reader.GetInt64(0),
             ShopId: reader.GetString(1),
             ExternalId: reader.GetString(2),
@@ -403,5 +651,8 @@ public sealed class DiscountRepository
             CreatedUtc: DateTimeOffset.Parse(reader.GetString(14), CultureInfo.InvariantCulture),
             Category: reader.FieldCount > 15 && !reader.IsDBNull(15) && Enum.TryParse<ProductCategory>(reader.GetString(15), true, out var cat)
                 ? cat
-                : ProductCategory.All);
+                : ProductCategory.All,
+            IsFavorite: isFav,
+            GroupId: groupId);
+    }
 }

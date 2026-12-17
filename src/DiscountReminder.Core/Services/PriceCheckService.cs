@@ -288,6 +288,136 @@ public sealed class PriceCheckService
         }
     }
 
+    private static readonly string[] SourceColorPalette =
+    [
+        "#3B82F6", // Blue
+        "#F59E0B", // Amber
+        "#EC4899", // Pink
+        "#A855F7", // Purple
+        "#06B6D4", // Cyan
+        "#F97316", // Orange
+        "#EF4444", // Red
+        "#14B8A6"  // Teal
+    ];
+
+    public async Task<TrackedItemSource?> AddItemGraphSourceAsync(
+        long itemId,
+        string? sourceName,
+        string rawUrl,
+        int? knownPriceCents = null,
+        string? knownCurrency = null,
+        CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(rawUrl))
+        {
+            return null;
+        }
+
+        var trimmed = rawUrl.Trim();
+        if (!trimmed.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
+            && !trimmed.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+        {
+            trimmed = "https://" + trimmed;
+        }
+
+        if (!Uri.TryCreate(trimmed, UriKind.Absolute, out var uri))
+        {
+            return null;
+        }
+
+        var existingSources = await _repo.GetItemSourcesAsync(itemId, ct);
+        var usedColors = existingSources.Select(s => s.ColorHex).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var color = SourceColorPalette.FirstOrDefault(c => !usedColors.Contains(c))
+            ?? SourceColorPalette[existingSources.Count % SourceColorPalette.Length];
+
+        var resolvedName = string.IsNullOrWhiteSpace(sourceName)
+            ? uri.Host.Replace("www.", "", StringComparison.OrdinalIgnoreCase)
+            : sourceName.Trim();
+
+        int? priceCents = knownPriceCents;
+        var currency = string.IsNullOrWhiteSpace(knownCurrency) ? "EUR" : knownCurrency.Trim().ToUpperInvariant();
+
+        if (!priceCents.HasValue)
+        {
+            var provider = _shops.ResolveForUrl(uri);
+            if (provider is not null)
+            {
+                try
+                {
+                    var fetched = await provider.FetchProductAsync(uri.AbsoluteUri, ct);
+                    if (fetched.IsSuccess && fetched.CurrentPriceCents.HasValue)
+                    {
+                        priceCents = fetched.CurrentPriceCents.Value;
+                        if (!string.IsNullOrWhiteSpace(fetched.Currency))
+                        {
+                            currency = fetched.Currency;
+                        }
+                    }
+                }
+                catch
+                {
+                    // Keep source saved even if immediate fetch fails
+                }
+            }
+        }
+
+        var nowUtc = _timeProvider.GetUtcNow();
+        var localDate = DateOnly.FromDateTime(_timeProvider.GetLocalNow().DateTime);
+
+        var saved = await _repo.AddOrUpdateItemSourceAsync(
+            itemId,
+            resolvedName,
+            uri.AbsoluteUri,
+            color,
+            currency,
+            priceCents,
+            nowUtc,
+            ct);
+
+        if (priceCents.HasValue && priceCents.Value > 0)
+        {
+            await _repo.UpsertSourceDailyPriceAsync(saved.Id, localDate, priceCents.Value, nowUtc, ct);
+        }
+
+        StateChanged?.Invoke();
+        return saved;
+    }
+
+    private async Task RefreshItemSourcesAsync(long itemId, DateTimeOffset nowUtc, DateOnly localDate, CancellationToken ct)
+    {
+        var sources = await _repo.GetItemSourcesAsync(itemId, ct);
+        foreach (var src in sources)
+        {
+            if (ct.IsCancellationRequested) break;
+            if (!Uri.TryCreate(src.Url, UriKind.Absolute, out var uri)) continue;
+
+            var provider = _shops.ResolveForUrl(uri);
+            if (provider is null) continue;
+
+            try
+            {
+                var fetched = await provider.FetchProductAsync(src.Url, ct);
+                if (fetched.IsSuccess && fetched.CurrentPriceCents.HasValue && fetched.CurrentPriceCents.Value > 0)
+                {
+                    await _repo.AddOrUpdateItemSourceAsync(
+                        itemId,
+                        src.SourceName,
+                        src.Url,
+                        src.ColorHex,
+                        string.IsNullOrWhiteSpace(fetched.Currency) ? src.Currency : fetched.Currency,
+                        fetched.CurrentPriceCents.Value,
+                        nowUtc,
+                        ct);
+                    await _repo.UpsertSourceDailyPriceAsync(src.Id, localDate, fetched.CurrentPriceCents.Value, nowUtc, ct);
+                }
+            }
+            catch
+            {
+                // Non-fatal: continue refreshing remaining sources
+            }
+        }
+    }
+
     public async Task<bool> CheckItemAsync(long itemId, CancellationToken ct = default)
     {
         await _checkGate.WaitAsync(ct);
@@ -404,6 +534,7 @@ public sealed class PriceCheckService
 
         var localDate = DateOnly.FromDateTime(_timeProvider.GetLocalNow().DateTime);
         await _repo.UpsertDailyPriceAsync(item.Id, localDate, newPrice, fetched.OriginalPriceCents, nowUtc, ct);
+        await RefreshItemSourcesAsync(item.Id, nowUtc, localDate, ct);
 
         if (alertKind.HasValue)
         {

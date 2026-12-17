@@ -67,6 +67,36 @@ public static class DatabaseInitializer
                 FOREIGN KEY (item_id) REFERENCES tracked_items(id) ON DELETE CASCADE
             );
 
+            CREATE TABLE IF NOT EXISTS item_groups (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL UNIQUE,
+                created_utc TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS tracked_item_sources (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                item_id INTEGER NOT NULL,
+                source_name TEXT NOT NULL,
+                url TEXT NOT NULL,
+                color_hex TEXT NOT NULL,
+                currency TEXT NOT NULL DEFAULT 'EUR',
+                current_price_cents INTEGER NULL,
+                last_checked_utc TEXT NULL,
+                created_utc TEXT NOT NULL,
+                UNIQUE(item_id, url),
+                FOREIGN KEY (item_id) REFERENCES tracked_items(id) ON DELETE CASCADE
+            );
+
+            CREATE TABLE IF NOT EXISTS source_price_history (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                source_id INTEGER NOT NULL,
+                recorded_date TEXT NOT NULL,
+                price_cents INTEGER NOT NULL,
+                recorded_utc TEXT NOT NULL,
+                UNIQUE(source_id, recorded_date),
+                FOREIGN KEY (source_id) REFERENCES tracked_item_sources(id) ON DELETE CASCADE
+            );
+
             CREATE TABLE IF NOT EXISTS app_settings (
                 key TEXT PRIMARY KEY,
                 value TEXT NOT NULL
@@ -79,6 +109,8 @@ public static class DatabaseInitializer
         cmd.ExecuteNonQuery();
 
         EnsureColumnExists(connection, "tracked_items", "category", "TEXT NOT NULL DEFAULT 'All'");
+        EnsureColumnExists(connection, "tracked_items", "is_favorite", "INTEGER NOT NULL DEFAULT 0");
+        EnsureColumnExists(connection, "tracked_items", "group_id", "INTEGER NULL");
     }
 
     private static void EnsureColumnExists(SqliteConnection connection, string table, string column, string definition)
