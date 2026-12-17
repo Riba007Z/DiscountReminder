@@ -1459,7 +1459,7 @@
                     Visibility="{Binding IsSortMenuOpen, Converter={StaticResource BoolToVis}}"
                     HorizontalAlignment="Left"
                     VerticalAlignment="Top"
-                    Width="195"
+                    Width="235"
                     Margin="232,34,0,0"
                     CornerRadius="10"
                     Padding="6"

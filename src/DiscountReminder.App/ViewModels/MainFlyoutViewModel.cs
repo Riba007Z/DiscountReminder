@@ -93,8 +93,8 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
     public IReadOnlyList<SortOptionChoice> AvailableSortOptions { get; } =
     [
         new(WishlistSortOption.RecentlyAdded, "Recently Added"),
-        new(WishlistSortOption.PriorityHighToLow, "Priority (High → Low)"),
-        new(WishlistSortOption.PriorityLowToHigh, "Priority (Low → High)"),
+        new(WishlistSortOption.PriorityHighToLow, "Priority: High → Low (Red → Green)"),
+        new(WishlistSortOption.PriorityLowToHigh, "Priority: Low → High (Green → Red)"),
         new(WishlistSortOption.NameAsc, "Name (A → Z)"),
         new(WishlistSortOption.NameDesc, "Name (Z → A)"),
         new(WishlistSortOption.PriceLowToHigh, "Price (Low → High)"),
@@ -1791,8 +1791,14 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
     private IEnumerable<TrackedItem> SortItems(IEnumerable<TrackedItem> source) =>
         SelectedSortOption switch
         {
-            WishlistSortOption.PriorityHighToLow => source.OrderByDescending(i => i.Priority).ThenBy(i => i.Title, StringComparer.OrdinalIgnoreCase),
-            WishlistSortOption.PriorityLowToHigh => source.OrderBy(i => i.Priority == 0 ? int.MaxValue : i.Priority).ThenBy(i => i.Title, StringComparer.OrdinalIgnoreCase),
+            WishlistSortOption.PriorityHighToLow => source
+                .OrderBy(i => i.Priority == 0 ? 1 : 0)
+                .ThenByDescending(i => i.Priority)
+                .ThenBy(i => i.Title, StringComparer.OrdinalIgnoreCase),
+            WishlistSortOption.PriorityLowToHigh => source
+                .OrderBy(i => i.Priority == 0 ? 1 : 0)
+                .ThenBy(i => i.Priority)
+                .ThenBy(i => i.Title, StringComparer.OrdinalIgnoreCase),
             WishlistSortOption.NameAsc => source.OrderBy(i => i.Title, StringComparer.OrdinalIgnoreCase),
             WishlistSortOption.NameDesc => source.OrderByDescending(i => i.Title, StringComparer.OrdinalIgnoreCase),
             WishlistSortOption.PriceLowToHigh => source.OrderBy(i => i.CurrentPriceCents ?? int.MaxValue).ThenBy(i => i.Title, StringComparer.OrdinalIgnoreCase),
