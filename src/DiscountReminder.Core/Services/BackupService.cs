@@ -38,6 +38,7 @@ public sealed class BackupService
         public int? LowestPriceCents { get; set; }
         public int? TargetPriceCents { get; set; }
         public int Priority { get; set; }
+        public string? Notes { get; set; }
         public string Category { get; set; } = "All";
         public bool IsFavorite { get; set; }
         public List<string> Groups { get; set; } = [];
@@ -107,6 +108,7 @@ public sealed class BackupService
                 LowestPriceCents = item.LowestPriceCents,
                 TargetPriceCents = item.TargetPriceCents,
                 Priority = item.Priority,
+                Notes = item.Notes,
                 Category = item.Category.ToString(),
                 IsFavorite = item.IsFavorite,
                 Groups = itemGroupNames,
@@ -150,7 +152,7 @@ public sealed class BackupService
         var groupNameById = groups.ToDictionary(g => g.Id, g => g.Name);
 
         var sb = new StringBuilder();
-        sb.AppendLine("Title,Shop,Category,Priority,CurrentPrice,OriginalPrice,DiscountPercent,LowestPrice,TargetPrice,Currency,Favorite,Groups,Url");
+        sb.AppendLine("Title,Shop,Category,Priority,CurrentPrice,OriginalPrice,DiscountPercent,LowestPrice,TargetPrice,Currency,Favorite,Groups,Notes,Url");
 
         foreach (var item in items)
         {
@@ -171,6 +173,7 @@ public sealed class BackupService
                 CsvEscape(item.Currency),
                 item.IsFavorite ? "true" : "false",
                 CsvEscape(gNames),
+                CsvEscape(item.Notes),
                 CsvEscape(item.Url)));
         }
 
@@ -251,6 +254,11 @@ public sealed class BackupService
                 if (bi.Priority is >= 1 and <= 5)
                 {
                     await repo.SetItemPriorityAsync(itemId, bi.Priority, ct);
+                }
+
+                if (!string.IsNullOrWhiteSpace(bi.Notes))
+                {
+                    await repo.SetItemNotesAsync(itemId, bi.Notes, ct);
                 }
 
                 importedItems++;

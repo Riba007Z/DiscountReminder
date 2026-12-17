@@ -67,6 +67,7 @@ public sealed class BackupAndUpdateTests : IDisposable
         await _srcRepo.SetItemFavoriteAsync(itemId, true);
         await _srcRepo.SetItemTargetPriceAsync(itemId, 49900);
         await _srcRepo.SetItemPriorityAsync(itemId, 5);
+        await _srcRepo.SetItemNotesAsync(itemId, "Size 178cm");
         await _srcRepo.UpsertDailyPriceAsync(itemId, new DateOnly(2026, 12, 16), 54900, 59900, now);
 
         var group = await _srcRepo.CreateGroupAsync("Ski Gear");
@@ -93,6 +94,7 @@ public sealed class BackupAndUpdateTests : IDisposable
         Assert.Equal(49900, restored.TargetPriceCents);
         Assert.Equal(5, restored.Priority);
         Assert.Equal("#EF4444", restored.PriorityColorHex);
+        Assert.Equal("Size 178cm", restored.Notes);
 
         var restoredHistory = await _dstRepo.GetPriceHistoryAsync(restored.Id);
         Assert.Single(restoredHistory);
@@ -125,6 +127,15 @@ public sealed class BackupAndUpdateTests : IDisposable
 
         var overpriced = PriceStatsCalculator.Compute(baseItem with { CurrentPriceCents = 11000 }, history, new DateOnly(2026, 12, 17));
         Assert.Equal(DealVerdictKind.AboveAverage, overpriced.Verdict);
+    }
+
+    [Fact]
+    public void MinDropThreshold_FiltersTinyDropsAndAllowsQualifyingDrops()
+    {
+        Assert.True(PriceCheckService.MeetsMinDropThreshold(10000, 9900, 0));   // Any drop
+        Assert.False(PriceCheckService.MeetsMinDropThreshold(10000, 9500, 10)); // 5% < 10%
+        Assert.True(PriceCheckService.MeetsMinDropThreshold(10000, 9000, 10));  // 10% >= 10%
+        Assert.True(PriceCheckService.MeetsMinDropThreshold(10000, 8200, 15));  // 18% >= 15%
     }
 
     public void Dispose()

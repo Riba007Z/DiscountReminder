@@ -462,6 +462,7 @@
                                                         <ColumnDefinition Width="*" />
                                                         <ColumnDefinition Width="Auto" />
                                                         <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="Auto" />
                                                     </Grid.ColumnDefinitions>
                                                     <Button Grid.Column="0"
                                                             Command="{Binding ToggleExpandedCommand}"
@@ -508,7 +509,7 @@
 
                                                     <!-- Inline Rename Box -->
                                                     <Grid Grid.Column="0"
-                                                          Grid.ColumnSpan="3"
+                                                          Grid.ColumnSpan="4"
                                                           Margin="4,3"
                                                           Visibility="{Binding IsEditingName, Converter={StaticResource BoolToVis}}">
                                                         <Grid.ColumnDefinitions>
@@ -545,6 +546,19 @@
                                                     </Grid>
 
                                                     <Button Grid.Column="1"
+                                                            Command="{Binding DataContext.ExportGroupCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                            CommandParameter="{Binding}"
+                                                            Visibility="{Binding IsEditingName, Converter={StaticResource BoolToVis}, ConverterParameter=Invert}"
+                                                            ToolTip="Export / share this group (.json)"
+                                                            Background="Transparent"
+                                                            BorderThickness="0"
+                                                            Padding="4,3"
+                                                            Opacity="0.5"
+                                                            Cursor="Hand">
+                                                        <ui:SymbolIcon Symbol="Share24" FontSize="11.5" />
+                                                    </Button>
+
+                                                    <Button Grid.Column="2"
                                                             Command="{Binding BeginRenameCommand}"
                                                             Visibility="{Binding IsEditingName, Converter={StaticResource BoolToVis}, ConverterParameter=Invert}"
                                                             ToolTip="Rename group"
@@ -556,7 +570,7 @@
                                                         <ui:SymbolIcon Symbol="Edit24" FontSize="11.5" />
                                                     </Button>
 
-                                                    <Button Grid.Column="2"
+                                                    <Button Grid.Column="3"
                                                             Command="{Binding DataContext.DeleteGroupCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                                             CommandParameter="{Binding}"
                                                             Visibility="{Binding IsEditingName, Converter={StaticResource BoolToVis}, ConverterParameter=Invert}"
@@ -1028,12 +1042,59 @@
                                     </Border>
 
                                     <StackPanel Grid.Column="1" Margin="12,0,0,0">
-                                        <TextBlock Text="{Binding SelectedItem.Title}"
-                                                   FontSize="14.5"
-                                                   FontWeight="SemiBold"
-                                                   TextWrapping="Wrap"
-                                                   MaxHeight="44"
-                                                   TextTrimming="CharacterEllipsis" />
+                                        <!-- Clickable / Editable Product Title -->
+                                        <Grid Visibility="{Binding IsEditingSelectedTitle, Converter={StaticResource BoolToVis}, ConverterParameter=Invert}">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <Button Grid.Column="0"
+                                                    Command="{Binding BeginEditSelectedTitleCommand}"
+                                                    ToolTip="Click to rename item"
+                                                    HorizontalContentAlignment="Left"
+                                                    Background="Transparent"
+                                                    BorderThickness="0"
+                                                    Padding="0"
+                                                    Cursor="Hand">
+                                                <TextBlock Text="{Binding SelectedItem.Title}"
+                                                           FontSize="14.5"
+                                                           FontWeight="SemiBold"
+                                                           TextWrapping="Wrap"
+                                                           MaxHeight="44"
+                                                           TextTrimming="CharacterEllipsis" />
+                                            </Button>
+                                            <Button Grid.Column="1"
+                                                    Command="{Binding BeginEditSelectedTitleCommand}"
+                                                    ToolTip="Rename item"
+                                                    Background="Transparent"
+                                                    BorderThickness="0"
+                                                    Padding="4,2"
+                                                    Opacity="0.5"
+                                                    VerticalAlignment="Top"
+                                                    Cursor="Hand">
+                                                <ui:SymbolIcon Symbol="Edit24" FontSize="12" />
+                                            </Button>
+                                        </Grid>
+
+                                        <Grid Visibility="{Binding IsEditingSelectedTitle, Converter={StaticResource BoolToVis}}" Margin="0,0,0,4">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <ui:TextBox Grid.Column="0"
+                                                        Text="{Binding EditSelectedTitleText, UpdateSourceTrigger=PropertyChanged}"
+                                                        FontSize="13"
+                                                        Padding="6,4"
+                                                        Margin="0,0,4,0">
+                                                <ui:TextBox.InputBindings>
+                                                    <KeyBinding Key="Return" Command="{Binding CommitEditSelectedTitleCommand}" />
+                                                    <KeyBinding Key="Escape" Command="{Binding CancelEditSelectedTitleCommand}" />
+                                                </ui:TextBox.InputBindings>
+                                            </ui:TextBox>
+                                            <ui:Button Grid.Column="1" Content="✓" Command="{Binding CommitEditSelectedTitleCommand}" Appearance="Primary" FontSize="11.5" Padding="7,4" Margin="0,0,3,0" />
+                                            <ui:Button Grid.Column="2" Content="×" Command="{Binding CancelEditSelectedTitleCommand}" Appearance="Transparent" FontSize="11.5" Padding="6,4" />
+                                        </Grid>
 
                                         <StackPanel Orientation="Horizontal" Margin="0,4,0,8">
                                             <TextBlock Text="{Binding SelectedItem.ShopId}" FontSize="11.5" Opacity="0.65" />
@@ -1114,6 +1175,30 @@
                                                        Margin="7,0,0,0"
                                                        Visibility="{Binding SelectedItem.HasPriority, Converter={StaticResource BoolToVis}}" />
                                         </StackPanel>
+
+                                        <!-- Compact Custom Note per Item -->
+                                        <Grid Margin="0,7,0,0">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <ui:TextBox Grid.Column="0"
+                                                        Text="{Binding SelectedItemNotes, UpdateSourceTrigger=PropertyChanged}"
+                                                        PlaceholderText="Add note (size, gift idea, wait for sale)..."
+                                                        FontSize="11.5"
+                                                        Padding="7,4"
+                                                        Margin="0,0,5,0">
+                                                <ui:TextBox.InputBindings>
+                                                    <KeyBinding Key="Return" Command="{Binding SaveItemNotesCommand}" />
+                                                </ui:TextBox.InputBindings>
+                                            </ui:TextBox>
+                                            <ui:Button Grid.Column="1"
+                                                       Content="Save"
+                                                       Command="{Binding SaveItemNotesCommand}"
+                                                       Appearance="Secondary"
+                                                       FontSize="11"
+                                                       Padding="8,4" />
+                                        </Grid>
 
                                         <!-- Last Error Banner + Browser Refresh Fallback -->
                                         <StackPanel Margin="0,6,0,0"
@@ -1893,6 +1978,11 @@
                     <ui:ToggleSwitch Content="Historical low alerts only"
                                      IsChecked="{Binding HistoricalLowOnly}"
                                      Margin="0,0,0,10" />
+
+                    <TextBlock Text="Min price drop to alert (% · 0 = any drop)" FontSize="12" Opacity="0.75" Margin="0,0,0,4" />
+                    <ComboBox ItemsSource="{Binding AvailableMinDropPercents}"
+                              SelectedItem="{Binding SelectedMinDropPercent}"
+                              Margin="0,0,0,10" />
 
                     <ui:ToggleSwitch Content="Manual browser capture mode"
                                      ToolTip="When off, browser capture auto-reads and saves prices on your check interval (unless a site asks for human verification)."

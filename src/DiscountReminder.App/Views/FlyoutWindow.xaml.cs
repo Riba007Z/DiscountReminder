@@ -98,6 +98,29 @@ public partial class FlyoutWindow : FluentWindow
                 _viewModel.UndoCommand.Execute(null);
                 e.Handled = true;
             }
+            return;
+        }
+
+        // Keyboard navigation (Up/Down/Delete) when not typing inside a TextBox
+        if (Keyboard.FocusedElement is System.Windows.Controls.TextBox or System.Windows.Controls.ComboBox)
+        {
+            return;
+        }
+
+        if (e.Key == Key.Down)
+        {
+            _viewModel.SelectAdjacentItem(1);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Up)
+        {
+            _viewModel.SelectAdjacentItem(-1);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Delete && _viewModel.SelectedItem is not null)
+        {
+            _viewModel.RemoveSelectedCommand.Execute(null);
+            e.Handled = true;
         }
     }
 

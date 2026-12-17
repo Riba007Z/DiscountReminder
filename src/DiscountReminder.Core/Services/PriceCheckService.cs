@@ -236,7 +236,8 @@ public sealed class PriceCheckService
         else if (!settings.HistoricalLowOnly
                  && previousPrice.HasValue
                  && newPrice < previousPrice.Value
-                 && newPrice != lastNotifiedPrice)
+                 && newPrice != lastNotifiedPrice
+                 && MeetsMinDropThreshold(previousPrice.Value, newPrice, settings.MinDropPercent))
         {
             alertKind = NotificationKind.PriceDrop;
             alertOldPrice = previousPrice.Value;
@@ -519,7 +520,8 @@ public sealed class PriceCheckService
         else if (!settings.HistoricalLowOnly
                  && previousPrice.HasValue
                  && newPrice < previousPrice.Value
-                 && newPrice != lastNotifiedPrice)
+                 && newPrice != lastNotifiedPrice
+                 && MeetsMinDropThreshold(previousPrice.Value, newPrice, settings.MinDropPercent))
         {
             alertKind = NotificationKind.PriceDrop;
             alertOldPrice = previousPrice.Value;
@@ -615,5 +617,13 @@ public sealed class PriceCheckService
                 }
             }
         }
+    }
+
+    public static bool MeetsMinDropThreshold(int previousPriceCents, int newPriceCents, int minDropPercent)
+    {
+        if (minDropPercent <= 0) return true;
+        if (previousPriceCents <= 0 || newPriceCents >= previousPriceCents) return false;
+        var dropPct = (previousPriceCents - newPriceCents) * 100.0 / previousPriceCents;
+        return dropPct >= minDropPercent;
     }
 }

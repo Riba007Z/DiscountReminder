@@ -358,8 +358,11 @@ public sealed class DiscountRepository
         var sortOption = dict.TryGetValue("sort_option", out var sv) && Enum.TryParse<WishlistSortOption>(sv, true, out var parsedSort)
             ? parsedSort
             : WishlistSortOption.RecentlyAdded;
+        var minDrop = dict.TryGetValue("min_drop_percent", out var mdv) && int.TryParse(mdv, CultureInfo.InvariantCulture, out var parsedMd) && parsedMd is >= 0 and <= 90
+            ? parsedMd
+            : 0;
 
-        return new AppSettings(interval, theme, historicalLowOnly, regionCode, manualBrowser, maxResults, sortOption);
+        return new AppSettings(interval, theme, historicalLowOnly, regionCode, manualBrowser, maxResults, sortOption, minDrop);
     }
 
     public async Task SaveSortOptionAsync(WishlistSortOption sortOption, CancellationToken ct = default)
@@ -386,6 +389,7 @@ public sealed class DiscountRepository
         await UpsertSettingAsync(conn, tx, "manual_browser_capture", settings.ManualBrowserCapture ? "true" : "false", ct);
         await UpsertSettingAsync(conn, tx, "max_results_count", Math.Clamp(settings.MaxResultsCount, 5, 100).ToString(CultureInfo.InvariantCulture), ct);
         await UpsertSettingAsync(conn, tx, "sort_option", settings.SortOption.ToString(), ct);
+        await UpsertSettingAsync(conn, tx, "min_drop_percent", Math.Clamp(settings.MinDropPercent, 0, 90).ToString(CultureInfo.InvariantCulture), ct);
 
         await tx.CommitAsync(ct);
     }
@@ -435,6 +439,29 @@ public sealed class DiscountRepository
         await using var cmd = conn.CreateCommand();
         cmd.CommandText = "UPDATE tracked_items SET priority = $priority WHERE id = $id;";
         cmd.Parameters.AddWithValue("$priority", clamped);
+        cmd.Parameters.AddWithValue("$id", itemId);
+        await cmd.ExecuteNonQueryAsync(ct);
+    }
+
+    public async Task SetItemNotesAsync(long itemId, string? notes, CancellationToken ct = default)
+    {
+        var cleaned = string.IsNullOrWhiteSpace(notes) ? null : notes.Trim();
+        await using var conn = await OpenConnectionAsync(ct);
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = "UPDATE tracked_items SET notes = $notes WHERE id = $id;";
+        cmd.Parameters.AddWithValue("$notes", (object?)cleaned ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$id", itemId);
+        await cmd.ExecuteNonQueryAsync(ct);
+    }
+
+    public async Task SetItemTitleAsync(long itemId, string title, CancellationToken ct = default)
+    {
+        var cleaned = title.Trim();
+        if (string.IsNullOrWhiteSpace(cleaned)) return;
+        await using var conn = await OpenConnectionAsync(ct);
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = "UPDATE tracked_items SET title = $title WHERE id = $id;";
+        cmd.Parameters.AddWithValue("$title", cleaned);
         cmd.Parameters.AddWithValue("$id", itemId);
         await cmd.ExecuteNonQueryAsync(ct);
     }
@@ -726,6 +753,7 @@ public sealed class DiscountRepository
         long? groupId = null;
         int? targetPriceCents = null;
         var priority = 0;
+        string? notes = null;
 
         for (var i = 15; i < reader.FieldCount; i++)
         {
@@ -745,6 +773,10 @@ public sealed class DiscountRepository
             else if (string.Equals(col, "priority", StringComparison.OrdinalIgnoreCase) && !reader.IsDBNull(i))
             {
                 priority = Math.Clamp(reader.GetInt32(i), 0, 5);
+            }
+            else if (string.Equals(col, "notes", StringComparison.OrdinalIgnoreCase) && !reader.IsDBNull(i))
+            {
+                notes = reader.GetString(i);
             }
         }
 
@@ -770,6 +802,7 @@ public sealed class DiscountRepository
             IsFavorite: isFav,
             GroupId: groupId,
             TargetPriceCents: targetPriceCents,
-            Priority: priority);
+            Priority: priority,
+            Notes: notes);
     }
 }

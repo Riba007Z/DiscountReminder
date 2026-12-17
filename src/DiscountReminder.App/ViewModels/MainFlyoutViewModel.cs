@@ -112,6 +112,7 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
     ];
 
     public IReadOnlyList<int> AvailableIntervals { get; } = [24, 12, 6];
+    public IReadOnlyList<int> AvailableMinDropPercents { get; } = [0, 5, 10, 15, 20];
     public IReadOnlyList<string> AvailableRegions => RegionalComparisonCatalog.AvailableRegions;
     public IReadOnlyList<ProductCategory> AvailableCategories { get; } =
     [
@@ -204,6 +205,9 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
 
     [ObservableProperty]
     private int _selectedMaxResults = 5;
+
+    [ObservableProperty]
+    private int _selectedMinDropPercent;
 
     [ObservableProperty]
     private string _selectedRegion = "Auto";
@@ -334,6 +338,15 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
     [ObservableProperty]
     private string _selectedChartRange = "All";
 
+    [ObservableProperty]
+    private string _selectedItemNotes = string.Empty;
+
+    [ObservableProperty]
+    private bool _isEditingSelectedTitle;
+
+    [ObservableProperty]
+    private string _editSelectedTitleText = string.Empty;
+
     public string CurrentAppVersionText
     {
         get
@@ -355,7 +368,9 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
     {
         IsItemGroupsPopoverOpen = false;
         IsPlacingAlertOnGraph = false;
+        IsEditingSelectedTitle = false;
         HoverAlertPriceText = null;
+        SelectedItemNotes = value?.Notes ?? string.Empty;
         TargetPriceInput = value?.TargetPriceCents.HasValue == true
             ? (value.TargetPriceCents.Value / 100.0m).ToString("0.##", CultureInfo.InvariantCulture)
             : string.Empty;
@@ -382,6 +397,120 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
     partial void OnFilterOnSaleOnlyChanged(bool value)
     {
         RebuildSidebarCollections();
+    }
+
+    [RelayCommand]
+    private void BeginEditSelectedTitle()
+    {
+        if (SelectedItem is null) return;
+        EditSelectedTitleText = SelectedItem.Title;
+        IsEditingSelectedTitle = true;
+    }
+
+    [RelayCommand]
+    private void CancelEditSelectedTitle()
+    {
+        IsEditingSelectedTitle = false;
+        EditSelectedTitleText = string.Empty;
+    }
+
+    [RelayCommand]
+    private async Task CommitEditSelectedTitleAsync()
+    {
+        if (SelectedItem is null) return;
+        var item = SelectedItem;
+        var oldTitle = item.Title;
+        var newTitle = EditSelectedTitleText.Trim();
+        IsEditingSelectedTitle = false;
+
+        if (string.IsNullOrWhiteSpace(newTitle) || string.Equals(oldTitle, newTitle, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        await _repo.SetItemTitleAsync(item.Id, newTitle);
+        PushUndo($"Renamed \"{ShortTitle(oldTitle)}\"", async () =>
+        {
+            await _repo.SetItemTitleAsync(item.Id, oldTitle);
+            await LoadAsync();
+        });
+        await LoadAsync();
+    }
+
+    [RelayCommand]
+    private async Task SaveItemNotesAsync()
+    {
+        if (SelectedItem is null) return;
+        var item = SelectedItem;
+        var oldNotes = item.Notes;
+        var newNotes = string.IsNullOrWhiteSpace(SelectedItemNotes) ? null : SelectedItemNotes.Trim();
+
+        if (string.Equals(oldNotes, newNotes, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        await _repo.SetItemNotesAsync(item.Id, newNotes);
+        PushUndo(newNotes is null ? $"Cleared note on \"{ShortTitle(item.Title)}\"" : $"Saved note on \"{ShortTitle(item.Title)}\"", async () =>
+        {
+            await _repo.SetItemNotesAsync(item.Id, oldNotes);
+            await LoadAsync();
+        });
+        await LoadAsync();
+    }
+
+    [RelayCommand]
+    private async Task ExportGroupAsync(SidebarGroupViewModel? groupVm)
+    {
+        if (groupVm is null) return;
+
+        var safeName = string.Join('_', groupVm.Name.Split(Path.GetInvalidFileNameChars(), StringSplitOptions.RemoveEmptyEntries));
+        if (string.IsNullOrWhiteSpace(safeName)) safeName = "Group";
+
+        var dlg = new Microsoft.Win32.SaveFileDialog
+        {
+            Title = $"Export Group \"{groupVm.Name}\" (JSON)",
+            Filter = "JSON Group Backup (*.json)|*.json",
+            FileName = $"DiscountReminder-{safeName}.json"
+        };
+
+        if (dlg.ShowDialog() != true) return;
+
+        var json = await BackupService.ExportJsonAsync(_repo, onlyGroupId: groupVm.GroupId);
+        await File.WriteAllTextAsync(dlg.FileName, json, new UTF8Encoding(false));
+        UndoBannerText = $"Exported group \"{groupVm.Name}\" ({groupVm.ItemCount} items).";
+        IsUndoBannerVisible = true;
+    }
+
+    public void SelectAdjacentItem(int delta)
+    {
+        var visible = new List<TrackedItem>();
+        var seen = new HashSet<long>();
+        foreach (var f in FavoriteItems)
+        {
+            if (seen.Add(f.Id)) visible.Add(f);
+        }
+        foreach (var g in SidebarGroups)
+        {
+            if (!g.IsExpanded) continue;
+            foreach (var gi in g.Items)
+            {
+                if (seen.Add(gi.Id)) visible.Add(gi);
+            }
+        }
+        foreach (var u in UngroupedItems)
+        {
+            if (seen.Add(u.Id)) visible.Add(u);
+        }
+
+        if (visible.Count == 0) return;
+
+        var idx = SelectedItem is null ? -1 : visible.FindIndex(i => i.Id == SelectedItem.Id);
+        var nextIdx = idx < 0
+            ? (delta > 0 ? 0 : visible.Count - 1)
+            : (idx + delta + visible.Count) % visible.Count;
+
+        SelectedItem = visible[nextIdx];
     }
 
     [RelayCommand]
@@ -520,6 +649,7 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
         {
             SelectedIntervalHours = settings.CheckIntervalHours;
             SelectedMaxResults = settings.MaxResultsCount;
+            SelectedMinDropPercent = settings.MinDropPercent;
             SelectedRegion = settings.RegionCode;
             SelectedTheme = settings.Theme;
             HistoricalLowOnly = settings.HistoricalLowOnly;
@@ -888,6 +1018,11 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
             if (item.Priority is >= 1 and <= 5)
             {
                 await _repo.SetItemPriorityAsync(restoredId, item.Priority);
+            }
+
+            if (!string.IsNullOrWhiteSpace(item.Notes))
+            {
+                await _repo.SetItemNotesAsync(restoredId, item.Notes);
             }
 
             foreach (var h in history)
@@ -1425,7 +1560,7 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
     [RelayCommand]
     private async Task SaveSettingsAsync()
     {
-        var updated = new AppSettings(SelectedIntervalHours, SelectedTheme, HistoricalLowOnly, SelectedRegion, ManualBrowserCapture, SelectedMaxResults, SelectedSortOption);
+        var updated = new AppSettings(SelectedIntervalHours, SelectedTheme, HistoricalLowOnly, SelectedRegion, ManualBrowserCapture, SelectedMaxResults, SelectedSortOption, SelectedMinDropPercent);
         await _repo.SaveSettingsAsync(updated);
         _startupService.SetEnabled(StartWithWindows);
         ThemeChanged?.Invoke(SelectedTheme);

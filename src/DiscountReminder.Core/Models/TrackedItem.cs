@@ -20,7 +20,8 @@ public sealed record TrackedItem(
     bool IsFavorite = false,
     long? GroupId = null,
     int? TargetPriceCents = null,
-    int Priority = 0)
+    int Priority = 0,
+    string? Notes = null)
 {
     public bool IsAtHistoricalLow =>
         CurrentPriceCents.HasValue &&
@@ -34,6 +35,7 @@ public sealed record TrackedItem(
 
     public bool HasTargetPrice => TargetPriceCents.HasValue && TargetPriceCents.Value > 0;
     public bool HasPriority => Priority is >= 1 and <= 5;
+    public bool HasNotes => !string.IsNullOrWhiteSpace(Notes);
 
     public string PriorityColorHex => Priority switch
     {

@@ -14,7 +14,8 @@ public sealed record AppSettings(
     string RegionCode = "Auto",
     bool ManualBrowserCapture = false,
     int MaxResultsCount = 5,
-    WishlistSortOption SortOption = WishlistSortOption.RecentlyAdded)
+    WishlistSortOption SortOption = WishlistSortOption.RecentlyAdded,
+    int MinDropPercent = 0)
 {
-    public static AppSettings Default => new(24, AppThemePreference.System, false, "Auto", false, 5, WishlistSortOption.RecentlyAdded);
+    public static AppSettings Default => new(24, AppThemePreference.System, false, "Auto", false, 5, WishlistSortOption.RecentlyAdded, 0);
 }
