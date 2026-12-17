@@ -1459,7 +1459,7 @@
                     Visibility="{Binding IsSortMenuOpen, Converter={StaticResource BoolToVis}}"
                     HorizontalAlignment="Left"
                     VerticalAlignment="Top"
-                    Width="235"
+                    Width="195"
                     Margin="232,34,0,0"
                     CornerRadius="10"
                     Padding="6"
@@ -1608,11 +1608,11 @@
                     Visibility="{Binding IsSettingsOpen, Converter={StaticResource BoolToVis}}"
                     HorizontalAlignment="Right"
                     VerticalAlignment="Top"
-                    Width="285"
+                    Width="315"
                     MaxHeight="470"
                     Margin="0,6,12,0"
                     CornerRadius="10"
-                    Padding="14"
+                    Padding="14,14,6,14"
                     Background="{DynamicResource ApplicationBackgroundBrush}"
                     BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
                     BorderThickness="1">
@@ -1620,7 +1620,7 @@
                     <DropShadowEffect BlurRadius="18" ShadowDepth="4" Opacity="0.35" />
                 </Border.Effect>
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
-                    <StackPanel>
+                    <StackPanel Margin="0,0,14,0">
                         <TextBlock Text="Settings" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,12" />
 
                     <TextBlock Text="Check interval (hours)" FontSize="12" Opacity="0.75" Margin="0,0,0,4" />

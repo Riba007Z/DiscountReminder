@@ -93,8 +93,8 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
     public IReadOnlyList<SortOptionChoice> AvailableSortOptions { get; } =
     [
         new(WishlistSortOption.RecentlyAdded, "Recently Added"),
-        new(WishlistSortOption.PriorityHighToLow, "Priority: High → Low (Red → Green)"),
-        new(WishlistSortOption.PriorityLowToHigh, "Priority: Low → High (Green → Red)"),
+        new(WishlistSortOption.PriorityHighToLow, "Priority: High → Low"),
+        new(WishlistSortOption.PriorityLowToHigh, "Priority: Low → High"),
         new(WishlistSortOption.NameAsc, "Name (A → Z)"),
         new(WishlistSortOption.NameDesc, "Name (Z → A)"),
         new(WishlistSortOption.PriceLowToHigh, "Price (Low → High)"),
