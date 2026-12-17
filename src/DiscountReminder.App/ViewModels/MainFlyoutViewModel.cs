@@ -1809,7 +1809,9 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
 
         if (FilterOnSaleOnly)
         {
-            filtered = filtered.Where(i => i.IsDiscounted || i.IsAtHistoricalLow);
+            filtered = filtered.Where(i =>
+                i.IsDiscounted
+                || (i.TargetPriceCents.HasValue && i.CurrentPriceCents.HasValue && i.CurrentPriceCents.Value <= i.TargetPriceCents.Value));
         }
 
         var sortedAll = SortItems(filtered).ToList();
