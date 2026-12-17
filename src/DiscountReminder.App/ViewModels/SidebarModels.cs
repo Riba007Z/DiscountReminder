@@ -48,9 +48,29 @@ public sealed partial class SidebarGroupViewModel : ObservableObject
     [ObservableProperty]
     private bool _isExpanded;
 
+    [ObservableProperty]
+    private bool _isEditingName;
+
+    [ObservableProperty]
+    private string _editNameText = string.Empty;
+
     [RelayCommand]
     private void ToggleExpanded()
     {
         IsExpanded = !IsExpanded;
+    }
+
+    [RelayCommand]
+    private void BeginRename()
+    {
+        EditNameText = Name;
+        IsEditingName = true;
+    }
+
+    [RelayCommand]
+    private void CancelRename()
+    {
+        IsEditingName = false;
+        EditNameText = string.Empty;
     }
 }

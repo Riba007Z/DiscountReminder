@@ -355,8 +355,23 @@ public sealed class DiscountRepository
         var maxResults = dict.TryGetValue("max_results_count", out var mrv) && int.TryParse(mrv, CultureInfo.InvariantCulture, out var parsedMr) && parsedMr is >= 5 and <= 100
             ? parsedMr
             : 5;
+        var sortOption = dict.TryGetValue("sort_option", out var sv) && Enum.TryParse<WishlistSortOption>(sv, true, out var parsedSort)
+            ? parsedSort
+            : WishlistSortOption.RecentlyAdded;
 
-        return new AppSettings(interval, theme, historicalLowOnly, regionCode, manualBrowser, maxResults);
+        return new AppSettings(interval, theme, historicalLowOnly, regionCode, manualBrowser, maxResults, sortOption);
+    }
+
+    public async Task SaveSortOptionAsync(WishlistSortOption sortOption, CancellationToken ct = default)
+    {
+        await using var conn = await OpenConnectionAsync(ct);
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            INSERT INTO app_settings (key, value) VALUES ('sort_option', $value)
+            ON CONFLICT(key) DO UPDATE SET value = excluded.value;
+            """;
+        cmd.Parameters.AddWithValue("$value", sortOption.ToString());
+        await cmd.ExecuteNonQueryAsync(ct);
     }
 
     public async Task SaveSettingsAsync(AppSettings settings, CancellationToken ct = default)
@@ -370,6 +385,7 @@ public sealed class DiscountRepository
         await UpsertSettingAsync(conn, tx, "region_code", string.IsNullOrWhiteSpace(settings.RegionCode) ? "Auto" : settings.RegionCode.Trim(), ct);
         await UpsertSettingAsync(conn, tx, "manual_browser_capture", settings.ManualBrowserCapture ? "true" : "false", ct);
         await UpsertSettingAsync(conn, tx, "max_results_count", Math.Clamp(settings.MaxResultsCount, 5, 100).ToString(CultureInfo.InvariantCulture), ct);
+        await UpsertSettingAsync(conn, tx, "sort_option", settings.SortOption.ToString(), ct);
 
         await tx.CommitAsync(ct);
     }

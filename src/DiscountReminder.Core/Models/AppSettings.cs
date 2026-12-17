@@ -13,7 +13,8 @@ public sealed record AppSettings(
     bool HistoricalLowOnly,
     string RegionCode = "Auto",
     bool ManualBrowserCapture = false,
-    int MaxResultsCount = 5)
+    int MaxResultsCount = 5,
+    WishlistSortOption SortOption = WishlistSortOption.RecentlyAdded)
 {
-    public static AppSettings Default => new(24, AppThemePreference.System, false, "Auto", false, 5);
+    public static AppSettings Default => new(24, AppThemePreference.System, false, "Auto", false, 5, WishlistSortOption.RecentlyAdded);
 }

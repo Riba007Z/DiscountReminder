@@ -449,8 +449,25 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
         var items = await _repo.GetAllItemsAsync();
         var groups = await _repo.GetAllGroupsAsync();
         var memberships = await _repo.GetAllGroupMembershipsAsync();
+        var settings = await _repo.GetSettingsAsync();
         _cachedGroups = groups;
         _cachedGroupMemberships = memberships;
+
+        if (!IsSettingsOpen)
+        {
+            SelectedIntervalHours = settings.CheckIntervalHours;
+            SelectedMaxResults = settings.MaxResultsCount;
+            SelectedRegion = settings.RegionCode;
+            SelectedTheme = settings.Theme;
+            HistoricalLowOnly = settings.HistoricalLowOnly;
+            ManualBrowserCapture = settings.ManualBrowserCapture;
+            StartWithWindows = _startupService.IsEnabled();
+        }
+
+        if (SelectedSortOption != settings.SortOption)
+        {
+            SelectedSortOption = settings.SortOption;
+        }
 
         Items.Clear();
         foreach (var item in items)
@@ -473,18 +490,6 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
         }
 
         await ReloadNotificationsAsync();
-
-        if (!IsSettingsOpen)
-        {
-            var settings = await _repo.GetSettingsAsync();
-            SelectedIntervalHours = settings.CheckIntervalHours;
-            SelectedMaxResults = settings.MaxResultsCount;
-            SelectedRegion = settings.RegionCode;
-            SelectedTheme = settings.Theme;
-            HistoricalLowOnly = settings.HistoricalLowOnly;
-            ManualBrowserCapture = settings.ManualBrowserCapture;
-            StartWithWindows = _startupService.IsEnabled();
-        }
     }
 
     [RelayCommand]
@@ -1357,7 +1362,7 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
     [RelayCommand]
     private async Task SaveSettingsAsync()
     {
-        var updated = new AppSettings(SelectedIntervalHours, SelectedTheme, HistoricalLowOnly, SelectedRegion, ManualBrowserCapture, SelectedMaxResults);
+        var updated = new AppSettings(SelectedIntervalHours, SelectedTheme, HistoricalLowOnly, SelectedRegion, ManualBrowserCapture, SelectedMaxResults, SelectedSortOption);
         await _repo.SaveSettingsAsync(updated);
         _startupService.SetEnabled(StartWithWindows);
         ThemeChanged?.Invoke(SelectedTheme);
@@ -1571,11 +1576,12 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void SelectSortOption(SortOptionChoice? choice)
+    private async Task SelectSortOptionAsync(SortOptionChoice? choice)
     {
         if (choice is null) return;
         SelectedSortOption = choice.Option;
         IsSortMenuOpen = false;
+        await _repo.SaveSortOptionAsync(choice.Option);
     }
 
     [RelayCommand]
@@ -1657,6 +1663,35 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
         NewGroupName = string.Empty;
         IsNewGroupOpen = false;
         await LoadAsync();
+    }
+
+    [RelayCommand]
+    private async Task CommitGroupRenameAsync(SidebarGroupViewModel? groupVm)
+    {
+        if (groupVm is null) return;
+        var oldName = groupVm.Name;
+        var newName = groupVm.EditNameText.Trim();
+        groupVm.IsEditingName = false;
+
+        if (string.IsNullOrWhiteSpace(newName) || string.Equals(oldName, newName, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        try
+        {
+            await _repo.RenameGroupAsync(groupVm.GroupId, newName);
+            PushUndo($"Renamed group \"{oldName}\" → \"{newName}\"", async () =>
+            {
+                await _repo.RenameGroupAsync(groupVm.GroupId, oldName);
+                await LoadAsync();
+            });
+            await LoadAsync();
+        }
+        catch
+        {
+            StatusError = $"A group named \"{newName}\" already exists.";
+        }
     }
 
     [RelayCommand]

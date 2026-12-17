@@ -440,9 +440,11 @@
                                                     <Grid.ColumnDefinitions>
                                                         <ColumnDefinition Width="*" />
                                                         <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="Auto" />
                                                     </Grid.ColumnDefinitions>
                                                     <Button Grid.Column="0"
                                                             Command="{Binding ToggleExpandedCommand}"
+                                                            Visibility="{Binding IsEditingName, Converter={StaticResource BoolToVis}, ConverterParameter=Invert}"
                                                             HorizontalAlignment="Stretch"
                                                             HorizontalContentAlignment="Stretch"
                                                             Background="Transparent"
@@ -483,13 +485,64 @@
                                                         </Grid>
                                                     </Button>
 
+                                                    <!-- Inline Rename Box -->
+                                                    <Grid Grid.Column="0"
+                                                          Grid.ColumnSpan="3"
+                                                          Margin="4,3"
+                                                          Visibility="{Binding IsEditingName, Converter={StaticResource BoolToVis}}">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="Auto" />
+                                                            <ColumnDefinition Width="Auto" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <ui:TextBox Grid.Column="0"
+                                                                    Text="{Binding EditNameText, UpdateSourceTrigger=PropertyChanged}"
+                                                                    FontSize="11.5"
+                                                                    Padding="5,2"
+                                                                    Margin="0,0,4,0">
+                                                            <ui:TextBox.InputBindings>
+                                                                <KeyBinding Key="Return"
+                                                                            Command="{Binding DataContext.CommitGroupRenameCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                            CommandParameter="{Binding}" />
+                                                                <KeyBinding Key="Escape" Command="{Binding CancelRenameCommand}" />
+                                                            </ui:TextBox.InputBindings>
+                                                        </ui:TextBox>
+                                                        <ui:Button Grid.Column="1"
+                                                                   Content="✓"
+                                                                   Command="{Binding DataContext.CommitGroupRenameCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                   CommandParameter="{Binding}"
+                                                                   Appearance="Primary"
+                                                                   FontSize="11"
+                                                                   Padding="6,2"
+                                                                   Margin="0,0,2,0" />
+                                                        <ui:Button Grid.Column="2"
+                                                                   Content="×"
+                                                                   Command="{Binding CancelRenameCommand}"
+                                                                   Appearance="Transparent"
+                                                                   FontSize="11"
+                                                                   Padding="5,2" />
+                                                    </Grid>
+
                                                     <Button Grid.Column="1"
+                                                            Command="{Binding BeginRenameCommand}"
+                                                            Visibility="{Binding IsEditingName, Converter={StaticResource BoolToVis}, ConverterParameter=Invert}"
+                                                            ToolTip="Rename group"
+                                                            Background="Transparent"
+                                                            BorderThickness="0"
+                                                            Padding="4,3"
+                                                            Opacity="0.5"
+                                                            Cursor="Hand">
+                                                        <ui:SymbolIcon Symbol="Edit24" FontSize="11.5" />
+                                                    </Button>
+
+                                                    <Button Grid.Column="2"
                                                             Command="{Binding DataContext.DeleteGroupCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                                             CommandParameter="{Binding}"
+                                                            Visibility="{Binding IsEditingName, Converter={StaticResource BoolToVis}, ConverterParameter=Invert}"
                                                             ToolTip="Delete group (keeps items)"
                                                             Background="Transparent"
                                                             BorderThickness="0"
-                                                            Padding="5,3"
+                                                            Padding="4,3,5,3"
                                                             Opacity="0.5"
                                                             Cursor="Hand">
                                                         <TextBlock Text="×" FontSize="13" />
