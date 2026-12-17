@@ -66,6 +66,7 @@ public sealed class BackupAndUpdateTests : IDisposable
 
         await _srcRepo.SetItemFavoriteAsync(itemId, true);
         await _srcRepo.SetItemTargetPriceAsync(itemId, 49900);
+        await _srcRepo.SetItemPriorityAsync(itemId, 5);
         await _srcRepo.UpsertDailyPriceAsync(itemId, new DateOnly(2026, 12, 16), 54900, 59900, now);
 
         var group = await _srcRepo.CreateGroupAsync("Ski Gear");
@@ -90,6 +91,8 @@ public sealed class BackupAndUpdateTests : IDisposable
         var restored = restoredItems[0];
         Assert.True(restored.IsFavorite);
         Assert.Equal(49900, restored.TargetPriceCents);
+        Assert.Equal(5, restored.Priority);
+        Assert.Equal("#EF4444", restored.PriorityColorHex);
 
         var restoredHistory = await _dstRepo.GetPriceHistoryAsync(restored.Id);
         Assert.Single(restoredHistory);

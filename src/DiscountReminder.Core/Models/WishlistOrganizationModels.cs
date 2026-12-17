@@ -29,6 +29,8 @@ public sealed record SourcePricePoint(
 public enum WishlistSortOption
 {
     RecentlyAdded,
+    PriorityHighToLow,
+    PriorityLowToHigh,
     NameAsc,
     NameDesc,
     PriceLowToHigh,

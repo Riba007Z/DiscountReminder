@@ -93,6 +93,8 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
     public IReadOnlyList<SortOptionChoice> AvailableSortOptions { get; } =
     [
         new(WishlistSortOption.RecentlyAdded, "Recently Added"),
+        new(WishlistSortOption.PriorityHighToLow, "Priority (High → Low)"),
+        new(WishlistSortOption.PriorityLowToHigh, "Priority (Low → High)"),
         new(WishlistSortOption.NameAsc, "Name (A → Z)"),
         new(WishlistSortOption.NameDesc, "Name (Z → A)"),
         new(WishlistSortOption.PriceLowToHigh, "Price (Low → High)"),
@@ -765,6 +767,16 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
             if (item.IsFavorite)
             {
                 await _repo.SetItemFavoriteAsync(restoredId, true);
+            }
+
+            if (item.TargetPriceCents.HasValue && item.TargetPriceCents.Value > 0)
+            {
+                await _repo.SetItemTargetPriceAsync(restoredId, item.TargetPriceCents.Value);
+            }
+
+            if (item.Priority is >= 1 and <= 5)
+            {
+                await _repo.SetItemPriorityAsync(restoredId, item.Priority);
             }
 
             foreach (var h in history)
@@ -1530,6 +1542,34 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
     }
 
     [RelayCommand]
+    private async Task SetPriorityAsync(string? levelText)
+    {
+        if (SelectedItem is null || !int.TryParse(levelText, CultureInfo.InvariantCulture, out var clickedLevel))
+        {
+            return;
+        }
+
+        var item = SelectedItem;
+        var oldPriority = item.Priority;
+        // Clicking the already-active priority level clears it back to 0 (None)
+        var newPriority = oldPriority == clickedLevel ? 0 : Math.Clamp(clickedLevel, 0, 5);
+
+        await _repo.SetItemPriorityAsync(item.Id, newPriority);
+
+        PushUndo(
+            newPriority > 0
+                ? $"Priority {newPriority}/5 on \"{ShortTitle(item.Title)}\""
+                : $"Cleared priority on \"{ShortTitle(item.Title)}\"",
+            async () =>
+            {
+                await _repo.SetItemPriorityAsync(item.Id, oldPriority);
+                await LoadAsync();
+            });
+
+        await LoadAsync();
+    }
+
+    [RelayCommand]
     private async Task ToggleFavoriteAsync(TrackedItem? item)
     {
         var target = item ?? SelectedItem;
@@ -1751,6 +1791,8 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
     private IEnumerable<TrackedItem> SortItems(IEnumerable<TrackedItem> source) =>
         SelectedSortOption switch
         {
+            WishlistSortOption.PriorityHighToLow => source.OrderByDescending(i => i.Priority).ThenBy(i => i.Title, StringComparer.OrdinalIgnoreCase),
+            WishlistSortOption.PriorityLowToHigh => source.OrderBy(i => i.Priority == 0 ? int.MaxValue : i.Priority).ThenBy(i => i.Title, StringComparer.OrdinalIgnoreCase),
             WishlistSortOption.NameAsc => source.OrderBy(i => i.Title, StringComparer.OrdinalIgnoreCase),
             WishlistSortOption.NameDesc => source.OrderByDescending(i => i.Title, StringComparer.OrdinalIgnoreCase),
             WishlistSortOption.PriceLowToHigh => source.OrderBy(i => i.CurrentPriceCents ?? int.MaxValue).ThenBy(i => i.Title, StringComparer.OrdinalIgnoreCase),

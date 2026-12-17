@@ -412,6 +412,17 @@ public sealed class DiscountRepository
         await cmd.ExecuteNonQueryAsync(ct);
     }
 
+    public async Task SetItemPriorityAsync(long itemId, int priority, CancellationToken ct = default)
+    {
+        var clamped = Math.Clamp(priority, 0, 5);
+        await using var conn = await OpenConnectionAsync(ct);
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = "UPDATE tracked_items SET priority = $priority WHERE id = $id;";
+        cmd.Parameters.AddWithValue("$priority", clamped);
+        cmd.Parameters.AddWithValue("$id", itemId);
+        await cmd.ExecuteNonQueryAsync(ct);
+    }
+
     public async Task SetItemGroupAsync(long itemId, long? groupId, CancellationToken ct = default)
     {
         await using var conn = await OpenConnectionAsync(ct);
@@ -698,6 +709,7 @@ public sealed class DiscountRepository
         var isFav = false;
         long? groupId = null;
         int? targetPriceCents = null;
+        var priority = 0;
 
         for (var i = 15; i < reader.FieldCount; i++)
         {
@@ -713,6 +725,10 @@ public sealed class DiscountRepository
             else if (string.Equals(col, "target_price_cents", StringComparison.OrdinalIgnoreCase) && !reader.IsDBNull(i))
             {
                 targetPriceCents = reader.GetInt32(i);
+            }
+            else if (string.Equals(col, "priority", StringComparison.OrdinalIgnoreCase) && !reader.IsDBNull(i))
+            {
+                priority = Math.Clamp(reader.GetInt32(i), 0, 5);
             }
         }
 
@@ -737,6 +753,7 @@ public sealed class DiscountRepository
                 : ProductCategory.All,
             IsFavorite: isFav,
             GroupId: groupId,
-            TargetPriceCents: targetPriceCents);
+            TargetPriceCents: targetPriceCents,
+            Priority: priority);
     }
 }
