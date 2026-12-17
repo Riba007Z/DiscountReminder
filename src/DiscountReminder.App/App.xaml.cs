@@ -76,6 +76,8 @@ public partial class App : Application
 
         var scheduler = _services.GetRequiredService<DailyCheckScheduler>();
         scheduler.Start();
+        var bridge = _services.GetRequiredService<LocalExtensionBridge>();
+        bridge.Start();
         _ = vm.CheckForUpdatesSilentAsync();
 
         var startMinimized = e.Args.Any(a => string.Equals(a, "--minimized", StringComparison.OrdinalIgnoreCase));
@@ -111,6 +113,7 @@ public partial class App : Application
         services.AddSingleton<DailyCheckScheduler>();
         services.AddSingleton<StartupRegistrationService>();
         services.AddSingleton<GitHubUpdateService>();
+        services.AddSingleton<LocalExtensionBridge>();
         services.AddSingleton<MainFlyoutViewModel>();
         services.AddSingleton<FlyoutWindow>();
     }

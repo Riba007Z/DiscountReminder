@@ -316,6 +316,21 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
     [ObservableProperty]
     private string? _backupStatusText;
 
+    [ObservableProperty]
+    private string _listFilterText = string.Empty;
+
+    [ObservableProperty]
+    private bool _filterOnSaleOnly;
+
+    [ObservableProperty]
+    private string _formattedFullListTotal = "0,00 €";
+
+    [ObservableProperty]
+    private string _fullListCountLabel = "Total (0)";
+
+    [ObservableProperty]
+    private PriceStatsSummary? _selectedPriceStats;
+
     public string CurrentAppVersionText
     {
         get
@@ -354,6 +369,34 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(ActiveSortLabel));
         RebuildSidebarCollections();
+    }
+
+    partial void OnListFilterTextChanged(string value)
+    {
+        RebuildSidebarCollections();
+    }
+
+    partial void OnFilterOnSaleOnlyChanged(bool value)
+    {
+        RebuildSidebarCollections();
+    }
+
+    [RelayCommand]
+    private void ToggleFilterOnSaleOnly()
+    {
+        FilterOnSaleOnly = !FilterOnSaleOnly;
+    }
+
+    public async Task SelectAndFocusItemByIdAsync(long itemId)
+    {
+        await LoadAsync();
+        var match = Items.FirstOrDefault(i => i.Id == itemId);
+        if (match is not null)
+        {
+            SelectedItem = match;
+        }
+        IsAddBarOpen = false;
+        RequestShowFlyout?.Invoke();
     }
 
     partial void OnSelectedSearchSortOptionChanged(SearchSortOption value)
@@ -1754,7 +1797,29 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
             _groupExpandedState[existing.GroupId] = existing.IsExpanded;
         }
 
-        var sortedAll = SortItems(Items).ToList();
+        var filtered = Items.AsEnumerable();
+        if (!string.IsNullOrWhiteSpace(ListFilterText))
+        {
+            var term = ListFilterText.Trim();
+            filtered = filtered.Where(i =>
+                i.Title.Contains(term, StringComparison.OrdinalIgnoreCase)
+                || i.ShopId.Contains(term, StringComparison.OrdinalIgnoreCase)
+                || i.Category.ToString().Contains(term, StringComparison.OrdinalIgnoreCase));
+        }
+
+        if (FilterOnSaleOnly)
+        {
+            filtered = filtered.Where(i => i.IsDiscounted || i.IsAtHistoricalLow);
+        }
+
+        var sortedAll = SortItems(filtered).ToList();
+
+        // Full deduplicated sum of all unique items currently shown (never double-counts items in multiple groups/favourites)
+        var fullSumEurCents = sortedAll
+            .Where(i => i.CurrentPriceCents.HasValue && i.CurrentPriceCents.Value > 0)
+            .Sum(i => CurrencyFormatter.ToApproxEurCents(i.CurrentPriceCents!.Value, i.Currency));
+        FormattedFullListTotal = CurrencyFormatter.FormatCents(fullSumEurCents, "EUR");
+        FullListCountLabel = sortedAll.Count == 1 ? "Total (1 item)" : $"Total ({sortedAll.Count} items)";
 
         FavoriteItems.Clear();
         foreach (var fav in sortedAll.Where(i => i.IsFavorite))
@@ -1844,6 +1909,7 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
             XAxes = [];
             YAxes = [];
             GraphLegendEntries.Clear();
+            SelectedPriceStats = null;
             HasMultipleHistoryPoints = false;
             return;
         }
@@ -1937,6 +2003,7 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
         HasMultipleHistoryPoints = maxPoints > 1;
         PriceSeries = allSeries.ToArray();
         ChartSections = BuildTargetPriceSections(item.TargetPriceCents, item.Currency);
+        SelectedPriceStats = PriceStatsCalculator.Compute(item, points);
 
         var labelPaint = new SolidColorPaint(new SKColor(156, 163, 175));
         var gridPaint = new SolidColorPaint(new SKColor(128, 128, 128, 40), 1);

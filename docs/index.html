@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DiscountReminder — Windows 11 System Tray Price Tracker</title>
+  <meta name="description" content="Track prices across global webshops, plot multi-store daily history graphs, set interactive target price alerts, and compare deals right from your Windows 11 taskbar." />
+  <style>
+    :root {
+      --bg: #0f1115;
+      --card: #171a21;
+      --border: #262b36;
+      --text: #f3f4f6;
+      --muted: #9ca3af;
+      --emerald: #10b981;
+      --blue: #3b82f6;
+      --amber: #f59e0b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at top right, #162436 0%, var(--bg) 45%);
+      color: var(--text);
+      line-height: 1.6;
+    }
+    .wrap { max-width: 980px; margin: 0 auto; padding: 36px 22px 72px; }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 56px;
+    }
+    .logo { font-size: 19px; font-weight: 700; color: var(--emerald); text-decoration: none; }
+    nav a { color: var(--muted); text-decoration: none; margin-left: 20px; font-size: 14px; }
+    nav a:hover { color: var(--text); }
+    .hero { text-align: center; max-width: 720px; margin: 0 auto 56px; }
+    .pill {
+      display: inline-block;
+      padding: 4px 12px;
+      border-radius: 999px;
+      background: rgba(16, 185, 129, 0.14);
+      color: var(--emerald);
+      font-size: 12.5px;
+      font-weight: 600;
+      margin-bottom: 14px;
+    }
+    h1 { font-size: clamp(32px, 5vw, 48px); line-height: 1.15; margin: 0 0 16px; letter-spacing: -0.02em; }
+    .sub { color: var(--muted); font-size: 17px; margin: 0 0 28px; }
+    .cta-row { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 12px 22px;
+      border-radius: 10px;
+      font-weight: 600;
+      font-size: 15px;
+      text-decoration: none;
+      transition: transform 0.12s ease, opacity 0.12s ease;
+    }
+    .btn:hover { transform: translateY(-1px); opacity: 0.94; }
+    .btn-primary { background: var(--emerald); color: #052e16; }
+    .btn-secondary { background: var(--card); color: var(--text); border: 1px solid var(--border); }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 16px;
+      margin-bottom: 56px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px;
+    }
+    .card h3 { margin: 0 0 8px; font-size: 16px; }
+    .card p { margin: 0; color: var(--muted); font-size: 14px; }
+    .section {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 24px;
+      margin-bottom: 20px;
+    }
+    .section h2 { margin: 0 0 10px; font-size: 19px; }
+    .section p { margin: 0 0 10px; color: var(--muted); font-size: 14.5px; }
+    footer {
+      text-align: center;
+      color: var(--muted);
+      font-size: 13px;
+      margin-top: 40px;
+    }
+    footer a { color: var(--emerald); text-decoration: none; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <a class="logo" href="#">DiscountReminder</a>
+      <nav>
+        <a href="#features">Features</a>
+        <a href="#privacy">Privacy</a>
+        <a href="https://github.com/Riba007Z/DiscountReminder">GitHub</a>
+      </nav>
+    </header>
+
+    <section class="hero">
+      <div class="pill">Free &amp; Open-Source · Windows 11</div>
+      <h1>Track prices from any webshop right in your taskbar.</h1>
+      <p class="sub">
+        Daily price history graphs, multi-store overlays, interactive stock-style target alerts,
+        custom groups with budget totals, and a 1-click Chrome/Edge companion extension — all stored locally on your PC.
+      </p>
+      <div class="cta-row">
+        <a class="btn btn-primary" href="https://github.com/Riba007Z/DiscountReminder/releases/latest">
+          Download for Windows (Installer)
+        </a>
+        <a class="btn btn-secondary" href="https://github.com/Riba007Z/DiscountReminder">
+          View Source on GitHub
+        </a>
+      </div>
+    </section>
+
+    <section id="features" class="grid">
+      <div class="card">
+        <h3>📈 Multi-Store Price Graphs</h3>
+        <p>Overlay prices from multiple stores on a single daily history chart with a color-coded legend, 30-day averages, and deal verdict badges.</p>
+      </div>
+      <div class="card">
+        <h3>🎯 Interactive Target Price Alerts</h3>
+        <p>Click or drag directly on the chart to place a target alert line — just like a trading terminal — and get Windows toast notifications the moment it hits.</p>
+      </div>
+      <div class="card">
+        <h3>🗂️ Groups, Priorities &amp; Budgets</h3>
+        <p>Organize items into drag-and-drop folders, pin favourites, set 1–5 color-coded priorities, and see per-group &amp; full list budget totals automatically.</p>
+      </div>
+      <div class="card">
+        <h3>🔍 New &amp; Used Marketplace Search</h3>
+        <p>Search by product name or URL across global retail stores and second-hand marketplaces (Willhaben, Kleinanzeigen, Bolha, eBay, Vinted).</p>
+      </div>
+      <div class="card">
+        <h3>🧩 Chrome &amp; Edge Extension</h3>
+        <p>Send any product page directly from your browser tab to DiscountReminder in 1 click over localhost — no copy-pasting required.</p>
+      </div>
+      <div class="card">
+        <h3>🔄 Auto-Updates &amp; Full Backup</h3>
+        <p>1-click in-app updates via GitHub Releases, Ctrl+Z undo for accidental deletes, and full JSON/CSV export &amp; import.</p>
+      </div>
+    </section>
+
+    <section id="privacy" class="section">
+      <h2>Privacy Policy</h2>
+      <p>
+        DiscountReminder is a local-first Windows desktop application. Your tracked items, groups, priorities, target alerts,
+        and daily price history are stored exclusively in a local SQLite database on your own device (<code>%LocalAppData%\DiscountReminder\prices.db</code>).
+      </p>
+      <p>
+        We do not collect personal data, require an account, run analytics/telemetry, or transmit your shopping list to any third-party server.
+        The optional Chrome/Edge companion extension communicates strictly with your own local app at <code>127.0.0.1</code>.
+      </p>
+    </section>
+
+    <section class="section">
+      <h2>Affiliate Disclosure</h2>
+      <p>
+        DiscountReminder is free to use. In future versions, some outbound store links may include affiliate tracking parameters
+        from participating retail partners (such as Amazon, CJ Affiliate, Awin, or Dognet). If you choose to make a purchase through
+        an affiliate link, we may earn a small commission at no additional cost to you.
+      </p>
+    </section>
+
+    <footer>
+      Built by <a href="https://github.com/Riba007Z">Riba007Z</a> ·
+      <a href="https://github.com/Riba007Z/DiscountReminder/releases/latest">Latest Release</a>
+    </footer>
+  </div>
+</body>
+</html>

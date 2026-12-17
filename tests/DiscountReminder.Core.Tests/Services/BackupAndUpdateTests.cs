@@ -103,6 +103,30 @@ public sealed class BackupAndUpdateTests : IDisposable
         Assert.Equal("xspo.de", restoredSources[0].SourceName);
     }
 
+    [Fact]
+    public void PriceStatsCalculator_ComputesLowAverageHighAndDealVerdicts()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var baseItem = new TrackedItem(
+            1, "amazon.de", "B09STAT001", "https://www.amazon.de/dp/B09STAT001",
+            "Test Keyboard", null, "EUR", 8000, null, null, 8000, null, now, null, now);
+
+        var history = new List<PricePoint>
+        {
+            new(1, 1, new DateOnly(2026, 12, 1), 10000, null, now),
+            new(2, 1, new DateOnly(2026, 12, 10), 10000, null, now),
+            new(3, 1, new DateOnly(2026, 12, 15), 8000, null, now)
+        };
+
+        var best = PriceStatsCalculator.Compute(baseItem, history, new DateOnly(2026, 12, 17));
+        Assert.Equal(8000, best.AllTimeLowCents);
+        Assert.Equal(10000, best.AllTimeHighCents);
+        Assert.Equal(DealVerdictKind.BestPriceEver, best.Verdict);
+
+        var overpriced = PriceStatsCalculator.Compute(baseItem with { CurrentPriceCents = 11000 }, history, new DateOnly(2026, 12, 17));
+        Assert.Equal(DealVerdictKind.AboveAverage, overpriced.Verdict);
+    }
+
     public void Dispose()
     {
         SqliteConnection.ClearAllPools();

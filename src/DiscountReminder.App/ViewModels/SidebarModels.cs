@@ -25,16 +25,25 @@ public sealed partial class SidebarGroupViewModel : ObservableObject
         GroupId = groupId;
         Name = name;
         IsExpanded = isExpanded;
+        var sumEurCents = 0;
         foreach (var item in items)
         {
             Items.Add(item);
+            if (item.CurrentPriceCents.HasValue && item.CurrentPriceCents.Value > 0)
+            {
+                sumEurCents += CurrencyFormatter.ToApproxEurCents(item.CurrentPriceCents.Value, item.Currency);
+            }
         }
+        TotalPriceEurCents = sumEurCents;
     }
 
     public long GroupId { get; }
     public string Name { get; }
     public ObservableCollection<TrackedItem> Items { get; } = [];
     public int ItemCount => Items.Count;
+    public int TotalPriceEurCents { get; }
+    public bool HasTotalPrice => TotalPriceEurCents > 0;
+    public string FormattedTotalPrice => CurrencyFormatter.FormatCents(TotalPriceEurCents, "EUR");
 
     [ObservableProperty]
     private bool _isExpanded;
