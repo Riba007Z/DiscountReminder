@@ -23,6 +23,7 @@
         <DataTemplate x:Key="WishlistItemCardTemplate">
             <Button Command="{Binding DataContext.SelectItemCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                     CommandParameter="{Binding}"
+                    Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType=Window}}"
                     PreviewMouseLeftButtonDown="SidebarItem_PreviewMouseLeftButtonDown"
                     PreviewMouseMove="SidebarItem_PreviewMouseMove"
                     HorizontalAlignment="Stretch"
@@ -32,6 +33,26 @@
                     Padding="0"
                     Margin="0,0,0,5"
                     Cursor="Hand">
+                <Button.ContextMenu>
+                    <ContextMenu>
+                        <MenuItem Header="Open in Store"
+                                  Command="{Binding PlacementTarget.Tag.OpenItemInBrowserCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                  CommandParameter="{Binding}" />
+                        <MenuItem Header="Copy Product URL"
+                                  Command="{Binding PlacementTarget.Tag.CopyItemUrlCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                  CommandParameter="{Binding}" />
+                        <MenuItem Header="Favourite / Unfavourite"
+                                  Command="{Binding PlacementTarget.Tag.ToggleFavoriteCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                  CommandParameter="{Binding}" />
+                        <MenuItem Header="Refresh Price Now"
+                                  Command="{Binding PlacementTarget.Tag.RefreshItemCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                  CommandParameter="{Binding}" />
+                        <Separator />
+                        <MenuItem Header="Delete (Undo with Ctrl+Z)"
+                                  Command="{Binding PlacementTarget.Tag.DeleteItemCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                  CommandParameter="{Binding}" />
+                    </ContextMenu>
+                </Button.ContextMenu>
                 <Border CornerRadius="8"
                         Padding="7,6"
                         Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
@@ -1229,18 +1250,62 @@
                                 Padding="14">
                             <StackPanel>
                                 <Grid Margin="0,0,0,8">
-                                    <TextBlock Text="Price History (Daily)"
-                                               FontSize="13.5"
-                                               FontWeight="SemiBold"
-                                               VerticalAlignment="Center" />
-                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                                        <TextBlock Text="Lowest: " FontSize="11.5" Opacity="0.65" VerticalAlignment="Center" />
-                                        <TextBlock Text="{Binding SelectedItem.FormattedLowestPrice}"
-                                                   FontSize="11.5"
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <TextBlock Text="Price History"
+                                                   FontSize="13.5"
                                                    FontWeight="SemiBold"
-                                                   Foreground="#F59E0B"
-                                                   Margin="0,0,10,0"
-                                                   VerticalAlignment="Center" />
+                                                   VerticalAlignment="Center"
+                                                   Margin="0,0,8,0" />
+                                        <ui:Button Content="7D" Command="{Binding SelectChartRangeCommand}" CommandParameter="7D" FontSize="10.5" Padding="6,2" Margin="0,0,3,0">
+                                            <ui:Button.Style>
+                                                <Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
+                                                    <Setter Property="Appearance" Value="Transparent" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding SelectedChartRange}" Value="7D">
+                                                            <Setter Property="Appearance" Value="Primary" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </ui:Button.Style>
+                                        </ui:Button>
+                                        <ui:Button Content="30D" Command="{Binding SelectChartRangeCommand}" CommandParameter="30D" FontSize="10.5" Padding="6,2" Margin="0,0,3,0">
+                                            <ui:Button.Style>
+                                                <Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
+                                                    <Setter Property="Appearance" Value="Transparent" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding SelectedChartRange}" Value="30D">
+                                                            <Setter Property="Appearance" Value="Primary" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </ui:Button.Style>
+                                        </ui:Button>
+                                        <ui:Button Content="90D" Command="{Binding SelectChartRangeCommand}" CommandParameter="90D" FontSize="10.5" Padding="6,2" Margin="0,0,3,0">
+                                            <ui:Button.Style>
+                                                <Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
+                                                    <Setter Property="Appearance" Value="Transparent" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding SelectedChartRange}" Value="90D">
+                                                            <Setter Property="Appearance" Value="Primary" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </ui:Button.Style>
+                                        </ui:Button>
+                                        <ui:Button Content="All" Command="{Binding SelectChartRangeCommand}" CommandParameter="All" FontSize="10.5" Padding="6,2">
+                                            <ui:Button.Style>
+                                                <Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
+                                                    <Setter Property="Appearance" Value="Transparent" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding SelectedChartRange}" Value="All">
+                                                            <Setter Property="Appearance" Value="Primary" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </ui:Button.Style>
+                                        </ui:Button>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                                         <ui:Button Content="+ Add Store"
                                                    Command="{Binding ToggleAddGraphSourceCommand}"
                                                    ToolTip="Track another store URL on this graph"
@@ -1884,20 +1949,28 @@
                                     <TextBlock Text="Updates" FontSize="12" FontWeight="SemiBold" Opacity="0.8" VerticalAlignment="Center" />
                                     <TextBlock Text="{Binding CurrentAppVersionText}" FontSize="11" Opacity="0.6" HorizontalAlignment="Right" VerticalAlignment="Center" />
                                 </Grid>
-                                <StackPanel Orientation="Horizontal">
+                                <WrapPanel Orientation="Horizontal">
                                     <ui:Button Content="Check for Updates"
                                                Command="{Binding CheckForUpdatesCommand}"
                                                Appearance="Secondary"
                                                FontSize="11"
                                                Padding="8,4"
-                                               Margin="0,0,6,0" />
+                                               Margin="0,0,5,5" />
+                                    <ui:Button Content="Open Logs"
+                                               Command="{Binding OpenLogsFolderCommand}"
+                                               ToolTip="Open crash &amp; diagnostic log folder"
+                                               Appearance="Secondary"
+                                               FontSize="11"
+                                               Padding="8,4"
+                                               Margin="0,0,5,5" />
                                     <ui:Button Content="{Binding AvailableUpdateTag, StringFormat=Install {0}}"
                                                Command="{Binding InstallUpdateCommand}"
                                                Appearance="Success"
                                                FontSize="11"
                                                Padding="8,4"
+                                               Margin="0,0,0,5"
                                                Visibility="{Binding IsUpdateAvailable, Converter={StaticResource BoolToVis}}" />
-                                </StackPanel>
+                                </WrapPanel>
                                 <TextBlock Text="{Binding UpdateStatusText}"
                                            FontSize="11"
                                            Opacity="0.7"

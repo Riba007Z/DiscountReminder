@@ -108,12 +108,32 @@ async function init() {
   const sendBtn = document.getElementById("sendBtn");
   const statusEl = document.getElementById("status");
   const categoryEl = document.getElementById("category");
+  const groupEl = document.getElementById("group");
+  const priorityEl = document.getElementById("priority");
+  const targetPriceEl = document.getElementById("targetPrice");
 
   let appOnline = false;
   try {
     const r = await fetch(`${BRIDGE}/health`);
     appOnline = r.ok;
   } catch {}
+
+  if (appOnline) {
+    try {
+      const gr = await fetch(`${BRIDGE}/groups`);
+      if (gr.ok) {
+        const gdata = await gr.json();
+        if (Array.isArray(gdata.groups)) {
+          for (const g of gdata.groups) {
+            const opt = document.createElement("option");
+            opt.value = String(g.id);
+            opt.textContent = `Group: ${g.name}`;
+            groupEl.appendChild(opt);
+          }
+        }
+      }
+    } catch {}
+  }
 
   connEl.textContent = appOnline ? "● App connected" : "○ App not running";
   connEl.style.color = appOnline ? "#10b981" : "#f87171";
@@ -142,10 +162,21 @@ async function init() {
     statusEl.className = "status";
     statusEl.textContent = "Sending to DiscountReminder...";
     try {
+      const groupId = groupEl.value ? parseInt(groupEl.value, 10) : null;
+      const priority = priorityEl.value ? parseInt(priorityEl.value, 10) : 0;
+      const targetVal = parseFloat(targetPriceEl.value);
+      const targetPriceCents = Number.isFinite(targetVal) && targetVal > 0 ? Math.round(targetVal * 100) : null;
+
       const resp = await fetch(`${BRIDGE}/track`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...extracted, category: categoryEl.value })
+        body: JSON.stringify({
+          ...extracted,
+          category: categoryEl.value,
+          groupId,
+          priority,
+          targetPriceCents
+        })
       });
       const data = await resp.json();
       if (resp.ok && data.ok) {

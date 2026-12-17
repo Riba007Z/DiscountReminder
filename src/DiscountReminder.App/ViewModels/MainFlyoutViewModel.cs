@@ -331,6 +331,9 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
     [ObservableProperty]
     private PriceStatsSummary? _selectedPriceStats;
 
+    [ObservableProperty]
+    private string _selectedChartRange = "All";
+
     public string CurrentAppVersionText
     {
         get
@@ -379,6 +382,66 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
     partial void OnFilterOnSaleOnlyChanged(bool value)
     {
         RebuildSidebarCollections();
+    }
+
+    [RelayCommand]
+    private void SelectChartRange(string? range)
+    {
+        if (string.IsNullOrWhiteSpace(range) || SelectedChartRange == range) return;
+        SelectedChartRange = range;
+        if (SelectedItem is not null)
+        {
+            _historyCts?.Cancel();
+            _historyCts?.Dispose();
+            _historyCts = new CancellationTokenSource();
+            _ = LoadPriceHistorySafeAsync(SelectedItem, _historyCts.Token);
+        }
+    }
+
+    [RelayCommand]
+    private void OpenLogsFolder()
+    {
+        Directory.CreateDirectory(AppLogger.LogsDirectory);
+        Process.Start(new ProcessStartInfo(AppLogger.LogsDirectory) { UseShellExecute = true });
+    }
+
+    [RelayCommand]
+    private void OpenItemInBrowser(TrackedItem? item)
+    {
+        if (item is null || !Uri.TryCreate(item.Url, UriKind.Absolute, out _)) return;
+        Process.Start(new ProcessStartInfo(item.Url) { UseShellExecute = true });
+    }
+
+    [RelayCommand]
+    private void CopyItemUrl(TrackedItem? item)
+    {
+        if (item is null || string.IsNullOrWhiteSpace(item.Url)) return;
+        try
+        {
+            System.Windows.Clipboard.SetText(item.Url);
+            UndoBannerText = $"Copied URL for \"{ShortTitle(item.Title)}\"";
+            IsUndoBannerVisible = true;
+        }
+        catch
+        {
+            // Ignore transient clipboard lock errors
+        }
+    }
+
+    [RelayCommand]
+    private async Task RefreshItemAsync(TrackedItem? item)
+    {
+        if (item is null || IsBusy) return;
+        SelectedItem = item;
+        await RefreshSelectedAsync();
+    }
+
+    [RelayCommand]
+    private async Task DeleteItemAsync(TrackedItem? item)
+    {
+        if (item is null) return;
+        SelectedItem = item;
+        await RemoveSelectedAsync();
     }
 
     [RelayCommand]
@@ -1961,7 +2024,8 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
         var allSeries = new List<ISeries>();
         GraphLegendEntries.Clear();
 
-        var primaryChartPoints = points
+        var filteredPrimary = FilterPointsByRange(points, SelectedChartRange);
+        var primaryChartPoints = filteredPrimary
             .Select(p => new DateTimePoint(p.RecordedDate.ToDateTime(TimeOnly.MinValue), Math.Round(p.PriceCents / 100.0, 2)))
             .ToArray();
 
@@ -2010,7 +2074,8 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
                 ? parsed
                 : new SKColor(59, 130, 246);
 
-            var srcChartPoints = srcPoints
+            var filteredSrcPoints = FilterSourcePointsByRange(srcPoints, SelectedChartRange);
+            var srcChartPoints = filteredSrcPoints
                 .Select(p => new DateTimePoint(p.RecordedDate.ToDateTime(TimeOnly.MinValue), Math.Round(p.PriceCents / 100.0, 2)))
                 .ToArray();
 
@@ -2065,6 +2130,40 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
                 Labeler = value => ((decimal)value).ToString("C0", GermanCulture)
             }
         ];
+    }
+
+    private static IReadOnlyList<PricePoint> FilterPointsByRange(IReadOnlyList<PricePoint> points, string range)
+    {
+        var days = range switch
+        {
+            "7D" => 7,
+            "30D" => 30,
+            "90D" => 90,
+            _ => 0
+        };
+
+        if (days <= 0 || points.Count <= 1) return points;
+
+        var cutoff = DateOnly.FromDateTime(DateTime.Now).AddDays(-days);
+        var filtered = points.Where(p => p.RecordedDate >= cutoff).ToList();
+        return filtered.Count > 0 ? filtered : [points[^1]];
+    }
+
+    private static IReadOnlyList<SourcePricePoint> FilterSourcePointsByRange(IReadOnlyList<SourcePricePoint> points, string range)
+    {
+        var days = range switch
+        {
+            "7D" => 7,
+            "30D" => 30,
+            "90D" => 90,
+            _ => 0
+        };
+
+        if (days <= 0 || points.Count <= 1) return points;
+
+        var cutoff = DateOnly.FromDateTime(DateTime.Now).AddDays(-days);
+        var filtered = points.Where(p => p.RecordedDate >= cutoff).ToList();
+        return filtered.Count > 0 ? filtered : [points[^1]];
     }
 
     private void UpdateSelectedLastCheckedText(TrackedItem? item)

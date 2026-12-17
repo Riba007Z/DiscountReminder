@@ -6,6 +6,7 @@ using DiscountReminder.App.ViewModels;
 using DiscountReminder.Core.Models;
 using DiscountReminder.Core.Scraping;
 using DiscountReminder.Core.Services;
+using DiscountReminder.Core.Storage;
 
 namespace DiscountReminder.App.Services;
 
@@ -19,6 +20,7 @@ public sealed class LocalExtensionBridge : IDisposable
         PropertyNameCaseInsensitive = true
     };
 
+    private readonly DiscountRepository _repo;
     private readonly PriceCheckService _priceCheckService;
     private readonly MainFlyoutViewModel _viewModel;
     private HttpListener? _listener;
@@ -33,10 +35,17 @@ public sealed class LocalExtensionBridge : IDisposable
         public string? Currency { get; set; }
         public string? ImageUrl { get; set; }
         public string? Category { get; set; }
+        public long? GroupId { get; set; }
+        public int? Priority { get; set; }
+        public int? TargetPriceCents { get; set; }
     }
 
-    public LocalExtensionBridge(PriceCheckService priceCheckService, MainFlyoutViewModel viewModel)
+    public LocalExtensionBridge(
+        DiscountRepository repo,
+        PriceCheckService priceCheckService,
+        MainFlyoutViewModel viewModel)
     {
+        _repo = repo;
         _priceCheckService = priceCheckService;
         _viewModel = viewModel;
     }
@@ -103,6 +112,18 @@ public sealed class LocalExtensionBridge : IDisposable
                 return;
             }
 
+            if (string.Equals(req.HttpMethod, "GET", StringComparison.OrdinalIgnoreCase)
+                && string.Equals(path, "/groups", StringComparison.OrdinalIgnoreCase))
+            {
+                var groups = await _repo.GetAllGroupsAsync(ct);
+                await WriteJsonAsync(resp, 200, new
+                {
+                    ok = true,
+                    groups = groups.Select(g => new { id = g.Id, name = g.Name }).ToArray()
+                });
+                return;
+            }
+
             if (string.Equals(req.HttpMethod, "POST", StringComparison.OrdinalIgnoreCase)
                 && string.Equals(path, "/track", StringComparison.OrdinalIgnoreCase))
             {
@@ -149,6 +170,21 @@ public sealed class LocalExtensionBridge : IDisposable
                 if (result.Item is not null)
                 {
                     var itemId = result.Item.Id;
+                    if (payload.GroupId.HasValue && payload.GroupId.Value > 0)
+                    {
+                        await _repo.SetItemGroupMembershipAsync(itemId, payload.GroupId.Value, true, ct);
+                    }
+
+                    if (payload.Priority is >= 1 and <= 5)
+                    {
+                        await _repo.SetItemPriorityAsync(itemId, payload.Priority.Value, ct);
+                    }
+
+                    if (payload.TargetPriceCents is > 0)
+                    {
+                        await _repo.SetItemTargetPriceAsync(itemId, payload.TargetPriceCents.Value, ct);
+                    }
+
                     System.Windows.Application.Current?.Dispatcher.BeginInvoke(async () =>
                     {
                         await _viewModel.SelectAndFocusItemByIdAsync(itemId);
