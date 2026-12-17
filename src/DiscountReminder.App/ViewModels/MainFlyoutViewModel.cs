@@ -31,6 +31,9 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
     private readonly UniversalShopProvider _universalProvider;
     private readonly SemaphoreSlim _loadGate = new(1, 1);
     private readonly List<(string Seller, int PriceCents, string Currency, string Url)> _rawComparisonOffers = [];
+    private sealed record UndoEntry(string Description, Func<Task> RestoreAsync);
+
+    private readonly Stack<UndoEntry> _undoStack = new();
     private CancellationTokenSource? _historyCts;
     private CancellationTokenSource? _comparisonCts;
     private bool _reloadPending;
@@ -251,6 +254,15 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
 
     [ObservableProperty]
     private string _newGraphSourceUrl = string.Empty;
+
+    [ObservableProperty]
+    private bool _canUndo;
+
+    [ObservableProperty]
+    private string? _undoBannerText;
+
+    [ObservableProperty]
+    private bool _isUndoBannerVisible;
 
     public string ActiveSortLabel => AvailableSortOptions
         .FirstOrDefault(o => o.Option == SelectedSortOption)?.Label ?? "Recently Added";
@@ -686,8 +698,63 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
             return;
         }
 
-        var id = SelectedItem.Id;
-        await _repo.DeleteItemAsync(id);
+        var item = SelectedItem;
+        var history = await _repo.GetPriceHistoryAsync(item.Id);
+        var sources = await _repo.GetItemSourcesAsync(item.Id);
+        var sourceHistories = new Dictionary<long, IReadOnlyList<SourcePricePoint>>();
+        foreach (var src in sources)
+        {
+            sourceHistories[src.Id] = await _repo.GetSourcePriceHistoryAsync(src.Id);
+        }
+
+        var groupIds = _cachedGroupMemberships.TryGetValue(item.Id, out var set)
+            ? set.ToList()
+            : [];
+
+        await _repo.DeleteItemAsync(item.Id);
+
+        PushUndo($"Deleted \"{ShortTitle(item.Title)}\"", async () =>
+        {
+            var restoredId = await _repo.InsertItemAsync(item with { Id = 0 });
+            if (item.IsFavorite)
+            {
+                await _repo.SetItemFavoriteAsync(restoredId, true);
+            }
+
+            foreach (var h in history)
+            {
+                await _repo.UpsertDailyPriceAsync(restoredId, h.RecordedDate, h.PriceCents, h.OriginalPriceCents, h.RecordedUtc);
+            }
+
+            foreach (var src in sources)
+            {
+                var restoredSrc = await _repo.AddOrUpdateItemSourceAsync(
+                    restoredId,
+                    src.SourceName,
+                    src.Url,
+                    src.ColorHex,
+                    src.Currency,
+                    src.CurrentPriceCents,
+                    src.LastCheckedUtc ?? src.CreatedUtc);
+
+                if (sourceHistories.TryGetValue(src.Id, out var pts))
+                {
+                    foreach (var pt in pts)
+                    {
+                        await _repo.UpsertSourceDailyPriceAsync(restoredSrc.Id, pt.RecordedDate, pt.PriceCents, pt.RecordedUtc);
+                    }
+                }
+            }
+
+            foreach (var gid in groupIds)
+            {
+                await _repo.SetItemGroupMembershipAsync(restoredId, gid, true);
+            }
+
+            await LoadAsync();
+            SelectedItem = Items.FirstOrDefault(i => i.Id == restoredId) ?? SelectedItem;
+        });
+
         await LoadAsync();
     }
 
@@ -976,9 +1043,123 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
     private async Task ToggleItemGroupMembershipAsync(GroupMembershipToggle? toggle)
     {
         if (toggle is null || SelectedItem is null) return;
-        await _repo.SetItemGroupMembershipAsync(SelectedItem.Id, toggle.GroupId, !toggle.IsMember);
+        var itemId = SelectedItem.Id;
+        var itemTitle = SelectedItem.Title;
+        var newState = !toggle.IsMember;
+
+        await _repo.SetItemGroupMembershipAsync(itemId, toggle.GroupId, newState);
+
+        PushUndo(
+            newState
+                ? $"Added \"{ShortTitle(itemTitle)}\" to {toggle.Name}"
+                : $"Removed \"{ShortTitle(itemTitle)}\" from {toggle.Name}",
+            async () =>
+            {
+                await _repo.SetItemGroupMembershipAsync(itemId, toggle.GroupId, !newState);
+                await LoadAsync();
+            });
+
         await LoadAsync();
     }
+
+    public async Task DropItemOnGroupAsync(long itemId, long targetGroupId)
+    {
+        var item = Items.FirstOrDefault(i => i.Id == itemId);
+        var group = _cachedGroups.FirstOrDefault(g => g.Id == targetGroupId);
+        if (item is null || group is null) return;
+
+        var alreadyMember = _cachedGroupMemberships.TryGetValue(itemId, out var set) && set.Contains(targetGroupId);
+        if (alreadyMember) return;
+
+        await _repo.SetItemGroupMembershipAsync(itemId, targetGroupId, true);
+        _groupExpandedState[targetGroupId] = true;
+
+        PushUndo($"Added \"{ShortTitle(item.Title)}\" to {group.Name}", async () =>
+        {
+            await _repo.SetItemGroupMembershipAsync(itemId, targetGroupId, false);
+            await LoadAsync();
+        });
+
+        await LoadAsync();
+    }
+
+    public async Task RemoveItemFromGroupAsync(long itemId, long sourceGroupId)
+    {
+        var item = Items.FirstOrDefault(i => i.Id == itemId);
+        var group = _cachedGroups.FirstOrDefault(g => g.Id == sourceGroupId);
+        if (item is null || group is null) return;
+
+        var isMember = _cachedGroupMemberships.TryGetValue(itemId, out var set) && set.Contains(sourceGroupId);
+        if (!isMember) return;
+
+        await _repo.SetItemGroupMembershipAsync(itemId, sourceGroupId, false);
+
+        PushUndo($"Removed \"{ShortTitle(item.Title)}\" from {group.Name}", async () =>
+        {
+            await _repo.SetItemGroupMembershipAsync(itemId, sourceGroupId, true);
+            await LoadAsync();
+        });
+
+        await LoadAsync();
+    }
+
+    public async Task DropItemOnFavoritesAsync(long itemId)
+    {
+        var item = Items.FirstOrDefault(i => i.Id == itemId);
+        if (item is null || item.IsFavorite) return;
+
+        await _repo.SetItemFavoriteAsync(itemId, true);
+
+        PushUndo($"Favourited \"{ShortTitle(item.Title)}\"", async () =>
+        {
+            await _repo.SetItemFavoriteAsync(itemId, false);
+            await LoadAsync();
+        });
+
+        await LoadAsync();
+    }
+
+    [RelayCommand]
+    private async Task UndoAsync()
+    {
+        if (_undoStack.Count == 0)
+        {
+            CanUndo = false;
+            IsUndoBannerVisible = false;
+            return;
+        }
+
+        var entry = _undoStack.Pop();
+        CanUndo = _undoStack.Count > 0;
+        UndoBannerText = _undoStack.Count > 0 ? _undoStack.Peek().Description : null;
+        IsUndoBannerVisible = _undoStack.Count > 0;
+
+        try
+        {
+            await entry.RestoreAsync();
+        }
+        catch
+        {
+            // Ignore restore errors if referenced entity no longer exists
+        }
+    }
+
+    [RelayCommand]
+    private void DismissUndoBanner()
+    {
+        IsUndoBannerVisible = false;
+    }
+
+    private void PushUndo(string description, Func<Task> restoreAsync)
+    {
+        _undoStack.Push(new UndoEntry(description, restoreAsync));
+        CanUndo = true;
+        UndoBannerText = description;
+        IsUndoBannerVisible = true;
+    }
+
+    private static string ShortTitle(string title) =>
+        title.Length <= 26 ? title : title[..25] + "…";
 
     private void ApplySearchResultsSort()
     {
@@ -1043,7 +1224,18 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
         var target = item ?? SelectedItem;
         if (target is null) return;
 
-        await _repo.SetItemFavoriteAsync(target.Id, !target.IsFavorite);
+        var oldValue = target.IsFavorite;
+        var newValue = !oldValue;
+        await _repo.SetItemFavoriteAsync(target.Id, newValue);
+
+        PushUndo(
+            newValue ? $"Favourited \"{ShortTitle(target.Title)}\"" : $"Unfavourited \"{ShortTitle(target.Title)}\"",
+            async () =>
+            {
+                await _repo.SetItemFavoriteAsync(target.Id, oldValue);
+                await LoadAsync();
+            });
+
         await LoadAsync();
     }
 
@@ -1077,8 +1269,23 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
     private async Task DeleteGroupAsync(SidebarGroupViewModel? groupVm)
     {
         if (groupVm is null) return;
+
+        var groupName = groupVm.Name;
+        var memberIds = groupVm.Items.Select(i => i.Id).ToList();
         _groupExpandedState.Remove(groupVm.GroupId);
         await _repo.DeleteGroupAsync(groupVm.GroupId);
+
+        PushUndo($"Deleted group \"{groupName}\"", async () =>
+        {
+            var recreated = await _repo.CreateGroupAsync(groupName);
+            _groupExpandedState[recreated.Id] = true;
+            foreach (var mid in memberIds)
+            {
+                await _repo.SetItemGroupMembershipAsync(mid, recreated.Id, true);
+            }
+            await LoadAsync();
+        });
+
         await LoadAsync();
     }
 
@@ -1153,7 +1360,38 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
             return;
         }
 
+        var itemId = SelectedItem.Id;
+        var allSources = await _repo.GetItemSourcesAsync(itemId);
+        var removedSource = allSources.FirstOrDefault(s => s.Id == entry.SourceId.Value);
+        var removedHistory = removedSource is not null
+            ? await _repo.GetSourcePriceHistoryAsync(removedSource.Id)
+            : [];
+
         await _repo.DeleteItemSourceAsync(entry.SourceId.Value);
+
+        if (removedSource is not null)
+        {
+            PushUndo($"Removed {removedSource.SourceName} from graph", async () =>
+            {
+                var restored = await _repo.AddOrUpdateItemSourceAsync(
+                    itemId,
+                    removedSource.SourceName,
+                    removedSource.Url,
+                    removedSource.ColorHex,
+                    removedSource.Currency,
+                    removedSource.CurrentPriceCents,
+                    removedSource.LastCheckedUtc ?? removedSource.CreatedUtc);
+                foreach (var pt in removedHistory)
+                {
+                    await _repo.UpsertSourceDailyPriceAsync(restored.Id, pt.RecordedDate, pt.PriceCents, pt.RecordedUtc);
+                }
+                if (SelectedItem?.Id == itemId)
+                {
+                    await LoadPriceHistoryAsync(SelectedItem, CancellationToken.None);
+                }
+            });
+        }
+
         await LoadPriceHistoryAsync(SelectedItem, CancellationToken.None);
     }
 
