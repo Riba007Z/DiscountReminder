@@ -34,9 +34,11 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
     private CancellationTokenSource? _historyCts;
     private CancellationTokenSource? _comparisonCts;
     private bool _reloadPending;
-    private bool _suppressGroupChoiceUpdate;
     private readonly Dictionary<long, bool> _groupExpandedState = [];
     private IReadOnlyList<ItemGroup> _cachedGroups = [];
+    private IReadOnlyDictionary<long, HashSet<long>> _cachedGroupMemberships = new Dictionary<long, HashSet<long>>();
+    private List<ProductSearchCandidate> _rawRetailSearchResults = [];
+    private List<ProductSearchCandidate> _rawUsedSearchResults = [];
 
     public MainFlyoutViewModel(
         DiscountRepository repo,
@@ -74,7 +76,7 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
     public ObservableCollection<TrackedItem> FavoriteItems { get; } = [];
     public ObservableCollection<SidebarGroupViewModel> SidebarGroups { get; } = [];
     public ObservableCollection<TrackedItem> UngroupedItems { get; } = [];
-    public ObservableCollection<GroupOptionChoice> GroupChoices { get; } = [];
+    public ObservableCollection<GroupMembershipToggle> SelectedItemGroupToggles { get; } = [];
     public ObservableCollection<GraphLegendEntry> GraphLegendEntries { get; } = [];
 
     public IReadOnlyList<SortOptionChoice> AvailableSortOptions { get; } =
@@ -85,6 +87,15 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
         new(WishlistSortOption.PriceLowToHigh, "Price (Low → High)"),
         new(WishlistSortOption.PriceHighToLow, "Price (High → Low)"),
         new(WishlistSortOption.BiggestDiscount, "Biggest Discount")
+    ];
+
+    public IReadOnlyList<SearchSortChoice> AvailableSearchSortOptions { get; } =
+    [
+        new(SearchSortOption.Relevance, "Best Match"),
+        new(SearchSortOption.PriceLowToHigh, "Price (Low → High)"),
+        new(SearchSortOption.PriceHighToLow, "Price (High → Low)"),
+        new(SearchSortOption.NameAsc, "Name (A → Z)"),
+        new(SearchSortOption.NameDesc, "Name (Z → A)")
     ];
 
     public IReadOnlyList<int> AvailableIntervals { get; } = [24, 12, 6];
@@ -227,7 +238,13 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
     private string _newGroupName = string.Empty;
 
     [ObservableProperty]
-    private GroupOptionChoice? _selectedItemGroupChoice;
+    private bool _isItemGroupsPopoverOpen;
+
+    [ObservableProperty]
+    private SearchSortOption _selectedSearchSortOption = SearchSortOption.Relevance;
+
+    [ObservableProperty]
+    private bool _isSearchSortMenuOpen;
 
     [ObservableProperty]
     private bool _isAddGraphSourceOpen;
@@ -237,6 +254,9 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
 
     public string ActiveSortLabel => AvailableSortOptions
         .FirstOrDefault(o => o.Option == SelectedSortOption)?.Label ?? "Recently Added";
+
+    public string ActiveSearchSortLabel => AvailableSearchSortOptions
+        .FirstOrDefault(o => o.Option == SelectedSearchSortOption)?.Label ?? "Best Match";
 
     [ObservableProperty]
     private string _selectedLastCheckedText = string.Empty;
@@ -260,8 +280,9 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
 
     partial void OnSelectedItemChanged(TrackedItem? value)
     {
+        IsItemGroupsPopoverOpen = false;
         UpdateSelectedLastCheckedText(value);
-        SyncSelectedItemGroupChoice(value);
+        RebuildSelectedItemGroupToggles(value);
         _historyCts?.Cancel();
         _historyCts?.Dispose();
         _historyCts = new CancellationTokenSource();
@@ -275,39 +296,22 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
         RebuildSidebarCollections();
     }
 
-    partial void OnSelectedItemGroupChoiceChanged(GroupOptionChoice? value)
+    partial void OnSelectedSearchSortOptionChanged(SearchSortOption value)
     {
-        if (_suppressGroupChoiceUpdate || SelectedItem is null || value is null)
-        {
-            return;
-        }
-
-        if (SelectedItem.GroupId == value.GroupId)
-        {
-            return;
-        }
-
-        _ = AssignSelectedItemGroupAsync(SelectedItem.Id, value.GroupId);
+        OnPropertyChanged(nameof(ActiveSearchSortLabel));
+        ApplySearchResultsSort();
     }
 
-    private async Task AssignSelectedItemGroupAsync(long itemId, long? groupId)
+    private void RebuildSelectedItemGroupToggles(TrackedItem? item)
     {
-        await _repo.SetItemGroupAsync(itemId, groupId);
-        await LoadAsync();
-    }
+        SelectedItemGroupToggles.Clear();
+        if (item is null) return;
 
-    private void SyncSelectedItemGroupChoice(TrackedItem? item)
-    {
-        _suppressGroupChoiceUpdate = true;
-        try
+        _cachedGroupMemberships.TryGetValue(item.Id, out var memberSet);
+        foreach (var g in _cachedGroups)
         {
-            SelectedItemGroupChoice = item is null
-                ? null
-                : GroupChoices.FirstOrDefault(g => g.GroupId == item.GroupId) ?? GroupChoices.FirstOrDefault();
-        }
-        finally
-        {
-            _suppressGroupChoiceUpdate = false;
+            var isMember = memberSet is not null && memberSet.Contains(g.Id);
+            SelectedItemGroupToggles.Add(new GroupMembershipToggle(g.Id, g.Name, isMember));
         }
     }
 
@@ -341,27 +345,14 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
 
         var items = await _repo.GetAllItemsAsync();
         var groups = await _repo.GetAllGroupsAsync();
+        var memberships = await _repo.GetAllGroupMembershipsAsync();
         _cachedGroups = groups;
+        _cachedGroupMemberships = memberships;
 
         Items.Clear();
         foreach (var item in items)
         {
             Items.Add(item);
-        }
-
-        _suppressGroupChoiceUpdate = true;
-        try
-        {
-            GroupChoices.Clear();
-            GroupChoices.Add(new GroupOptionChoice(null, "No Group"));
-            foreach (var g in groups)
-            {
-                GroupChoices.Add(new GroupOptionChoice(g.Id, g.Name));
-            }
-        }
-        finally
-        {
-            _suppressGroupChoiceUpdate = false;
         }
 
         RebuildSidebarCollections();
@@ -375,7 +366,7 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
         else
         {
             SelectedItem = Items.FirstOrDefault(i => i.Id == previousSelectedId) ?? Items[0];
-            SyncSelectedItemGroupChoice(SelectedItem);
+            RebuildSelectedItemGroupToggles(SelectedItem);
         }
 
         await ReloadNotificationsAsync();
@@ -444,15 +435,9 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
                 var matches = await retailTask;
                 var usedMatches = await usedTask;
 
-                foreach (var m in matches)
-                {
-                    SearchResults.Add(m);
-                }
-
-                foreach (var u in usedMatches)
-                {
-                    UsedSearchResults.Add(u);
-                }
+                _rawRetailSearchResults = matches.ToList();
+                _rawUsedSearchResults = usedMatches.ToList();
+                ApplySearchResultsSort();
 
                 foreach (var link in ProductSearchService.BuildUsedMarketplaceLinks(input))
                 {
@@ -949,17 +934,76 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
 
     public bool CloseOpenPopups()
     {
-        if (IsNotificationsOpen || IsSettingsOpen || IsOtherOptionsOpen || IsSortMenuOpen)
+        if (IsNotificationsOpen || IsSettingsOpen || IsOtherOptionsOpen || IsSortMenuOpen || IsSearchSortMenuOpen || IsItemGroupsPopoverOpen)
         {
             IsNotificationsOpen = false;
             IsSettingsOpen = false;
             IsOtherOptionsOpen = false;
             IsSortMenuOpen = false;
+            IsSearchSortMenuOpen = false;
+            IsItemGroupsPopoverOpen = false;
             return true;
         }
 
         return false;
     }
+
+    [RelayCommand]
+    private void ToggleSearchSortMenu()
+    {
+        IsNotificationsOpen = false;
+        IsSettingsOpen = false;
+        IsOtherOptionsOpen = false;
+        IsSortMenuOpen = false;
+        IsSearchSortMenuOpen = !IsSearchSortMenuOpen;
+    }
+
+    [RelayCommand]
+    private void SelectSearchSortOption(SearchSortChoice? choice)
+    {
+        if (choice is null) return;
+        SelectedSearchSortOption = choice.Option;
+        IsSearchSortMenuOpen = false;
+    }
+
+    [RelayCommand]
+    private void ToggleItemGroupsPopover()
+    {
+        IsItemGroupsPopoverOpen = !IsItemGroupsPopoverOpen;
+    }
+
+    [RelayCommand]
+    private async Task ToggleItemGroupMembershipAsync(GroupMembershipToggle? toggle)
+    {
+        if (toggle is null || SelectedItem is null) return;
+        await _repo.SetItemGroupMembershipAsync(SelectedItem.Id, toggle.GroupId, !toggle.IsMember);
+        await LoadAsync();
+    }
+
+    private void ApplySearchResultsSort()
+    {
+        SearchResults.Clear();
+        foreach (var item in SortSearchCandidates(_rawRetailSearchResults))
+        {
+            SearchResults.Add(item);
+        }
+
+        UsedSearchResults.Clear();
+        foreach (var item in SortSearchCandidates(_rawUsedSearchResults))
+        {
+            UsedSearchResults.Add(item);
+        }
+    }
+
+    private IEnumerable<ProductSearchCandidate> SortSearchCandidates(IEnumerable<ProductSearchCandidate> source) =>
+        SelectedSearchSortOption switch
+        {
+            SearchSortOption.PriceLowToHigh => source.OrderBy(c => c.PriceCents.HasValue ? CurrencyFormatter.ToApproxEurCents(c.PriceCents.Value, c.Currency) : int.MaxValue),
+            SearchSortOption.PriceHighToLow => source.OrderByDescending(c => c.PriceCents.HasValue ? CurrencyFormatter.ToApproxEurCents(c.PriceCents.Value, c.Currency) : -1),
+            SearchSortOption.NameAsc => source.OrderBy(c => c.Title, StringComparer.OrdinalIgnoreCase),
+            SearchSortOption.NameDesc => source.OrderByDescending(c => c.Title, StringComparer.OrdinalIgnoreCase),
+            _ => source
+        };
 
     [RelayCommand]
     private void SelectItem(TrackedItem? item)
@@ -1131,16 +1175,24 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
         HasFavorites = FavoriteItems.Count > 0;
 
         SidebarGroups.Clear();
+        var groupedItemIds = new HashSet<long>();
         foreach (var group in _cachedGroups)
         {
-            var groupItems = sortedAll.Where(i => i.GroupId == group.Id).ToList();
+            var groupItems = sortedAll
+                .Where(i => _cachedGroupMemberships.TryGetValue(i.Id, out var set) && set.Contains(group.Id))
+                .ToList();
+            foreach (var gi in groupItems)
+            {
+                groupedItemIds.Add(gi.Id);
+            }
             var expanded = _groupExpandedState.TryGetValue(group.Id, out var isExp) ? isExp : true;
             SidebarGroups.Add(new SidebarGroupViewModel(group.Id, group.Name, groupItems, expanded));
         }
         HasGroups = SidebarGroups.Count > 0;
 
+        // No duplicates: ungrouped list excludes items already moved to Favourites or placed into any Group.
         UngroupedItems.Clear();
-        foreach (var item in sortedAll.Where(i => !i.GroupId.HasValue))
+        foreach (var item in sortedAll.Where(i => !i.IsFavorite && !groupedItemIds.Contains(i.Id)))
         {
             UngroupedItems.Add(item);
         }

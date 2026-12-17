@@ -218,7 +218,7 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <TextBlock Grid.Column="0"
-                                   Text="WISHLIST"
+                                   Text="MY LIST"
                                    FontSize="11"
                                    FontWeight="SemiBold"
                                    Opacity="0.65"
@@ -432,8 +432,9 @@
 
                             <Grid>
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="105" />
+                                    <ColumnDefinition Width="100" />
                                     <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
 
@@ -441,23 +442,66 @@
                                           ItemsSource="{Binding AvailableCategories}"
                                           SelectedItem="{Binding SelectedCategory}"
                                           ToolTip="Category (prioritizes the right stores for searching and comparing)"
-                                          Margin="0,0,8,0" />
+                                          Margin="0,0,6,0" />
 
                                 <ui:TextBox Grid.Column="1"
                                             Text="{Binding UrlInput, UpdateSourceTrigger=PropertyChanged}"
                                             PlaceholderText="Paste product URL or type a product name to search..."
-                                            Margin="0,0,8,0">
+                                            Margin="0,0,6,0">
                                     <ui:TextBox.InputBindings>
                                         <KeyBinding Key="Return" Command="{Binding AddItemCommand}" />
                                     </ui:TextBox.InputBindings>
                                 </ui:TextBox>
 
                                 <ui:Button Grid.Column="2"
+                                           Command="{Binding ToggleSearchSortMenuCommand}"
+                                           ToolTip="{Binding ActiveSearchSortLabel, StringFormat=Sort search: {0}}"
+                                           Appearance="Secondary"
+                                           Padding="8,7"
+                                           Margin="0,0,6,0">
+                                    <ui:SymbolIcon Symbol="ArrowSort24" FontSize="14" />
+                                </ui:Button>
+
+                                <ui:Button Grid.Column="3"
                                            Content="Track / Search"
                                            Appearance="Primary"
                                            Command="{Binding AddItemCommand}"
                                            IsEnabled="{Binding IsNotBusy}" />
                             </Grid>
+
+                            <!-- Inline Search Sort Options Bar -->
+                            <Border Margin="0,6,0,0"
+                                    Padding="8,6"
+                                    CornerRadius="8"
+                                    Background="{DynamicResource ApplicationBackgroundBrush}"
+                                    BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                                    BorderThickness="1"
+                                    Visibility="{Binding IsSearchSortMenuOpen, Converter={StaticResource BoolToVis}}">
+                                <StackPanel>
+                                    <TextBlock Text="Sort search results by:"
+                                               FontSize="10.5"
+                                               Opacity="0.6"
+                                               Margin="2,0,0,5" />
+                                    <ItemsControl ItemsSource="{Binding AvailableSearchSortOptions}">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <WrapPanel Orientation="Horizontal" />
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <ui:Button Content="{Binding Label}"
+                                                           Command="{Binding DataContext.SelectSearchSortOptionCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                           CommandParameter="{Binding}"
+                                                           Appearance="Secondary"
+                                                           FontSize="11"
+                                                           Padding="8,3"
+                                                           Margin="0,0,5,4" />
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </Border>
 
                             <StackPanel Orientation="Horizontal"
                                         Margin="0,8,0,0"
@@ -920,23 +964,58 @@
                                             </TextBlock>
                                         </ui:Button>
 
-                                        <ComboBox ItemsSource="{Binding GroupChoices}"
-                                                  SelectedItem="{Binding SelectedItemGroupChoice}"
-                                                  DisplayMemberPath="Name"
-                                                  ToolTip="Assign item to a group"
-                                                  FontSize="11.5"
-                                                  MinWidth="92"
-                                                  MaxWidth="120"
-                                                  Margin="0,0,6,0"
-                                                  Visibility="{Binding HasGroups, Converter={StaticResource BoolToVis}}" />
+                                        <ui:Button Command="{Binding ToggleItemGroupsPopoverCommand}"
+                                                   Appearance="Secondary"
+                                                   Padding="8,5"
+                                                   Margin="0,0,6,0"
+                                                   ToolTip="Add or remove this item from one or more groups"
+                                                   Visibility="{Binding HasGroups, Converter={StaticResource BoolToVis}}">
+                                            <StackPanel Orientation="Horizontal">
+                                                <ui:SymbolIcon Symbol="Folder24" FontSize="13" Margin="0,0,4,0" />
+                                                <TextBlock Text="Groups" FontSize="11.5" />
+                                            </StackPanel>
+                                        </ui:Button>
 
                                         <ui:Button Command="{Binding RemoveSelectedCommand}"
                                                    Appearance="Transparent"
-                                                   ToolTip="Remove from wishlist"
+                                                   ToolTip="Remove from my list"
                                                    Padding="8,5">
                                             <ui:SymbolIcon Symbol="Delete24" FontSize="14" Foreground="#EF4444" />
                                         </ui:Button>
                                     </StackPanel>
+
+                                    <!-- Multi-Group Selector (item can be in multiple groups at once) -->
+                                    <Border Margin="0,8,0,0"
+                                            Padding="8,6"
+                                            CornerRadius="8"
+                                            Background="{DynamicResource ApplicationBackgroundBrush}"
+                                            BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                                            BorderThickness="1"
+                                            Visibility="{Binding IsItemGroupsPopoverOpen, Converter={StaticResource BoolToVis}}">
+                                        <StackPanel>
+                                            <TextBlock Text="Assign to groups (select one or more):"
+                                                       FontSize="10.5"
+                                                       Opacity="0.6"
+                                                       Margin="0,0,0,5" />
+                                            <ItemsControl ItemsSource="{Binding SelectedItemGroupToggles}">
+                                                <ItemsControl.ItemsPanel>
+                                                    <ItemsPanelTemplate>
+                                                        <WrapPanel Orientation="Horizontal" />
+                                                    </ItemsPanelTemplate>
+                                                </ItemsControl.ItemsPanel>
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <CheckBox Content="{Binding Name}"
+                                                                  IsChecked="{Binding IsMember, Mode=OneWay}"
+                                                                  Command="{Binding DataContext.ToggleItemGroupMembershipCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                  CommandParameter="{Binding}"
+                                                                  FontSize="11.5"
+                                                                  Margin="0,0,10,4" />
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </StackPanel>
+                                    </Border>
                                 </StackPanel>
                             </Grid>
                         </Border>
@@ -1231,7 +1310,7 @@
                     <DropShadowEffect BlurRadius="16" ShadowDepth="4" Opacity="0.35" />
                 </Border.Effect>
                 <StackPanel>
-                    <TextBlock Text="Sort Wishlist"
+                    <TextBlock Text="Sort My List"
                                FontSize="11"
                                FontWeight="SemiBold"
                                Opacity="0.6"

@@ -7,7 +7,9 @@ namespace DiscountReminder.App.ViewModels;
 
 public sealed record SortOptionChoice(WishlistSortOption Option, string Label);
 
-public sealed record GroupOptionChoice(long? GroupId, string Name);
+public sealed record SearchSortChoice(SearchSortOption Option, string Label);
+
+public sealed record GroupMembershipToggle(long GroupId, string Name, bool IsMember);
 
 public sealed record GraphLegendEntry(
     long? SourceId,

@@ -35,3 +35,12 @@ public enum WishlistSortOption
     PriceHighToLow,
     BiggestDiscount
 }
+
+public enum SearchSortOption
+{
+    Relevance,
+    PriceLowToHigh,
+    PriceHighToLow,
+    NameAsc,
+    NameDesc
+}

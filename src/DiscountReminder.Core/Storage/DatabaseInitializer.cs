@@ -73,6 +73,14 @@ public static class DatabaseInitializer
                 created_utc TEXT NOT NULL
             );
 
+            CREATE TABLE IF NOT EXISTS item_group_memberships (
+                item_id INTEGER NOT NULL,
+                group_id INTEGER NOT NULL,
+                PRIMARY KEY (item_id, group_id),
+                FOREIGN KEY (item_id) REFERENCES tracked_items(id) ON DELETE CASCADE,
+                FOREIGN KEY (group_id) REFERENCES item_groups(id) ON DELETE CASCADE
+            );
+
             CREATE TABLE IF NOT EXISTS tracked_item_sources (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 item_id INTEGER NOT NULL,
@@ -111,6 +119,14 @@ public static class DatabaseInitializer
         EnsureColumnExists(connection, "tracked_items", "category", "TEXT NOT NULL DEFAULT 'All'");
         EnsureColumnExists(connection, "tracked_items", "is_favorite", "INTEGER NOT NULL DEFAULT 0");
         EnsureColumnExists(connection, "tracked_items", "group_id", "INTEGER NULL");
+
+        // Migrate any legacy single group_id assignments into many-to-many item_group_memberships
+        using var migrate = connection.CreateCommand();
+        migrate.CommandText = """
+            INSERT OR IGNORE INTO item_group_memberships (item_id, group_id)
+            SELECT id, group_id FROM tracked_items WHERE group_id IS NOT NULL;
+            """;
+        migrate.ExecuteNonQuery();
     }
 
     private static void EnsureColumnExists(SqliteConnection connection, string table, string column, string definition)

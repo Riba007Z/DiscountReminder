@@ -155,6 +155,32 @@ public sealed class DiscountRepositoryTests : IDisposable
     }
 
     [Fact]
+    public async Task GroupMemberships_AllowSingleItemInMultipleGroupsAndFavorites()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var itemId = await _repo.InsertItemAsync(new TrackedItem(
+            0, "amazon.de", "B09MULTIG1", "https://www.amazon.de/dp/B09MULTIG1",
+            "Gaming Mouse", null, "EUR", 7900, null, null, 7900, null, now, null, now));
+
+        var g1 = await _repo.CreateGroupAsync("Desk Setup");
+        var g2 = await _repo.CreateGroupAsync("Gift Ideas");
+
+        await _repo.SetItemGroupMembershipAsync(itemId, g1.Id, true);
+        await _repo.SetItemGroupMembershipAsync(itemId, g2.Id, true);
+        await _repo.SetItemFavoriteAsync(itemId, true);
+
+        var map = await _repo.GetAllGroupMembershipsAsync();
+        Assert.True(map.TryGetValue(itemId, out var groups));
+        Assert.Contains(g1.Id, groups);
+        Assert.Contains(g2.Id, groups);
+
+        await _repo.DeleteGroupAsync(g1.Id);
+        var mapAfter = await _repo.GetAllGroupMembershipsAsync();
+        Assert.DoesNotContain(g1.Id, mapAfter[itemId]);
+        Assert.Contains(g2.Id, mapAfter[itemId]);
+    }
+
+    [Fact]
     public async Task ItemSources_PersistColorAndDailyHistory()
     {
         var now = DateTimeOffset.UtcNow;

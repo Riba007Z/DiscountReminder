@@ -397,11 +397,71 @@ public sealed class DiscountRepository
     public async Task SetItemGroupAsync(long itemId, long? groupId, CancellationToken ct = default)
     {
         await using var conn = await OpenConnectionAsync(ct);
+        await using var tx = await conn.BeginTransactionAsync(ct);
+
+        await using (var upd = conn.CreateCommand())
+        {
+            upd.Transaction = (SqliteTransaction)tx;
+            upd.CommandText = "UPDATE tracked_items SET group_id = $gid WHERE id = $id;";
+            upd.Parameters.AddWithValue("$gid", (object?)groupId ?? DBNull.Value);
+            upd.Parameters.AddWithValue("$id", itemId);
+            await upd.ExecuteNonQueryAsync(ct);
+        }
+
+        await using (var del = conn.CreateCommand())
+        {
+            del.Transaction = (SqliteTransaction)tx;
+            del.CommandText = "DELETE FROM item_group_memberships WHERE item_id = $id;";
+            del.Parameters.AddWithValue("$id", itemId);
+            await del.ExecuteNonQueryAsync(ct);
+        }
+
+        if (groupId.HasValue)
+        {
+            await using var ins = conn.CreateCommand();
+            ins.Transaction = (SqliteTransaction)tx;
+            ins.CommandText = "INSERT OR IGNORE INTO item_group_memberships (item_id, group_id) VALUES ($id, $gid);";
+            ins.Parameters.AddWithValue("$id", itemId);
+            ins.Parameters.AddWithValue("$gid", groupId.Value);
+            await ins.ExecuteNonQueryAsync(ct);
+        }
+
+        await tx.CommitAsync(ct);
+    }
+
+    public async Task SetItemGroupMembershipAsync(long itemId, long groupId, bool isMember, CancellationToken ct = default)
+    {
+        await using var conn = await OpenConnectionAsync(ct);
         await using var cmd = conn.CreateCommand();
-        cmd.CommandText = "UPDATE tracked_items SET group_id = $gid WHERE id = $id;";
-        cmd.Parameters.AddWithValue("$gid", (object?)groupId ?? DBNull.Value);
-        cmd.Parameters.AddWithValue("$id", itemId);
+        cmd.CommandText = isMember
+            ? "INSERT OR IGNORE INTO item_group_memberships (item_id, group_id) VALUES ($item_id, $group_id);"
+            : "DELETE FROM item_group_memberships WHERE item_id = $item_id AND group_id = $group_id;";
+        cmd.Parameters.AddWithValue("$item_id", itemId);
+        cmd.Parameters.AddWithValue("$group_id", groupId);
         await cmd.ExecuteNonQueryAsync(ct);
+    }
+
+    public async Task<IReadOnlyDictionary<long, HashSet<long>>> GetAllGroupMembershipsAsync(CancellationToken ct = default)
+    {
+        await using var conn = await OpenConnectionAsync(ct);
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT item_id, group_id FROM item_group_memberships;";
+
+        var map = new Dictionary<long, HashSet<long>>();
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct))
+        {
+            var itemId = reader.GetInt64(0);
+            var groupId = reader.GetInt64(1);
+            if (!map.TryGetValue(itemId, out var set))
+            {
+                set = [];
+                map[itemId] = set;
+            }
+            set.Add(groupId);
+        }
+
+        return map;
     }
 
     public async Task<IReadOnlyList<ItemGroup>> GetAllGroupsAsync(CancellationToken ct = default)
