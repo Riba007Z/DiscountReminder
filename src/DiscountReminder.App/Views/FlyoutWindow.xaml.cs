@@ -46,14 +46,21 @@ public partial class FlyoutWindow : FluentWindow
         _viewModel.RequestShowFlyout += () => Dispatcher.Invoke(ShowFlyout);
         _viewModel.ExpandedModeChanged += expanded => Dispatcher.Invoke(() => ApplyExpandedMode(expanded));
         _viewModel.WindowSizeRequested += (w, h) => Dispatcher.Invoke(() => ApplyWindowSize(w, h, repositionWidget: !_viewModel.IsExpandedAppMode));
+        _viewModel.PermanentFullScreenRequested += fullScreen => Dispatcher.Invoke(() => ApplyPermanentFullScreen(fullScreen));
         Deactivated += OnDeactivated;
         PreviewKeyDown += OnPreviewKeyDown;
         SizeChanged += OnWindowSizeChanged;
+        StateChanged += (_, _) => _viewModel.IsWindowMaximized = WindowState == WindowState.Maximized;
     }
 
     public void ShowFlyout()
     {
-        if (!_viewModel.IsExpandedAppMode)
+        if (_viewModel.PermanentFullScreen)
+        {
+            _viewModel.IsExpandedAppMode = true;
+            ApplyPermanentFullScreen(true);
+        }
+        else if (!_viewModel.IsExpandedAppMode)
         {
             ApplyWindowSize(_viewModel.SelectedWidgetWidth, _viewModel.SelectedWidgetHeight, repositionWidget: true);
         }
@@ -178,6 +185,36 @@ public partial class FlyoutWindow : FluentWindow
         {
             try { DragMove(); } catch { }
         }
+    }
+
+    private void ApplyPermanentFullScreen(bool fullScreen)
+    {
+        _suppressResizeSave = true;
+        try
+        {
+            if (fullScreen)
+            {
+                Topmost = false;
+                ShowInTaskbar = true;
+                WindowState = WindowState.Maximized;
+                _viewModel.IsWindowMaximized = true;
+            }
+            else if (WindowState == WindowState.Maximized)
+            {
+                WindowState = WindowState.Normal;
+                _viewModel.IsWindowMaximized = false;
+            }
+        }
+        finally
+        {
+            _suppressResizeSave = false;
+        }
+    }
+
+    private void MaximizeRestoreWindow_Click(object sender, RoutedEventArgs e)
+    {
+        WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+        _viewModel.IsWindowMaximized = WindowState == WindowState.Maximized;
     }
 
     private void MinimizeWindow_Click(object sender, RoutedEventArgs e)

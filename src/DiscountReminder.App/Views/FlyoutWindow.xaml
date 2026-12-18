@@ -289,7 +289,7 @@
                         </ui:SymbolIcon>
                     </ui:Button>
 
-                    <!-- Minimize & Close-to-Tray (shown in Expanded App Mode) -->
+                    <!-- Minimize, Maximize/Restore & Close-to-Tray (shown in Expanded App Mode) -->
                     <ui:Button Click="MinimizeWindow_Click"
                                ToolTip="Minimize"
                                Appearance="Transparent"
@@ -297,6 +297,35 @@
                                Margin="0,0,2,0"
                                Visibility="{Binding IsExpandedAppMode, Converter={StaticResource BoolToVis}}">
                         <ui:SymbolIcon Symbol="Subtract24" FontSize="14" />
+                    </ui:Button>
+
+                    <ui:Button Click="MaximizeRestoreWindow_Click"
+                               Appearance="Transparent"
+                               Padding="7,6"
+                               Margin="0,0,2,0"
+                               Visibility="{Binding IsExpandedAppMode, Converter={StaticResource BoolToVis}}">
+                        <ui:Button.Style>
+                            <Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
+                                <Setter Property="ToolTip" Value="Full screen (Maximize)" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsWindowMaximized}" Value="True">
+                                        <Setter Property="ToolTip" Value="Restore down" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </ui:Button.Style>
+                        <ui:SymbolIcon FontSize="13.5">
+                            <ui:SymbolIcon.Style>
+                                <Style TargetType="ui:SymbolIcon">
+                                    <Setter Property="Symbol" Value="Maximize24" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsWindowMaximized}" Value="True">
+                                            <Setter Property="Symbol" Value="SquareMultiple24" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </ui:SymbolIcon.Style>
+                        </ui:SymbolIcon>
                     </ui:Button>
 
                     <ui:Button Click="CloseToTray_Click"
@@ -2046,11 +2075,17 @@
                                     FontSize="12"
                                     Padding="6,4" />
                     </Grid>
-                    <WrapPanel Orientation="Horizontal" Margin="0,0,0,12">
+                    <WrapPanel Orientation="Horizontal" Margin="0,0,0,10">
                         <ui:Button Content="Compact" Command="{Binding ApplyWindowSizePresetCommand}" CommandParameter="Compact" Appearance="Secondary" FontSize="10.5" Padding="7,3" Margin="0,0,5,4" />
                         <ui:Button Content="Wide" Command="{Binding ApplyWindowSizePresetCommand}" CommandParameter="Wide" Appearance="Secondary" FontSize="10.5" Padding="7,3" Margin="0,0,5,4" />
-                        <ui:Button Content="Large" Command="{Binding ApplyWindowSizePresetCommand}" CommandParameter="Large" Appearance="Secondary" FontSize="10.5" Padding="7,3" Margin="0,0,0,4" />
+                        <ui:Button Content="Large" Command="{Binding ApplyWindowSizePresetCommand}" CommandParameter="Large" Appearance="Secondary" FontSize="10.5" Padding="7,3" Margin="0,0,5,4" />
+                        <ui:Button Content="Full Screen" Command="{Binding ApplyWindowSizePresetCommand}" CommandParameter="FullScreen" Appearance="Secondary" FontSize="10.5" Padding="7,3" Margin="0,0,0,4" />
                     </WrapPanel>
+
+                    <ui:ToggleSwitch Content="Permanent full screen"
+                                     ToolTip="Always open DiscountReminder in full-screen app mode until turned off"
+                                     IsChecked="{Binding PermanentFullScreen}"
+                                     Margin="0,0,0,10" />
 
                     <ui:ToggleSwitch Content="Start with Windows"
                                      IsChecked="{Binding StartWithWindows}"

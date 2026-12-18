@@ -79,6 +79,7 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
     public event Action? RequestShowFlyout;
     public event Action<bool>? ExpandedModeChanged;
     public event Action<int, int>? WindowSizeRequested;
+    public event Action<bool>? PermanentFullScreenRequested;
 
     public ObservableCollection<TrackedItem> Items { get; } = [];
     public ObservableCollection<DealNotification> Notifications { get; } = [];
@@ -220,6 +221,12 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
 
     [ObservableProperty]
     private bool _isExpandedAppMode;
+
+    [ObservableProperty]
+    private bool _isWindowMaximized;
+
+    [ObservableProperty]
+    private bool _permanentFullScreen;
 
     [ObservableProperty]
     private string _selectedRegion = "Auto";
@@ -664,6 +671,7 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
             SelectedMinDropPercent = settings.MinDropPercent;
             SelectedWidgetWidth = settings.WidgetWidth;
             SelectedWidgetHeight = settings.WidgetHeight;
+            PermanentFullScreen = settings.PermanentFullScreen;
             SelectedRegion = settings.RegionCode;
             SelectedTheme = settings.Theme;
             HistoricalLowOnly = settings.HistoricalLowOnly;
@@ -1592,21 +1600,30 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
         switch (preset)
         {
             case "Compact":
+                PermanentFullScreen = false;
                 SelectedWidgetWidth = 820;
                 SelectedWidgetHeight = 560;
                 break;
             case "Wide":
+                PermanentFullScreen = false;
                 SelectedWidgetWidth = 1040;
                 SelectedWidgetHeight = 660;
                 break;
             case "Large":
+                PermanentFullScreen = false;
                 SelectedWidgetWidth = 1220;
                 SelectedWidgetHeight = 760;
                 break;
+            case "FullScreen":
+                PermanentFullScreen = true;
+                IsExpandedAppMode = true;
+                PermanentFullScreenRequested?.Invoke(true);
+                return;
             default:
                 return;
         }
 
+        PermanentFullScreenRequested?.Invoke(false);
         WindowSizeRequested?.Invoke(SelectedWidgetWidth, SelectedWidgetHeight);
     }
 
@@ -1627,11 +1644,20 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
         SelectedWidgetWidth = clampedW;
         SelectedWidgetHeight = clampedH;
 
-        var updated = new AppSettings(SelectedIntervalHours, SelectedTheme, HistoricalLowOnly, SelectedRegion, ManualBrowserCapture, SelectedMaxResults, SelectedSortOption, SelectedMinDropPercent, clampedW, clampedH);
+        var updated = new AppSettings(SelectedIntervalHours, SelectedTheme, HistoricalLowOnly, SelectedRegion, ManualBrowserCapture, SelectedMaxResults, SelectedSortOption, SelectedMinDropPercent, clampedW, clampedH, PermanentFullScreen);
         await _repo.SaveSettingsAsync(updated);
         _startupService.SetEnabled(StartWithWindows);
         ThemeChanged?.Invoke(SelectedTheme);
-        WindowSizeRequested?.Invoke(clampedW, clampedH);
+        if (PermanentFullScreen)
+        {
+            IsExpandedAppMode = true;
+            PermanentFullScreenRequested?.Invoke(true);
+        }
+        else
+        {
+            PermanentFullScreenRequested?.Invoke(false);
+            WindowSizeRequested?.Invoke(clampedW, clampedH);
+        }
         _scheduler.Reschedule();
         IsSettingsOpen = false;
     }

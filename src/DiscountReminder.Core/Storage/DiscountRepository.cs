@@ -367,8 +367,9 @@ public sealed class DiscountRepository
         var widgetHeight = dict.TryGetValue("widget_height", out var wh) && int.TryParse(wh, CultureInfo.InvariantCulture, out var parsedH) && parsedH is >= 460 and <= 1200
             ? parsedH
             : 560;
+        var permanentFullScreen = dict.TryGetValue("permanent_fullscreen", out var pfs) && bool.TryParse(pfs, out var parsedPfs) && parsedPfs;
 
-        return new AppSettings(interval, theme, historicalLowOnly, regionCode, manualBrowser, maxResults, sortOption, minDrop, widgetWidth, widgetHeight);
+        return new AppSettings(interval, theme, historicalLowOnly, regionCode, manualBrowser, maxResults, sortOption, minDrop, widgetWidth, widgetHeight, permanentFullScreen);
     }
 
     public async Task SaveWindowSizeAsync(int width, int height, CancellationToken ct = default)
@@ -407,6 +408,7 @@ public sealed class DiscountRepository
         await UpsertSettingAsync(conn, tx, "min_drop_percent", Math.Clamp(settings.MinDropPercent, 0, 90).ToString(CultureInfo.InvariantCulture), ct);
         await UpsertSettingAsync(conn, tx, "widget_width", Math.Clamp(settings.WidgetWidth, 680, 1800).ToString(CultureInfo.InvariantCulture), ct);
         await UpsertSettingAsync(conn, tx, "widget_height", Math.Clamp(settings.WidgetHeight, 460, 1200).ToString(CultureInfo.InvariantCulture), ct);
+        await UpsertSettingAsync(conn, tx, "permanent_fullscreen", settings.PermanentFullScreen ? "true" : "false", ct);
 
         await tx.CommitAsync(ct);
     }
