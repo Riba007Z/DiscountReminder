@@ -13,6 +13,42 @@ public struct MainDashboardView: View {
     }
 
     public var body: some View {
+        let scale = CGFloat(viewModel.settings.uiScaleFactor)
+
+        Group {
+            if abs(scale - 1.0) > 0.005 {
+                GeometryReader { geo in
+                    dashboardContent
+                        .frame(width: geo.size.width / scale, height: geo.size.height / scale)
+                        .scaleEffect(scale, anchor: .center)
+                        .frame(width: geo.size.width, height: geo.size.height)
+                }
+            } else {
+                dashboardContent
+            }
+        }
+        .sheet(isPresented: $viewModel.isGroupEditorOpen) {
+            GroupEditorSheet(viewModel: viewModel)
+        }
+        .sheet(isPresented: $viewModel.isCompareStoresOpen) {
+            if let item = viewModel.selectedItem {
+                CompareStoresSheet(viewModel: viewModel, item: item)
+            }
+        }
+        .sheet(isPresented: $viewModel.isBrowserCaptureOpen) {
+            BrowserCaptureSheet(
+                initialURL: viewModel.browserCaptureInitialURL,
+                onCapture: { url, result in
+                    viewModel.handleCapturedProduct(url: url, result: result)
+                },
+                onClose: {
+                    viewModel.isBrowserCaptureOpen = false
+                }
+            )
+        }
+    }
+
+    private var dashboardContent: some View {
         ZStack {
             VisualEffectBackdrop(material: isMenuBarPopover ? .popover : .hudWindow)
                 .ignoresSafeArea()
@@ -29,6 +65,11 @@ public struct MainDashboardView: View {
                 if viewModel.isAddBarVisible {
                     addItemBar
                         .transition(.move(edge: .top).combined(with: .opacity))
+
+                    if viewModel.shouldShowSearchResultsPanel {
+                        SearchResultsPanel(viewModel: viewModel)
+                            .transition(.move(edge: .top).combined(with: .opacity))
+                    }
                 }
 
                 if viewModel.isRefreshingAll {
@@ -83,8 +124,8 @@ public struct MainDashboardView: View {
 
             if viewModel.isSettingsOpen {
                 SettingsPopoverView(viewModel: viewModel)
-                    .frame(width: 328)
-                    .frame(maxHeight: 480)
+                    .frame(width: 340)
+                    .frame(maxHeight: 560)
                     .padding(.top, 52)
                     .padding(.trailing, 12)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
@@ -116,25 +157,7 @@ public struct MainDashboardView: View {
         .animation(.spring(response: 0.24, dampingFraction: 0.88), value: viewModel.isCustomizeViewOpen)
         .animation(.spring(response: 0.24, dampingFraction: 0.88), value: viewModel.isSettingsOpen)
         .animation(.spring(response: 0.24, dampingFraction: 0.88), value: viewModel.isUndoBannerVisible)
-        .sheet(isPresented: $viewModel.isGroupEditorOpen) {
-            GroupEditorSheet(viewModel: viewModel)
-        }
-        .sheet(isPresented: $viewModel.isCompareStoresOpen) {
-            if let item = viewModel.selectedItem {
-                CompareStoresSheet(viewModel: viewModel, item: item)
-            }
-        }
-        .sheet(isPresented: $viewModel.isBrowserCaptureOpen) {
-            BrowserCaptureSheet(
-                initialURL: viewModel.browserCaptureInitialURL,
-                onCapture: { url, result in
-                    viewModel.handleCapturedProduct(url: url, result: result)
-                },
-                onClose: {
-                    viewModel.isBrowserCaptureOpen = false
-                }
-            )
-        }
+        .animation(.spring(response: 0.24, dampingFraction: 0.88), value: viewModel.shouldShowSearchResultsPanel)
     }
 
     // MARK: - Top Toolbar
@@ -148,7 +171,7 @@ public struct MainDashboardView: View {
             HStack(spacing: 7) {
                 Image(systemName: "tag.fill")
                     .font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Color.white)
                     .padding(6)
                     .background(
                         RoundedRectangle(cornerRadius: 8, style: .continuous)
@@ -164,7 +187,7 @@ public struct MainDashboardView: View {
                     .font(.system(size: 14, weight: .semibold))
                 Text("v\(DashboardViewModel.appVersion)")
                     .font(.system(size: 10.5, weight: .medium))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.secondary)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 2)
                     .background(Capsule().fill(Color.primary.opacity(0.08)))
@@ -187,7 +210,7 @@ public struct MainDashboardView: View {
                 Label("Add", systemImage: "plus")
             }
             .buttonStyle(ApplePrimaryPillButtonStyle())
-            .help("Add a product URL (⌘N)")
+            .help("Search product name or paste URL (⌘N)")
 
             // Notifications bell
             Button {
@@ -234,6 +257,9 @@ public struct MainDashboardView: View {
                     NSApp.setActivationPolicy(.regular)
                     openWindow(id: "main-window")
                     NSApp.activate(ignoringOtherApps: true)
+                    if viewModel.settings.permanentFullScreen {
+                        viewModel.applyPermanentFullScreen(true)
+                    }
                 } label: {
                     Image(systemName: "arrow.up.left.and.arrow.down.right")
                 }
@@ -252,19 +278,34 @@ public struct MainDashboardView: View {
         )
     }
 
-    // MARK: - Collapsible Add Bar
+    // MARK: - Collapsible Unified Search / Paste URL Bar
 
     private var addItemBar: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "link")
-                .foregroundStyle(.secondary)
+        let isURL = viewModel.isAddBarInputURL
+        let isBusy = viewModel.isAddingItem || viewModel.isSearchingProducts
 
-            TextField("Paste any product URL (Amazon, webshop, etc.)…", text: $viewModel.newItemURL)
+        return HStack(spacing: 10) {
+            Image(systemName: isURL ? "link" : "magnifyingglass")
+                .foregroundStyle(isURL ? LiquidGlass.appleBlue : Color.secondary)
+
+            TextField("Search product name (e.g. Sony XM5) or paste URL…", text: $viewModel.newItemURL)
                 .textFieldStyle(.plain)
                 .font(.system(size: 13))
                 .onSubmit {
                     viewModel.addItemFromBar()
                 }
+
+            if !viewModel.newItemURL.isEmpty {
+                Button {
+                    viewModel.newItemURL = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 12))
+                        .foregroundStyle(Color.secondary)
+                }
+                .buttonStyle(.plain)
+                .help("Clear input")
+            }
 
             Picker("", selection: $viewModel.newItemCategory) {
                 ForEach(ProductCategory.allCases) { cat in
@@ -285,16 +326,16 @@ public struct MainDashboardView: View {
             Button {
                 viewModel.addItemFromBar()
             } label: {
-                if viewModel.isAddingItem {
+                if isBusy {
                     ProgressView()
                         .scaleEffect(0.6)
-                        .frame(width: 36, height: 14)
+                        .frame(width: 44, height: 14)
                 } else {
-                    Text("Track")
+                    Text(isURL ? "Track" : "Search")
                 }
             }
             .buttonStyle(ApplePrimaryPillButtonStyle())
-            .disabled(viewModel.isAddingItem)
+            .disabled(isBusy)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 9)
@@ -320,7 +361,7 @@ public struct MainDashboardView: View {
 
             Text("Checking \(viewModel.refreshCompleted)/\(viewModel.refreshTotal): \(viewModel.refreshCurrentTitle)")
                 .font(.system(size: 11.5))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.secondary)
                 .lineLimit(1)
 
             Spacer()
@@ -350,7 +391,7 @@ public struct MainDashboardView: View {
                     .font(.system(size: 10, weight: .bold))
             }
             .buttonStyle(.plain)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Color.secondary)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 7)
@@ -375,7 +416,7 @@ public struct MainDashboardView: View {
                     .font(.system(size: 10, weight: .bold))
             }
             .buttonStyle(.plain)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Color.secondary)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 7)

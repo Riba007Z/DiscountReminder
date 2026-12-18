@@ -17,8 +17,8 @@ public struct SettingsPopoverView: View {
 
                 Divider().overlay(Color.white.opacity(0.10))
 
-                // General
-                sectionHeader("MONITORING")
+                // Monitoring & Search
+                sectionHeader("MONITORING & SEARCH")
                 labeledPicker(
                     "Check interval",
                     selection: Binding(
@@ -44,11 +44,35 @@ public struct SettingsPopoverView: View {
                     Text("≥ 20% drop").tag(20)
                 }
 
+                labeledPicker(
+                    "Max search results",
+                    selection: Binding(
+                        get: { viewModel.settings.maxResultsCount },
+                        set: { val in viewModel.updateSettings { $0.maxResultsCount = val } }
+                    )
+                ) {
+                    Text("3 results").tag(3)
+                    Text("5 results").tag(5)
+                    Text("8 results").tag(8)
+                    Text("12 results").tag(12)
+                }
+
                 Toggle(
                     "Historical low alerts only",
                     isOn: Binding(
                         get: { viewModel.settings.historicalLowOnly },
                         set: { val in viewModel.updateSettings { $0.historicalLowOnly = val } }
+                    )
+                )
+                .toggleStyle(.switch)
+                .controlSize(.small)
+                .font(.system(size: 12))
+
+                Toggle(
+                    "Manual browser capture",
+                    isOn: Binding(
+                        get: { viewModel.settings.manualBrowserCapture },
+                        set: { val in viewModel.updateSettings { $0.manualBrowserCapture = val } }
                     )
                 )
                 .toggleStyle(.switch)
@@ -106,6 +130,38 @@ public struct SettingsPopoverView: View {
                     }
                 }
 
+                // UI Scale 1-5
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack {
+                        Text("UI Scale")
+                            .font(.system(size: 12))
+                        Spacer()
+                        Text(viewModel.uiScaleLabel)
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(LiquidGlass.appleBlue)
+                    }
+                    Slider(
+                        value: Binding(
+                            get: { Double(viewModel.settings.uiScaleLevel) },
+                            set: { val in
+                                let clamped = max(1, min(5, Int(val.rounded())))
+                                viewModel.updateSettings { $0.uiScaleLevel = clamped }
+                            }
+                        ),
+                        in: 1...5,
+                        step: 1
+                    )
+                    HStack {
+                        Text("XS 85%")
+                        Spacer()
+                        Text("Normal 100%")
+                        Spacer()
+                        Text("XL 125%")
+                    }
+                    .font(.system(size: 9.5))
+                    .foregroundStyle(Color.secondary)
+                }
+
                 HStack {
                     Text("Chart height")
                         .font(.system(size: 12))
@@ -121,6 +177,17 @@ public struct SettingsPopoverView: View {
                     .frame(width: 130)
                 }
 
+                Toggle(
+                    "Permanent full screen",
+                    isOn: Binding(
+                        get: { viewModel.settings.permanentFullScreen },
+                        set: { val in viewModel.setPermanentFullScreen(val) }
+                    )
+                )
+                .toggleStyle(.switch)
+                .controlSize(.small)
+                .font(.system(size: 12))
+
                 Divider().overlay(Color.white.opacity(0.08))
 
                 // Data & Backups
@@ -135,16 +202,21 @@ public struct SettingsPopoverView: View {
                         viewModel.importJSONBackup()
                     }
                     .buttonStyle(AppleGlassButtonStyle())
-                }
 
-                HStack(spacing: 6) {
                     Button("Export CSV") {
                         viewModel.exportWishlistCSV()
                     }
                     .buttonStyle(AppleGlassButtonStyle())
+                }
 
+                HStack(spacing: 6) {
                     Button("Open Data Folder") {
                         viewModel.openDataFolder()
+                    }
+                    .buttonStyle(AppleGlassButtonStyle())
+
+                    Button("Open Logs Folder") {
+                        viewModel.openLogsFolder()
                     }
                     .buttonStyle(AppleGlassButtonStyle())
                 }
@@ -154,7 +226,7 @@ public struct SettingsPopoverView: View {
                 HStack {
                     Text("DiscountReminder v\(DashboardViewModel.appVersion)")
                         .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.secondary)
                     Spacer()
                     Button("Check Updates") {
                         Task { await viewModel.checkForUpdates(silent: false) }
@@ -180,7 +252,7 @@ public struct SettingsPopoverView: View {
     private func sectionHeader(_ text: String) -> some View {
         Text(text)
             .font(.system(size: 10, weight: .semibold))
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Color.secondary)
     }
 
     private func labeledPicker<T: Hashable, Content: View>(

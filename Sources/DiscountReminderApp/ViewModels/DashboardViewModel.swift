@@ -32,7 +32,12 @@ public final class DashboardViewModel: ObservableObject {
 
     // MARK: - Core dependencies
     public let repo: DiscountRepository
+    public let shopRegistry: ShopRegistry
     public let priceCheckService: PriceCheckService
+    public let searchService: ProductSearchService
+    public let billigerService: BilligerComparisonService
+    public let comparisonService: MultiSourceComparisonService
+    public let affiliateLinkService: AffiliateLinkService
     public let notificationManager = MacNotificationManager()
     private var scheduler: DailyCheckScheduler?
     private let updateService = GitHubUpdateService()
@@ -66,11 +71,33 @@ public final class DashboardViewModel: ObservableObject {
     @Published public var isMultiSelectMode: Bool = false
     @Published public var selectedBulkIds: Set<Int64> = []
 
-    // MARK: - Add bar state
+    // MARK: - Add bar & product search state
     @Published public var isAddBarVisible: Bool = false
     @Published public var newItemURL: String = ""
     @Published public var newItemCategory: ProductCategory = .all
     @Published public var isAddingItem: Bool = false
+    @Published public var trackingCandidateURLs: Set<String> = []
+    @Published public var searchCandidates: [ProductSearchCandidate] = []
+    @Published public var usedSearchCandidates: [ProductSearchCandidate] = []
+    @Published public var usedMarketplaceLinks: [QuickSearchLink] = []
+    @Published public var lastProductSearchQuery: String = ""
+    @Published public var isSearchingProducts: Bool = false
+    @Published public var isSearchingUsed: Bool = false
+    @Published public var isSearchResultsExpanded: Bool = true
+    @Published public var isUsedResultsExpanded: Bool = false
+    @Published public var searchSortOption: SearchSortOption = .relevance
+    @Published public var hasCompletedProductSearch: Bool = false
+    private var productSearchTask: Task<Void, Never>?
+    private var usedSearchTask: Task<Void, Never>?
+
+    // MARK: - Live comparison state
+    @Published public var isFindingCheaperOffers: Bool = false
+    @Published public var comparisonResult: ComparisonSearchResult?
+    @Published public var comparisonResultItemId: Int64?
+    @Published public var comparisonErrorMessage: String?
+    @Published public var isComparisonCaptureOpen: Bool = false
+    @Published public var comparisonCaptureInitialURL: String = "https://www.ceneje.si"
+    private var comparisonTask: Task<Void, Never>?
 
     // MARK: - Refresh state
     @Published public var isRefreshingAll: Bool = false
@@ -109,11 +136,27 @@ public final class DashboardViewModel: ObservableObject {
             database = try DiscountRepository()
         } catch {
             // Fallback to in-memory DB so UI stays usable if disk path is locked
+            AppLogger.error("Failed to open SQLite DB, falling back to in-memory: \(error.localizedDescription)")
             database = try! DiscountRepository(databasePath: ":memory:")
         }
         self.repo = database
         let shops = ShopRegistry.makeDefault()
+        self.shopRegistry = shops
         self.priceCheckService = PriceCheckService(repo: database, shops: shops, notifier: notificationManager)
+        let searchSvc = ProductSearchService()
+        let billigerSvc = BilligerComparisonService()
+        self.searchService = searchSvc
+        self.billigerService = billigerSvc
+        self.comparisonService = MultiSourceComparisonService(
+            billiger: billigerSvc,
+            shops: shops,
+            searchService: searchSvc,
+            repo: database
+        )
+        let affiliatePath = DiscountRepository.defaultDataDirectoryURL
+            .appendingPathComponent("affiliate.json")
+            .path
+        self.affiliateLinkService = AffiliateLinkService.loadFromFileOrDefault(path: affiliatePath)
 
         let checkSvc = self.priceCheckService
         let weakBox = WeakDashboardBox(self)
@@ -127,10 +170,10 @@ public final class DashboardViewModel: ObservableObject {
         self.extensionBridge = LocalExtensionBridge(
             repo: database,
             priceCheckService: checkSvc,
-            onItemTracked: { [weak self] itemId in
-                self?.reloadAll()
-                self?.selectedItemId = itemId
-                self?.showStatus("Added from browser extension")
+            onItemTracked: { itemId in
+                weakBox.value?.reloadAll()
+                weakBox.value?.selectedItemId = itemId
+                weakBox.value?.showStatus("Added from browser extension")
             }
         )
 
@@ -141,9 +184,17 @@ public final class DashboardViewModel: ObservableObject {
         notificationManager.requestAuthorizationIfPossible()
         extensionBridge?.start()
         scheduler?.start(intervalHours: settings.checkIntervalHours)
+        AppLogger.info("DiscountReminder v\(Self.appVersion) launched with \(allItems.count) tracked item(s)")
 
         Task {
-            await checkForUpdates(silent: true)
+            let refreshed = await LiveCurrencyService.refreshRates()
+            if refreshed {
+                AppLogger.info("Live currency exchange rates refreshed")
+            }
+        }
+
+        Task {
+            await weakBox.value?.checkForUpdates(silent: true)
         }
     }
 
@@ -164,6 +215,35 @@ public final class DashboardViewModel: ObservableObject {
         case .light: return .light
         case .system: return nil
         }
+    }
+
+    public var uiScaleLabel: String {
+        switch settings.uiScaleLevel {
+        case 1: return "XS (85%)"
+        case 2: return "Small (93%)"
+        case 4: return "Large (112%)"
+        case 5: return "XL (125%)"
+        default: return "Normal (100%)"
+        }
+    }
+
+    public var isAddBarInputURL: Bool {
+        ProductSearchService.isLikelyURL(newItemURL)
+    }
+
+    public var sortedSearchCandidates: [ProductSearchCandidate] {
+        ProductSearchService.sort(searchCandidates, by: searchSortOption)
+    }
+
+    public var shouldShowSearchResultsPanel: Bool {
+        isAddBarVisible && (
+            isSearchingProducts
+            || isSearchingUsed
+            || hasCompletedProductSearch
+            || !searchCandidates.isEmpty
+            || !usedSearchCandidates.isEmpty
+            || !usedMarketplaceLinks.isEmpty
+        )
     }
 
     public var filteredItems: [TrackedItem] {
@@ -326,12 +406,24 @@ public final class DashboardViewModel: ObservableObject {
     }
 
     public func addItemFromBar() {
-        let url = newItemURL.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !url.isEmpty else {
-            showStatus("Please paste a product URL.", isError: true)
+        searchByNameOrTrack()
+    }
+
+    public func searchByNameOrTrack() {
+        let input = newItemURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !input.isEmpty else {
+            showStatus("Enter a product name or paste a URL.", isError: true)
             return
         }
 
+        if ProductSearchService.isLikelyURL(input) {
+            addItemByURL(input)
+        } else {
+            performProductSearch(query: input)
+        }
+    }
+
+    private func addItemByURL(_ url: String) {
         if settings.manualBrowserCapture {
             openBrowserCapture(url: url)
             return
@@ -339,20 +431,155 @@ public final class DashboardViewModel: ObservableObject {
 
         isAddingItem = true
         let category = newItemCategory
+        let checkSvc = priceCheckService
+        let weakBox = WeakDashboardBox(self)
+        AppLogger.info("Tracking URL: \(url)")
         Task {
-            let result = await priceCheckService.addItem(rawURL: url, category: category)
-            self.isAddingItem = false
+            let result = await checkSvc.addItem(rawURL: url, category: category)
+            guard let vm = weakBox.value else { return }
+            vm.isAddingItem = false
             if result.isSuccess, let item = result.item {
-                self.newItemURL = ""
-                self.reloadAll()
-                self.selectedItemId = item.id
-                self.isAddBarVisible = false
-                self.showStatus("Tracking \(item.title) at \(item.formattedCurrentPrice)")
+                vm.newItemURL = ""
+                vm.clearProductSearch()
+                vm.reloadAll()
+                vm.selectedItemId = item.id
+                vm.isAddBarVisible = false
+                AppLogger.info("Added item '\(item.title)' at \(item.formattedCurrentPrice)")
+                vm.showStatus("Tracking \(item.title) at \(item.formattedCurrentPrice)")
             } else if result.isDuplicate, let existing = result.item {
-                self.selectedItemId = existing.id
-                self.showStatus(result.errorMessage ?? "Already tracking this item.", isError: false)
+                vm.selectedItemId = existing.id
+                vm.showStatus(result.errorMessage ?? "Already tracking this item.", isError: false)
             } else {
-                self.showStatus(result.errorMessage ?? "Failed to add item. Try Browser Capture.", isError: true)
+                AppLogger.error("Failed to add URL '\(url)': \(result.errorMessage ?? "unknown error")")
+                vm.showStatus(result.errorMessage ?? "Failed to add item. Try Browser Capture.", isError: true)
+            }
+        }
+    }
+
+    public func performProductSearch(query: String) {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+
+        productSearchTask?.cancel()
+        usedSearchTask?.cancel()
+
+        lastProductSearchQuery = trimmed
+        isSearchingProducts = true
+        hasCompletedProductSearch = false
+        isSearchResultsExpanded = true
+        searchCandidates = []
+        usedSearchCandidates = []
+        usedMarketplaceLinks = ProductSearchService.buildUsedMarketplaceLinks(query: trimmed)
+
+        let maxResults = max(3, min(12, settings.maxResultsCount))
+        let category = newItemCategory
+        let svc = searchService
+        let weakBox = WeakDashboardBox(self)
+        AppLogger.info("Searching products for '\(trimmed)' (category: \(category.rawValue), max: \(maxResults))")
+
+        productSearchTask = Task {
+            let candidates = await svc.searchByName(query: trimmed, category: category, maxResults: maxResults)
+            if Task.isCancelled { return }
+            guard let vm = weakBox.value else { return }
+            vm.searchCandidates = candidates
+            vm.isSearchingProducts = false
+            vm.hasCompletedProductSearch = true
+            AppLogger.info("Found \(candidates.count) retail candidate(s) for '\(trimmed)'")
+        }
+
+        if isUsedResultsExpanded {
+            fetchUsedListings(for: trimmed)
+        }
+    }
+
+    public func toggleUsedResultsSection() {
+        isUsedResultsExpanded.toggle()
+        if isUsedResultsExpanded && !lastProductSearchQuery.isEmpty && usedSearchCandidates.isEmpty && !isSearchingUsed {
+            fetchUsedListings(for: lastProductSearchQuery)
+        }
+    }
+
+    public func fetchUsedListings(for query: String) {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+
+        usedSearchTask?.cancel()
+        isSearchingUsed = true
+        let maxUsed = max(4, settings.maxResultsCount)
+        let svc = searchService
+        let weakBox = WeakDashboardBox(self)
+
+        usedSearchTask = Task {
+            let used = await svc.searchUsedByName(query: trimmed, maxResults: maxUsed)
+            if Task.isCancelled { return }
+            guard let vm = weakBox.value else { return }
+            vm.usedSearchCandidates = used
+            vm.isSearchingUsed = false
+            AppLogger.info("Found \(used.count) used listing(s) for '\(trimmed)'")
+        }
+    }
+
+    public func clearProductSearch() {
+        productSearchTask?.cancel()
+        usedSearchTask?.cancel()
+        productSearchTask = nil
+        usedSearchTask = nil
+        searchCandidates = []
+        usedSearchCandidates = []
+        usedMarketplaceLinks = []
+        lastProductSearchQuery = ""
+        isSearchingProducts = false
+        isSearchingUsed = false
+        hasCompletedProductSearch = false
+    }
+
+    public func trackSearchCandidate(_ candidate: ProductSearchCandidate) {
+        let cleanTitle = candidate.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let price = candidate.priceCents, price > 0, !cleanTitle.isEmpty {
+            let captured = ProductFetchResult.success(
+                title: cleanTitle,
+                imageUrl: candidate.imageUrl,
+                currentPriceCents: price,
+                currency: candidate.currency
+            )
+            let saved = priceCheckService.saveCapturedItem(
+                rawURL: candidate.url,
+                captured: captured,
+                category: newItemCategory
+            )
+            if saved.isSuccess, let item = saved.item {
+                reloadAll()
+                selectedItemId = item.id
+                AppLogger.info("Tracked search candidate '\(item.title)' at \(item.formattedCurrentPrice)")
+                showStatus(saved.isDuplicate ? "Updated \(item.title) at \(item.formattedCurrentPrice)" : "Tracking \(item.title) at \(item.formattedCurrentPrice)")
+            } else {
+                AppLogger.error("Could not track candidate '\(candidate.url)': \(saved.errorMessage ?? "unknown")")
+                showStatus(saved.errorMessage ?? "Could not track selected product.", isError: true)
+            }
+            return
+        }
+
+        guard !trackingCandidateURLs.contains(candidate.url) else { return }
+        trackingCandidateURLs.insert(candidate.url)
+        let category = newItemCategory
+        let checkSvc = priceCheckService
+        let weakBox = WeakDashboardBox(self)
+        Task {
+            let result = await checkSvc.addItem(rawURL: candidate.url, category: category)
+            guard let vm = weakBox.value else { return }
+            vm.trackingCandidateURLs.remove(candidate.url)
+            if result.isSuccess, let item = result.item {
+                vm.reloadAll()
+                vm.selectedItemId = item.id
+                AppLogger.info("Tracked candidate URL '\(item.title)' at \(item.formattedCurrentPrice)")
+                vm.showStatus("Tracking \(item.title) at \(item.formattedCurrentPrice)")
+            } else if result.isDuplicate, let existing = result.item {
+                vm.selectedItemId = existing.id
+                vm.showStatus(result.errorMessage ?? "Already tracking this item.", isError: false)
+            } else {
+                AppLogger.error("Candidate fetch failed '\(candidate.url)': \(result.errorMessage ?? "unknown")")
+                vm.showStatus(result.errorMessage ?? "Could not fetch price. Opening browser capture…", isError: true)
+                vm.openBrowserCapture(url: candidate.url)
             }
         }
     }
@@ -362,8 +589,11 @@ public final class DashboardViewModel: ObservableObject {
         if !candidate.isEmpty {
             if candidate.lowercased().hasPrefix("http://") || candidate.lowercased().hasPrefix("https://") {
                 browserCaptureInitialURL = candidate
-            } else {
+            } else if ProductSearchService.isLikelyURL(candidate) {
                 browserCaptureInitialURL = "https://" + candidate
+            } else {
+                let encoded = candidate.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? candidate
+                browserCaptureInitialURL = "https://www.amazon.de/s?k=\(encoded)"
             }
         } else {
             browserCaptureInitialURL = "https://www.amazon.de"
@@ -377,10 +607,13 @@ public final class DashboardViewModel: ObservableObject {
             newItemURL = ""
             isBrowserCaptureOpen = false
             isAddBarVisible = false
+            clearProductSearch()
             reloadAll()
             selectedItemId = item.id
+            AppLogger.info("Captured product '\(item.title)' at \(item.formattedCurrentPrice)")
             showStatus("Captured \(item.title) at \(item.formattedCurrentPrice)")
         } else {
+            AppLogger.error("Capture save failed for '\(url)': \(saved.errorMessage ?? "unknown")")
             showStatus(saved.errorMessage ?? "Could not save captured product.", isError: true)
         }
     }
@@ -642,8 +875,150 @@ public final class DashboardViewModel: ObservableObject {
     }
 
     public func deleteComparisonSource(_ source: TrackedItemSource) {
-        try? repo.deleteItemSource(sourceId: source.id)
+        _ = try? repo.deleteItemSource(sourceId: source.id)
         loadSelectedItemDetails()
+    }
+
+    public func findCheaperOffers(for item: TrackedItem, force: Bool = false) {
+        if !force && comparisonResultItemId == item.id && comparisonResult != nil && !isFindingCheaperOffers {
+            return
+        }
+
+        comparisonTask?.cancel()
+        if force || comparisonResultItemId != item.id {
+            comparisonResult = nil
+        }
+        comparisonResultItemId = item.id
+        isFindingCheaperOffers = true
+        comparisonErrorMessage = nil
+
+        let svc = comparisonService
+        let weakBox = WeakDashboardBox(self)
+        AppLogger.info("Finding cheaper offers for '\(item.title)'")
+
+        comparisonTask = Task {
+            let result = await svc.findTopOffers(for: item)
+            if Task.isCancelled { return }
+            guard let vm = weakBox.value else { return }
+            vm.isFindingCheaperOffers = false
+            vm.comparisonResultItemId = item.id
+            vm.comparisonResult = result
+            vm.comparisonErrorMessage = result.isSuccess ? nil : result.errorMessage
+            AppLogger.info("Comparison scan finished for '\(item.title)': \(result.topOffers.count) offer(s)")
+        }
+    }
+
+    public func openComparisonCapture(url: String) {
+        var trimmed = url.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty && !trimmed.lowercased().hasPrefix("http://") && !trimmed.lowercased().hasPrefix("https://") {
+            trimmed = "https://" + trimmed
+        }
+        comparisonCaptureInitialURL = trimmed.isEmpty ? "https://www.ceneje.si" : trimmed
+        isComparisonCaptureOpen = true
+    }
+
+    public func importCapturedComparisonOffers(
+        _ offers: [(seller: String, priceCents: Int, currency: String, url: String)],
+        for item: TrackedItem,
+        pageURL: String
+    ) {
+        guard !offers.isEmpty else {
+            showStatus("No offers selected to import.", isError: true)
+            return
+        }
+
+        let trackedCents = item.currentPriceCents
+        var merged: [ComparisonOffer] = (comparisonResultItemId == item.id) ? (comparisonResult?.topOffers ?? []) : []
+        var seen = Set(merged.map { "\($0.sellerName.lowercased())|\($0.priceCents)" })
+
+        for raw in offers {
+            let seller = raw.seller.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !seller.isEmpty, raw.priceCents > 0 else { continue }
+            let key = "\(seller.lowercased())|\(raw.priceCents)"
+            guard seen.insert(key).inserted else { continue }
+
+            let convertedPrice = CurrencyFormatter.convertCents(raw.priceCents, from: raw.currency, to: item.currency)
+            var savingsCents: Int?
+            var savingsPct: Int?
+            if let ref = trackedCents, ref > 0 {
+                savingsCents = ref - convertedPrice
+                savingsPct = Int(((Double(ref - convertedPrice) * 100.0) / Double(ref)).rounded())
+            }
+
+            merged.append(
+                ComparisonOffer(
+                    rank: 0,
+                    sellerName: seller,
+                    priceCents: raw.priceCents,
+                    currency: raw.currency,
+                    savingsPercentVsTracked: savingsPct,
+                    savingsCentsVsTracked: savingsCents,
+                    offerPageUrl: raw.url.isEmpty ? pageURL : raw.url
+                )
+            )
+        }
+
+        let sorted = merged.sorted { lhs, rhs in
+            let l = CurrencyFormatter.convertCents(lhs.priceCents, from: lhs.currency, to: item.currency)
+            let r = CurrencyFormatter.convertCents(rhs.priceCents, from: rhs.currency, to: item.currency)
+            return l < r
+        }
+        let reranked = sorted.enumerated().map { idx, offer in
+            ComparisonOffer(
+                rank: idx + 1,
+                sellerName: offer.sellerName,
+                priceCents: offer.priceCents,
+                currency: offer.currency,
+                savingsPercentVsTracked: offer.savingsPercentVsTracked,
+                savingsCentsVsTracked: offer.savingsCentsVsTracked,
+                offerPageUrl: offer.offerPageUrl
+            )
+        }
+
+        comparisonResult = ComparisonSearchResult(
+            isSuccess: true,
+            matchedProductName: item.title,
+            totalOffersFound: reranked.count,
+            topOffers: reranked,
+            comparisonPageUrl: pageURL,
+            errorMessage: nil,
+            quickSearchLinks: comparisonResult?.quickSearchLinks ?? []
+        )
+        comparisonResultItemId = item.id
+        comparisonErrorMessage = nil
+        isComparisonCaptureOpen = false
+        AppLogger.info("Imported \(offers.count) captured offer(s) for '\(item.title)' from \(pageURL)")
+        showStatus("Captured \(offers.count) offer(s) into Compare Stores")
+    }
+
+    public func trackComparisonOfferOnGraph(_ offer: ComparisonOffer, for item: TrackedItem) {
+        let existingSources = (try? repo.getItemSources(itemId: item.id)) ?? []
+        let palette = TrackedItemSource.sourcePaletteHexes
+        let colorHex = palette[existingSources.count % palette.count]
+        let now = Date()
+        do {
+            let saved = try repo.addOrUpdateItemSource(
+                itemId: item.id,
+                sourceName: offer.sellerName,
+                url: offer.offerPageUrl,
+                colorHex: colorHex,
+                currency: offer.currency,
+                currentPriceCents: offer.priceCents,
+                checkedUtc: now
+            )
+            try repo.upsertSourceDailyPrice(
+                sourceId: saved.id,
+                recordedDate: DateFormatting.dateOnlyString(from: now),
+                priceCents: offer.priceCents,
+                recordedUtc: now
+            )
+            loadSelectedItemDetails()
+            AppLogger.info("Added comparison source '\(offer.sellerName)' (\(offer.formattedPrice)) to item #\(item.id)")
+            showStatus("Added \(offer.sellerName) (\(offer.formattedPrice)) to price graph")
+        } catch {
+            AppLogger.error("Failed to save comparison offer on graph: \(error.localizedDescription)")
+            showStatus("Could not add offer to graph: \(error.localizedDescription)", isError: true)
+        }
     }
 
     // MARK: - Notifications
@@ -686,6 +1061,20 @@ public final class DashboardViewModel: ObservableObject {
             showStatus(enabled ? "Launch at Login enabled" : "Launch at Login disabled")
         case .failure(let error):
             showStatus(error.localizedDescription, isError: true)
+        }
+    }
+
+    public func setPermanentFullScreen(_ enabled: Bool) {
+        updateSettings { $0.permanentFullScreen = enabled }
+        applyPermanentFullScreen(enabled)
+        AppLogger.info("Permanent full screen set to \(enabled)")
+    }
+
+    public func applyPermanentFullScreen(_ enabled: Bool) {
+        guard let window = NSApp.windows.first(where: { $0.canBecomeMain && $0.isVisible }) else { return }
+        let isCurrentlyFullScreen = window.styleMask.contains(.fullScreen)
+        if enabled != isCurrentlyFullScreen {
+            window.toggleFullScreen(nil)
         }
     }
 
@@ -756,12 +1145,19 @@ public final class DashboardViewModel: ObservableObject {
 
     public func openDataFolder() {
         let dir = DiscountRepository.defaultDataDirectoryURL
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        _ = try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        NSWorkspace.shared.open(dir)
+    }
+
+    public func openLogsFolder() {
+        let dir = AppLogger.logsDirectoryURL
+        _ = try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         NSWorkspace.shared.open(dir)
     }
 
     public func openInBrowser(_ urlString: String) {
-        guard let url = URL(string: urlString) else { return }
+        let decorated = affiliateLinkService.decorateOutboundURL(urlString)
+        guard let url = URL(string: decorated) else { return }
         NSWorkspace.shared.open(url)
     }
 

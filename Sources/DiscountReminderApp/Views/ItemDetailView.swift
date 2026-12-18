@@ -76,17 +76,17 @@ public struct ItemDetailView: View {
                 )
             Text("Track Your First Deal")
                 .font(.system(size: 20, weight: .bold))
-            Text("Paste any Amazon or webshop URL, or capture directly from the built-in WebKit browser.")
+            Text("Search any product by name (e.g. Sony XM5), paste a webshop URL, or capture directly from the built-in browser.")
                 .font(.system(size: 13))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.secondary)
                 .multilineTextAlignment(.center)
-                .frame(maxWidth: 380)
+                .frame(maxWidth: 400)
 
             HStack(spacing: 10) {
                 Button {
                     viewModel.isAddBarVisible = true
                 } label: {
-                    Label("Add Product URL", systemImage: "plus")
+                    Label("Search or Add Product", systemImage: "magnifyingglass")
                 }
                 .buttonStyle(ApplePrimaryPillButtonStyle())
 
@@ -218,6 +218,14 @@ public struct ItemDetailView: View {
                 .buttonStyle(ApplePrimaryPillButtonStyle())
 
                 Button {
+                    viewModel.copyToClipboard(item.url, label: "Product URL copied")
+                } label: {
+                    Label("Copy URL", systemImage: "doc.on.doc")
+                }
+                .buttonStyle(AppleGlassButtonStyle())
+                .help("Copy product URL to clipboard")
+
+                Button {
                     viewModel.refreshSelected()
                 } label: {
                     if viewModel.isRefreshingSelected {
@@ -232,9 +240,10 @@ public struct ItemDetailView: View {
                 Button {
                     viewModel.isCompareStoresOpen = true
                 } label: {
-                    Label("Compare", systemImage: "magnifyingglass")
+                    Label("Find Cheaper", systemImage: "magnifyingglass")
                 }
                 .buttonStyle(AppleGlassButtonStyle())
+                .help("Search other stores & comparison portals for cheaper prices")
 
                 Button {
                     viewModel.toggleFavorite(item)
