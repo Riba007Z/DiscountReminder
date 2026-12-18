@@ -14,12 +14,13 @@
                  ShowInTaskbar="False"
                  Topmost="True"
                  WindowStyle="None"
-                 WindowBackdropType="Mica"
+                 WindowBackdropType="Acrylic"
                  WindowCornerPreference="Round"
+                 FontFamily="Segoe UI Variable Text, Segoe UI"
                  ExtendsContentIntoTitleBar="True">
 
     <WindowChrome.WindowChrome>
-        <WindowChrome ResizeBorderThickness="6" CaptionHeight="0" CornerRadius="8" GlassFrameThickness="0" />
+        <WindowChrome ResizeBorderThickness="6" CaptionHeight="0" CornerRadius="14" GlassFrameThickness="0" />
     </WindowChrome.WindowChrome>
 
     <ui:FluentWindow.Resources>
@@ -64,14 +65,17 @@
                                   CommandParameter="{Binding}" />
                     </ContextMenu>
                 </Button.ContextMenu>
-                <Border CornerRadius="8"
-                        Padding="7,6"
-                        Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
-                        BorderThickness="1.5">
+                <Border CornerRadius="12"
+                        Padding="8,7"
+                        BorderThickness="1">
                     <Border.Style>
                         <Style TargetType="Border">
-                            <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
+                            <Setter Property="Background" Value="{StaticResource GlassCardBrush}" />
+                            <Setter Property="BorderBrush" Value="{StaticResource GlassSpecularBorderBrush}" />
                             <Style.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter Property="Background" Value="{StaticResource GlassCardHoverBrush}" />
+                                </Trigger>
                                 <DataTrigger Value="True">
                                     <DataTrigger.Binding>
                                         <MultiBinding Converter="{StaticResource MultiSelectCheck}">
@@ -80,8 +84,8 @@
                                             <Binding Path="DataContext.MultiSelectVersion" RelativeSource="{RelativeSource AncestorType=Window}" />
                                         </MultiBinding>
                                     </DataTrigger.Binding>
-                                    <Setter Property="BorderBrush" Value="#60A5FA" />
-                                    <Setter Property="Background" Value="#2260A5FA" />
+                                    <Setter Property="BorderBrush" Value="{StaticResource AppleBlueBrush}" />
+                                    <Setter Property="Background" Value="{StaticResource AppleBlueSoftBrush}" />
                                 </DataTrigger>
                             </Style.Triggers>
                         </Style>
@@ -185,21 +189,21 @@
         </DataTemplate>
     </ui:FluentWindow.Resources>
 
-    <Grid x:Name="RootLayoutGrid">
+    <Grid x:Name="RootLayoutGrid" Background="{StaticResource GlassWindowSheenBrush}">
         <Grid.LayoutTransform>
             <ScaleTransform ScaleX="{Binding UiScaleFactor}" ScaleY="{Binding UiScaleFactor}" />
         </Grid.LayoutTransform>
         <Grid.RowDefinitions>
-            <RowDefinition Height="52" />
+            <RowDefinition Height="54" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <!-- Header Bar -->
+        <!-- macOS Sequoia Frosted Liquid Glass Header Bar -->
         <Border Grid.Row="0"
-                Padding="16,0,12,0"
-                Background="Transparent"
+                Padding="14,0,12,0"
+                Background="{StaticResource GlassHeaderBrush}"
                 MouseLeftButtonDown="HeaderBar_MouseLeftButtonDown"
-                BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
+                BorderBrush="{StaticResource GlassDividerBrush}"
                 BorderThickness="0,0,0,1">
             <Grid>
                 <Grid.ColumnDefinitions>
@@ -207,14 +211,39 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
-                <!-- Brand -->
+                <!-- macOS Traffic Lights + Brand -->
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <Image Source="pack://application:,,,/Assets/app.ico"
-                           Width="24"
-                           Height="24"
-                           Margin="0,0,10,0"
-                           RenderOptions.BitmapScalingMode="HighQuality" />
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0">
+                        <Button Style="{StaticResource MacTrafficLightButton}"
+                                Background="#FF5F57"
+                                Content="×"
+                                ToolTip="Hide to system tray"
+                                Click="CloseToTray_Click" />
+                        <Button Style="{StaticResource MacTrafficLightButton}"
+                                Background="#FEBC2E"
+                                Content="−"
+                                ToolTip="Minimize"
+                                Click="MinimizeWindow_Click" />
+                        <Button Style="{StaticResource MacTrafficLightButton}"
+                                Background="#28C840"
+                                Content="⤢"
+                                ToolTip="Expand / Full Screen"
+                                Click="TrafficLightGreen_Click" />
+                    </StackPanel>
+
+                    <Border Width="26"
+                            Height="26"
+                            CornerRadius="7"
+                            Background="#22FFFFFF"
+                            BorderBrush="{StaticResource GlassSpecularBorderBrush}"
+                            BorderThickness="1"
+                            Padding="2"
+                            Margin="0,0,9,0">
+                        <Image Source="pack://application:,,,/Assets/app.ico"
+                               RenderOptions.BitmapScalingMode="HighQuality" />
+                    </Border>
                     <TextBlock Text="DiscountReminder"
+                               FontFamily="Segoe UI Variable Display, Segoe UI"
                                FontSize="15"
                                FontWeight="SemiBold"
                                VerticalAlignment="Center" />
@@ -294,16 +323,15 @@
                         <ui:SymbolIcon Symbol="ArrowSync24" FontSize="16" />
                     </ui:Button>
 
-                    <ui:Button Command="{Binding ToggleAddBarCommand}"
-                               ToolTip="Add a product URL"
-                               Appearance="Primary"
-                               Padding="10,6"
-                               Margin="0,0,6,0">
+                    <Button Command="{Binding ToggleAddBarCommand}"
+                            Style="{StaticResource ApplePrimaryPillButton}"
+                            ToolTip="Add a product URL or search (Ctrl+N)"
+                            Margin="0,0,6,0">
                         <StackPanel Orientation="Horizontal">
-                            <ui:SymbolIcon Symbol="Add24" FontSize="14" Margin="0,0,5,0" />
-                            <TextBlock Text="Add Item" FontSize="12.5" FontWeight="SemiBold" />
+                            <ui:SymbolIcon Symbol="Add24" FontSize="13.5" Foreground="White" Margin="0,0,5,0" />
+                            <TextBlock Text="Add Item" FontSize="12.5" FontWeight="SemiBold" Foreground="White" />
                         </StackPanel>
-                    </ui:Button>
+                    </Button>
 
                     <!-- Notifications Bell with Unread Badge -->
                     <Grid Margin="0,0,4,0">
@@ -446,15 +474,15 @@
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
 
-            <!-- Left Wishlist Sidebar (drop outside any group to remove from source group) -->
+            <!-- Left Frosted Translucent macOS Sidebar -->
             <Border Grid.Column="0"
                     AllowDrop="True"
                     DragOver="SidebarOutsideGroup_DragOver"
                     Drop="SidebarOutsideGroup_Drop"
-                    Background="Transparent"
-                    BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
+                    Background="{StaticResource GlassSidebarBrush}"
+                    BorderBrush="{StaticResource GlassDividerBrush}"
                     BorderThickness="0,0,1,0"
-                    Padding="10,10,10,10">
+                    Padding="12,12,12,10">
                 <DockPanel>
                     <!-- Sidebar Header: MY LIST + Multi-Select + New Group + Sort -->
                     <Grid DockPanel.Dock="Top" Margin="4,0,2,6">
@@ -993,11 +1021,8 @@
                 <StackPanel>
                     <!-- Collapsible Add Item Bar -->
                     <Border Visibility="{Binding IsAddBarOpen, Converter={StaticResource BoolToVis}}"
-                            Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
-                            BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
-                            BorderThickness="1"
-                            CornerRadius="10"
-                            Padding="12"
+                            Style="{StaticResource AppleGlassCardStyle}"
+                            Padding="16"
                             Margin="0,0,0,14">
                         <StackPanel>
                             <TextBlock Text="Track a new item"
@@ -1398,11 +1423,8 @@
 
                     <!-- Empty State -->
                     <Border Visibility="{Binding HasItems, Converter={StaticResource BoolToVis}, ConverterParameter=Invert}"
-                            Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
-                            BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
-                            BorderThickness="1"
-                            CornerRadius="12"
-                            Padding="24,36"
+                            Style="{StaticResource AppleGlassCardStyle}"
+                            Padding="28,40"
                             HorizontalAlignment="Stretch">
                         <StackPanel HorizontalAlignment="Center">
                             <ui:SymbolIcon Symbol="Tag24" FontSize="36" Foreground="#10B981" Margin="0,0,0,10" />
@@ -1423,11 +1445,8 @@
                     <!-- Selected Product Details + Price History Graph -->
                     <StackPanel Visibility="{Binding SelectedItem, Converter={StaticResource BoolToVis}}">
                         <!-- Product Card -->
-                        <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
-                                BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
-                                BorderThickness="1"
-                                CornerRadius="10"
-                                Padding="14"
+                        <Border Style="{StaticResource AppleGlassCardStyle}"
+                                Padding="16"
                                 Margin="0,0,0,14">
                             <StackPanel>
                                 <Grid>
@@ -1512,9 +1531,10 @@
                                         <!-- Price & Badges Row -->
                                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                             <TextBlock Text="{Binding SelectedItem.FormattedCurrentPrice}"
-                                                       FontSize="22"
+                                                       FontFamily="Segoe UI Variable Display, Segoe UI"
+                                                       FontSize="24"
                                                        FontWeight="Bold"
-                                                       Foreground="#10B981"
+                                                       Foreground="{StaticResource AppleGreenBrush}"
                                                        VerticalAlignment="Center" />
 
                                             <TextBlock Text="{Binding SelectedItem.FormattedOriginalPrice}"
@@ -1687,25 +1707,25 @@
                                 <WrapPanel Orientation="Horizontal"
                                            HorizontalAlignment="Center"
                                            Margin="0,12,0,0">
-                                    <ui:Button Command="{Binding OpenSelectedInBrowserCommand}"
-                                               Appearance="Secondary"
-                                               Padding="10,5"
-                                               Margin="0,0,6,4">
+                                    <Button Command="{Binding OpenSelectedInBrowserCommand}"
+                                            Style="{StaticResource AppleGlassPillButton}"
+                                            Padding="12,6"
+                                            Margin="0,0,7,4">
                                         <StackPanel Orientation="Horizontal">
                                             <ui:SymbolIcon Symbol="Open24" FontSize="13" Margin="0,0,5,0" />
-                                            <TextBlock Text="Open Store" FontSize="12" />
+                                            <TextBlock Text="Open Store" FontSize="12" FontWeight="Medium" />
                                         </StackPanel>
-                                    </ui:Button>
+                                    </Button>
 
-                                    <ui:Button Command="{Binding SeeOtherOptionsCommand}"
-                                               Appearance="Primary"
-                                               Padding="10,5"
-                                               Margin="0,0,6,4">
+                                    <Button Command="{Binding SeeOtherOptionsCommand}"
+                                            Style="{StaticResource ApplePrimaryPillButton}"
+                                            Padding="13,6"
+                                            Margin="0,0,7,4">
                                         <StackPanel Orientation="Horizontal">
-                                            <ui:SymbolIcon Symbol="Search24" FontSize="13" Margin="0,0,5,0" />
-                                            <TextBlock Text="See other options" FontSize="12" FontWeight="SemiBold" />
+                                            <ui:SymbolIcon Symbol="Search24" FontSize="13" Foreground="White" Margin="0,0,5,0" />
+                                            <TextBlock Text="See other options" FontSize="12" FontWeight="SemiBold" Foreground="White" />
                                         </StackPanel>
-                                    </ui:Button>
+                                    </Button>
 
                                     <ui:Button Command="{Binding RefreshSelectedCommand}"
                                                Appearance="Secondary"
@@ -1811,76 +1831,83 @@
                             </StackPanel>
                         </Border>
 
-                        <!-- Price History Chart Card -->
-                        <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
-                                BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
-                                BorderThickness="1"
-                                CornerRadius="10"
-                                Padding="14">
+                        <!-- Price History Chart Card (Apple Stocks Liquid Glass) -->
+                        <Border Style="{StaticResource AppleGlassCardStyle}"
+                                Padding="16">
                             <StackPanel>
-                                <Grid Margin="0,0,0,8">
+                                <Grid Margin="0,0,0,10">
                                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                         <TextBlock Text="Price History"
-                                                   FontSize="13.5"
+                                                   FontFamily="Segoe UI Variable Display, Segoe UI"
+                                                   FontSize="14.5"
                                                    FontWeight="SemiBold"
                                                    VerticalAlignment="Center"
-                                                   Margin="0,0,8,0" />
-                                        <ui:Button Content="7D" Command="{Binding SelectChartRangeCommand}" CommandParameter="7D" FontSize="10.5" Padding="6,2" Margin="0,0,3,0">
-                                            <ui:Button.Style>
-                                                <Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
-                                                    <Setter Property="Appearance" Value="Transparent" />
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding SelectedChartRange}" Value="7D">
-                                                            <Setter Property="Appearance" Value="Primary" />
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </ui:Button.Style>
-                                        </ui:Button>
-                                        <ui:Button Content="30D" Command="{Binding SelectChartRangeCommand}" CommandParameter="30D" FontSize="10.5" Padding="6,2" Margin="0,0,3,0">
-                                            <ui:Button.Style>
-                                                <Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
-                                                    <Setter Property="Appearance" Value="Transparent" />
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding SelectedChartRange}" Value="30D">
-                                                            <Setter Property="Appearance" Value="Primary" />
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </ui:Button.Style>
-                                        </ui:Button>
-                                        <ui:Button Content="90D" Command="{Binding SelectChartRangeCommand}" CommandParameter="90D" FontSize="10.5" Padding="6,2" Margin="0,0,3,0">
-                                            <ui:Button.Style>
-                                                <Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
-                                                    <Setter Property="Appearance" Value="Transparent" />
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding SelectedChartRange}" Value="90D">
-                                                            <Setter Property="Appearance" Value="Primary" />
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </ui:Button.Style>
-                                        </ui:Button>
-                                        <ui:Button Content="All" Command="{Binding SelectChartRangeCommand}" CommandParameter="All" FontSize="10.5" Padding="6,2">
-                                            <ui:Button.Style>
-                                                <Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
-                                                    <Setter Property="Appearance" Value="Transparent" />
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding SelectedChartRange}" Value="All">
-                                                            <Setter Property="Appearance" Value="Primary" />
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </ui:Button.Style>
-                                        </ui:Button>
+                                                   Margin="0,0,10,0" />
+                                        <!-- macOS Segmented Timeframe Control -->
+                                        <Border Background="{StaticResource GlassSegmentedTrackBrush}"
+                                                BorderBrush="{StaticResource GlassDividerBrush}"
+                                                BorderThickness="1"
+                                                CornerRadius="10"
+                                                Padding="2">
+                                            <StackPanel Orientation="Horizontal">
+                                                <ui:Button Content="7D" Command="{Binding SelectChartRangeCommand}" CommandParameter="7D" FontSize="10.5" Padding="8,3" Margin="0,0,2,0">
+                                                    <ui:Button.Style>
+                                                        <Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
+                                                            <Setter Property="Appearance" Value="Transparent" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding SelectedChartRange}" Value="7D">
+                                                                    <Setter Property="Appearance" Value="Primary" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </ui:Button.Style>
+                                                </ui:Button>
+                                                <ui:Button Content="30D" Command="{Binding SelectChartRangeCommand}" CommandParameter="30D" FontSize="10.5" Padding="8,3" Margin="0,0,2,0">
+                                                    <ui:Button.Style>
+                                                        <Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
+                                                            <Setter Property="Appearance" Value="Transparent" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding SelectedChartRange}" Value="30D">
+                                                                    <Setter Property="Appearance" Value="Primary" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </ui:Button.Style>
+                                                </ui:Button>
+                                                <ui:Button Content="90D" Command="{Binding SelectChartRangeCommand}" CommandParameter="90D" FontSize="10.5" Padding="8,3" Margin="0,0,2,0">
+                                                    <ui:Button.Style>
+                                                        <Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
+                                                            <Setter Property="Appearance" Value="Transparent" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding SelectedChartRange}" Value="90D">
+                                                                    <Setter Property="Appearance" Value="Primary" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </ui:Button.Style>
+                                                </ui:Button>
+                                                <ui:Button Content="All" Command="{Binding SelectChartRangeCommand}" CommandParameter="All" FontSize="10.5" Padding="8,3">
+                                                    <ui:Button.Style>
+                                                        <Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
+                                                            <Setter Property="Appearance" Value="Transparent" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding SelectedChartRange}" Value="All">
+                                                                    <Setter Property="Appearance" Value="Primary" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </ui:Button.Style>
+                                                </ui:Button>
+                                            </StackPanel>
+                                        </Border>
                                     </StackPanel>
                                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                                        <ui:Button Content="+ Add Store"
-                                                   Command="{Binding ToggleAddGraphSourceCommand}"
-                                                   ToolTip="Track another store URL on this graph"
-                                                   Appearance="Secondary"
-                                                   FontSize="11"
-                                                   Padding="7,3" />
+                                        <Button Content="+ Add Store"
+                                                Command="{Binding ToggleAddGraphSourceCommand}"
+                                                Style="{StaticResource AppleGlassPillButton}"
+                                                ToolTip="Track another store URL on this graph"
+                                                FontSize="11"
+                                                Padding="10,4" />
                                     </StackPanel>
                                 </Grid>
 
@@ -2168,18 +2195,12 @@
             <Border Grid.Column="0"
                     Grid.ColumnSpan="3"
                     Visibility="{Binding IsOtherOptionsOpen, Converter={StaticResource BoolToVis}}"
+                    Style="{StaticResource AppleGlassPopoverStyle}"
                     HorizontalAlignment="Center"
                     VerticalAlignment="Center"
                     Width="540"
                     MaxHeight="440"
-                    CornerRadius="12"
-                    Padding="16"
-                    Background="{DynamicResource ApplicationBackgroundBrush}"
-                    BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
-                    BorderThickness="1">
-                <Border.Effect>
-                    <DropShadowEffect BlurRadius="24" ShadowDepth="6" Opacity="0.45" />
-                </Border.Effect>
+                    Padding="18">
                 <DockPanel>
                     <Grid DockPanel.Dock="Top" Margin="0,0,0,8">
                         <Grid.ColumnDefinitions>
@@ -2336,18 +2357,12 @@
             <!-- Sort Menu Popover (opens beside the sidebar Sort button) -->
             <Border Grid.Column="2"
                     Visibility="{Binding IsSortMenuOpen, Converter={StaticResource BoolToVis}}"
+                    Style="{StaticResource AppleGlassPopoverStyle}"
                     HorizontalAlignment="Left"
                     VerticalAlignment="Top"
                     Width="195"
                     Margin="4,34,0,0"
-                    CornerRadius="10"
-                    Padding="6"
-                    Background="{DynamicResource ApplicationBackgroundBrush}"
-                    BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
-                    BorderThickness="1">
-                <Border.Effect>
-                    <DropShadowEffect BlurRadius="16" ShadowDepth="4" Opacity="0.35" />
-                </Border.Effect>
+                    Padding="6">
                 <StackPanel>
                     <TextBlock Text="Sort My List"
                                FontSize="11"
@@ -2377,19 +2392,13 @@
             <Border Grid.Column="0"
                     Grid.ColumnSpan="3"
                     Visibility="{Binding IsNotificationsOpen, Converter={StaticResource BoolToVis}}"
+                    Style="{StaticResource AppleGlassPopoverStyle}"
                     HorizontalAlignment="Right"
                     VerticalAlignment="Top"
                     Width="330"
                     MaxHeight="380"
                     Margin="0,6,48,0"
-                    CornerRadius="10"
-                    Padding="12"
-                    Background="{DynamicResource ApplicationBackgroundBrush}"
-                    BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
-                    BorderThickness="1">
-                <Border.Effect>
-                    <DropShadowEffect BlurRadius="18" ShadowDepth="4" Opacity="0.35" />
-                </Border.Effect>
+                    Padding="14">
                 <DockPanel>
                     <Grid DockPanel.Dock="Top" Margin="0,0,0,8">
                         <TextBlock Text="Deal Notifications" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center" />
@@ -2490,19 +2499,13 @@
             <Border Grid.Column="0"
                     Grid.ColumnSpan="3"
                     Visibility="{Binding IsCustomizeViewOpen, Converter={StaticResource BoolToVis}}"
+                    Style="{StaticResource AppleGlassPopoverStyle}"
                     HorizontalAlignment="Right"
                     VerticalAlignment="Top"
                     Width="300"
                     MaxHeight="470"
                     Margin="0,6,48,0"
-                    CornerRadius="10"
-                    Padding="14,12,8,12"
-                    Background="{DynamicResource ApplicationBackgroundBrush}"
-                    BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
-                    BorderThickness="1">
-                <Border.Effect>
-                    <DropShadowEffect BlurRadius="18" ShadowDepth="4" Opacity="0.35" />
-                </Border.Effect>
+                    Padding="14,14,8,14">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <StackPanel Margin="0,0,10,0">
                         <Grid Margin="0,0,0,10">
@@ -2618,19 +2621,13 @@
             <Border Grid.Column="0"
                     Grid.ColumnSpan="3"
                     Visibility="{Binding IsSettingsOpen, Converter={StaticResource BoolToVis}}"
+                    Style="{StaticResource AppleGlassPopoverStyle}"
                     HorizontalAlignment="Right"
                     VerticalAlignment="Top"
                     Width="315"
                     MaxHeight="470"
                     Margin="0,6,12,0"
-                    CornerRadius="10"
-                    Padding="14,14,6,14"
-                    Background="{DynamicResource ApplicationBackgroundBrush}"
-                    BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
-                    BorderThickness="1">
-                <Border.Effect>
-                    <DropShadowEffect BlurRadius="18" ShadowDepth="4" Opacity="0.35" />
-                </Border.Effect>
+                    Padding="14,14,6,14">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <StackPanel Margin="0,0,14,0">
                         <TextBlock Text="Settings" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,12" />
@@ -2890,17 +2887,11 @@
             <Border Grid.Column="0"
                     Grid.ColumnSpan="3"
                     Visibility="{Binding IsUndoBannerVisible, Converter={StaticResource BoolToVis}}"
+                    Style="{StaticResource AppleGlassPopoverStyle}"
                     HorizontalAlignment="Center"
                     VerticalAlignment="Bottom"
-                    Margin="0,0,0,12"
-                    CornerRadius="10"
-                    Padding="12,7"
-                    Background="{DynamicResource ApplicationBackgroundBrush}"
-                    BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
-                    BorderThickness="1">
-                <Border.Effect>
-                    <DropShadowEffect BlurRadius="16" ShadowDepth="4" Opacity="0.4" />
-                </Border.Effect>
+                    Margin="0,0,0,14"
+                    Padding="14,8">
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBlock Text="{Binding UndoBannerText}"
                                FontSize="12"

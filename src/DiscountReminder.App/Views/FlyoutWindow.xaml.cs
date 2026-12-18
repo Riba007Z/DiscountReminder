@@ -226,6 +226,18 @@ public partial class FlyoutWindow : FluentWindow
         _viewModel.IsWindowMaximized = WindowState == WindowState.Maximized;
     }
 
+    private void TrafficLightGreen_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_viewModel.IsExpandedAppMode)
+        {
+            _viewModel.ToggleExpandedAppModeCommand.Execute(null);
+            return;
+        }
+
+        WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+        _viewModel.IsWindowMaximized = WindowState == WindowState.Maximized;
+    }
+
     private void MinimizeWindow_Click(object sender, RoutedEventArgs e)
     {
         WindowState = WindowState.Minimized;

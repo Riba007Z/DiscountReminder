@@ -9,6 +9,186 @@
                 <ui:ThemesDictionary Theme="Dark" />
                 <ui:ControlsDictionary />
             </ResourceDictionary.MergedDictionaries>
+
+            <!-- macOS Sequoia / Liquid Glass Color Palette -->
+            <SolidColorBrush x:Key="AppleBlueBrush" Color="#0A84FF" />
+            <SolidColorBrush x:Key="AppleBlueHoverBrush" Color="#339BFF" />
+            <SolidColorBrush x:Key="AppleBlueSoftBrush" Color="#240A84FF" />
+            <SolidColorBrush x:Key="AppleGreenBrush" Color="#30D158" />
+            <SolidColorBrush x:Key="AppleGreenSoftBrush" Color="#2230D158" />
+            <SolidColorBrush x:Key="AppleAmberBrush" Color="#FF9F0A" />
+            <SolidColorBrush x:Key="AppleAmberSoftBrush" Color="#24FF9F0A" />
+            <SolidColorBrush x:Key="AppleRedBrush" Color="#FF453A" />
+            <SolidColorBrush x:Key="AppleRedSoftBrush" Color="#24FF453A" />
+
+            <!-- Liquid Glass Frosted Surfaces & Specular Rim Borders -->
+            <LinearGradientBrush x:Key="GlassWindowSheenBrush" StartPoint="0,0" EndPoint="1,1">
+                <GradientStop Color="#16FFFFFF" Offset="0" />
+                <GradientStop Color="#06FFFFFF" Offset="0.45" />
+                <GradientStop Color="#120A84FF" Offset="1" />
+            </LinearGradientBrush>
+
+            <LinearGradientBrush x:Key="GlassSidebarBrush" StartPoint="0,0" EndPoint="0,1">
+                <GradientStop Color="#3614161E" Offset="0" />
+                <GradientStop Color="#44101218" Offset="1" />
+            </LinearGradientBrush>
+
+            <LinearGradientBrush x:Key="GlassHeaderBrush" StartPoint="0,0" EndPoint="0,1">
+                <GradientStop Color="#20FFFFFF" Offset="0" />
+                <GradientStop Color="#0CFFFFFF" Offset="1" />
+            </LinearGradientBrush>
+
+            <LinearGradientBrush x:Key="GlassCardBrush" StartPoint="0,0" EndPoint="0,1">
+                <GradientStop Color="#1CFFFFFF" Offset="0" />
+                <GradientStop Color="#0EFFFFFF" Offset="1" />
+            </LinearGradientBrush>
+
+            <LinearGradientBrush x:Key="GlassCardHoverBrush" StartPoint="0,0" EndPoint="0,1">
+                <GradientStop Color="#28FFFFFF" Offset="0" />
+                <GradientStop Color="#16FFFFFF" Offset="1" />
+            </LinearGradientBrush>
+
+            <LinearGradientBrush x:Key="GlassSpecularBorderBrush" StartPoint="0,0" EndPoint="0,1">
+                <GradientStop Color="#44FFFFFF" Offset="0" />
+                <GradientStop Color="#18FFFFFF" Offset="0.5" />
+                <GradientStop Color="#24FFFFFF" Offset="1" />
+            </LinearGradientBrush>
+
+            <SolidColorBrush x:Key="GlassDividerBrush" Color="#22FFFFFF" />
+            <SolidColorBrush x:Key="GlassSegmentedTrackBrush" Color="#18FFFFFF" />
+            <SolidColorBrush x:Key="GlassPopoverBrush" Color="#EA1A1D24" />
+            <SolidColorBrush x:Key="GlassPillBrush" Color="#18FFFFFF" />
+            <SolidColorBrush x:Key="GlassPillHoverBrush" Color="#2AFFFFFF" />
+
+            <!-- Apple Liquid Glass Card Style -->
+            <Style x:Key="AppleGlassCardStyle" TargetType="Border">
+                <Setter Property="Background" Value="{StaticResource GlassCardBrush}" />
+                <Setter Property="BorderBrush" Value="{StaticResource GlassSpecularBorderBrush}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="CornerRadius" Value="14" />
+            </Style>
+
+            <!-- Apple Liquid Glass Popover Style -->
+            <Style x:Key="AppleGlassPopoverStyle" TargetType="Border">
+                <Setter Property="Background" Value="{StaticResource GlassPopoverBrush}" />
+                <Setter Property="BorderBrush" Value="{StaticResource GlassSpecularBorderBrush}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="CornerRadius" Value="16" />
+                <Setter Property="Effect">
+                    <Setter.Value>
+                        <DropShadowEffect BlurRadius="28" ShadowDepth="8" Opacity="0.48" Color="#000000" />
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <!-- Apple Primary Pill Button (Apple Blue #0A84FF) -->
+            <Style x:Key="ApplePrimaryPillButton" TargetType="Button">
+                <Setter Property="Background" Value="{StaticResource AppleBlueBrush}" />
+                <Setter Property="Foreground" Value="White" />
+                <Setter Property="BorderBrush" Value="#55FFFFFF" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="Padding" Value="13,6" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+                <Setter Property="Cursor" Value="Hand" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="PillBg"
+                                    Background="{TemplateBinding Background}"
+                                    BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="{TemplateBinding BorderThickness}"
+                                    CornerRadius="15"
+                                    Padding="{TemplateBinding Padding}">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="PillBg" Property="Background" Value="{StaticResource AppleBlueHoverBrush}" />
+                                </Trigger>
+                                <Trigger Property="IsPressed" Value="True">
+                                    <Setter TargetName="PillBg" Property="Opacity" Value="0.82" />
+                                </Trigger>
+                                <Trigger Property="IsEnabled" Value="False">
+                                    <Setter TargetName="PillBg" Property="Opacity" Value="0.45" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <!-- Apple Frosted Glass Pill Button -->
+            <Style x:Key="AppleGlassPillButton" TargetType="Button">
+                <Setter Property="Background" Value="{StaticResource GlassPillBrush}" />
+                <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+                <Setter Property="BorderBrush" Value="{StaticResource GlassSpecularBorderBrush}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="Padding" Value="10,6" />
+                <Setter Property="Cursor" Value="Hand" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="PillBg"
+                                    Background="{TemplateBinding Background}"
+                                    BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="{TemplateBinding BorderThickness}"
+                                    CornerRadius="14"
+                                    Padding="{TemplateBinding Padding}">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="PillBg" Property="Background" Value="{StaticResource GlassPillHoverBrush}" />
+                                </Trigger>
+                                <Trigger Property="IsPressed" Value="True">
+                                    <Setter TargetName="PillBg" Property="Opacity" Value="0.78" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <!-- macOS Traffic Light Circular Button -->
+            <Style x:Key="MacTrafficLightButton" TargetType="Button">
+                <Setter Property="Width" Value="13" />
+                <Setter Property="Height" Value="13" />
+                <Setter Property="Margin" Value="0,0,7,0" />
+                <Setter Property="BorderThickness" Value="0.5" />
+                <Setter Property="BorderBrush" Value="#33000000" />
+                <Setter Property="Cursor" Value="Hand" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="Dot"
+                                    Width="{TemplateBinding Width}"
+                                    Height="{TemplateBinding Height}"
+                                    CornerRadius="7"
+                                    Background="{TemplateBinding Background}"
+                                    BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="{TemplateBinding BorderThickness}">
+                                <TextBlock x:Name="Glyph"
+                                           Text="{TemplateBinding Content}"
+                                           FontSize="8.5"
+                                           FontWeight="Bold"
+                                           Foreground="#99000000"
+                                           HorizontalAlignment="Center"
+                                           VerticalAlignment="Center"
+                                           Margin="0,-1,0,0"
+                                           Opacity="0" />
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Glyph" Property="Opacity" Value="1" />
+                                </Trigger>
+                                <Trigger Property="IsPressed" Value="True">
+                                    <Setter TargetName="Dot" Property="Opacity" Value="0.75" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
         </ResourceDictionary>
     </Application.Resources>
 </Application>
