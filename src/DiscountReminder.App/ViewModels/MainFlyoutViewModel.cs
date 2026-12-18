@@ -215,6 +215,97 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
     private bool _isSettingsOpen;
 
     [ObservableProperty]
+    private bool _isCustomizeViewOpen;
+
+    private bool _suppressLayoutPersist;
+
+    [ObservableProperty] private bool _showSidebarFilterBar = true;
+    [ObservableProperty] private bool _showSidebarPriorityBars = true;
+    [ObservableProperty] private bool _showBottomTotalFooter = true;
+    [ObservableProperty] private bool _showPriorityPicker = true;
+    [ObservableProperty] private bool _showTargetProgressBar = true;
+    [ObservableProperty] private bool _showItemNotes = true;
+    [ObservableProperty] private bool _showPriceStatsStrip = true;
+    [ObservableProperty] private bool _showTargetAlertBar = true;
+    [ObservableProperty] private bool _showGraphLegend = true;
+    [ObservableProperty] private bool _showDailyHistoryLog = true;
+
+    public string ActiveViewPresetName => CurrentViewLayout.ActiveTierName;
+    public bool IsMinimalPreset => ActiveViewPresetName == "Minimal";
+    public bool IsStandardPreset => ActiveViewPresetName == "Standard";
+    public bool IsAdvancedPreset => ActiveViewPresetName == "Advanced";
+    public bool IsCustomPreset => ActiveViewPresetName == "Custom";
+
+    public ViewLayoutPreferences CurrentViewLayout => new(
+        ShowSidebarFilterBar,
+        ShowSidebarPriorityBars,
+        ShowBottomTotalFooter,
+        ShowPriorityPicker,
+        ShowTargetProgressBar,
+        ShowItemNotes,
+        ShowPriceStatsStrip,
+        ShowTargetAlertBar,
+        ShowGraphLegend,
+        ShowDailyHistoryLog);
+
+    partial void OnShowSidebarFilterBarChanged(bool value) => OnViewLayoutToggleChanged();
+    partial void OnShowSidebarPriorityBarsChanged(bool value) => OnViewLayoutToggleChanged();
+    partial void OnShowBottomTotalFooterChanged(bool value) => OnViewLayoutToggleChanged();
+    partial void OnShowPriorityPickerChanged(bool value) => OnViewLayoutToggleChanged();
+    partial void OnShowTargetProgressBarChanged(bool value) => OnViewLayoutToggleChanged();
+    partial void OnShowItemNotesChanged(bool value) => OnViewLayoutToggleChanged();
+    partial void OnShowPriceStatsStripChanged(bool value) => OnViewLayoutToggleChanged();
+    partial void OnShowTargetAlertBarChanged(bool value) => OnViewLayoutToggleChanged();
+    partial void OnShowGraphLegendChanged(bool value) => OnViewLayoutToggleChanged();
+    partial void OnShowDailyHistoryLogChanged(bool value) => OnViewLayoutToggleChanged();
+
+    private void OnViewLayoutToggleChanged()
+    {
+        OnPropertyChanged(nameof(ActiveViewPresetName));
+        OnPropertyChanged(nameof(IsMinimalPreset));
+        OnPropertyChanged(nameof(IsStandardPreset));
+        OnPropertyChanged(nameof(IsAdvancedPreset));
+        OnPropertyChanged(nameof(IsCustomPreset));
+        if (!_suppressLayoutPersist)
+        {
+            _ = _repo.SaveViewLayoutAsync(CurrentViewLayout);
+        }
+    }
+
+    private void ApplyViewLayoutState(ViewLayoutPreferences layout, bool persist)
+    {
+        _suppressLayoutPersist = true;
+        try
+        {
+            ShowSidebarFilterBar = layout.ShowSidebarFilterBar;
+            ShowSidebarPriorityBars = layout.ShowSidebarPriorityBars;
+            ShowBottomTotalFooter = layout.ShowBottomTotalFooter;
+            ShowPriorityPicker = layout.ShowPriorityPicker;
+            ShowTargetProgressBar = layout.ShowTargetProgressBar;
+            ShowItemNotes = layout.ShowItemNotes;
+            ShowPriceStatsStrip = layout.ShowPriceStatsStrip;
+            ShowTargetAlertBar = layout.ShowTargetAlertBar;
+            ShowGraphLegend = layout.ShowGraphLegend;
+            ShowDailyHistoryLog = layout.ShowDailyHistoryLog;
+        }
+        finally
+        {
+            _suppressLayoutPersist = false;
+        }
+
+        OnPropertyChanged(nameof(ActiveViewPresetName));
+        OnPropertyChanged(nameof(IsMinimalPreset));
+        OnPropertyChanged(nameof(IsStandardPreset));
+        OnPropertyChanged(nameof(IsAdvancedPreset));
+        OnPropertyChanged(nameof(IsCustomPreset));
+
+        if (persist)
+        {
+            _ = _repo.SaveViewLayoutAsync(layout);
+        }
+    }
+
+    [ObservableProperty]
     private int _selectedIntervalHours = 24;
 
     [ObservableProperty]
@@ -843,7 +934,7 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
         _cachedGroups = groups;
         _cachedGroupMemberships = memberships;
 
-        if (!IsSettingsOpen)
+        if (!IsSettingsOpen && !IsCustomizeViewOpen)
         {
             SelectedIntervalHours = settings.CheckIntervalHours;
             SelectedMaxResults = settings.MaxResultsCount;
@@ -856,6 +947,7 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
             ChartHeight = Math.Clamp(settings.ChartHeight, 140, 680);
             SidebarWidth = Math.Clamp(settings.SidebarWidth, 190, 460);
             SidebarWidthLoaded?.Invoke(SidebarWidth);
+            ApplyViewLayoutState(settings.EffectiveViewLayout, persist: false);
             SelectedRegion = settings.RegionCode;
             SelectedTheme = settings.Theme;
             HistoricalLowOnly = settings.HistoricalLowOnly;
@@ -1831,7 +1923,31 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
     {
         IsNotificationsOpen = false;
         IsOtherOptionsOpen = false;
+        IsCustomizeViewOpen = false;
         IsSettingsOpen = !IsSettingsOpen;
+    }
+
+    [RelayCommand]
+    private void ToggleCustomizeView()
+    {
+        IsNotificationsOpen = false;
+        IsOtherOptionsOpen = false;
+        IsSettingsOpen = false;
+        IsCustomizeViewOpen = !IsCustomizeViewOpen;
+    }
+
+    [RelayCommand]
+    private void ApplyViewPreset(string? presetName)
+    {
+        var preset = presetName switch
+        {
+            "Minimal" => ViewLayoutPreferences.Minimal,
+            "Standard" => ViewLayoutPreferences.Standard,
+            "Advanced" => ViewLayoutPreferences.Advanced,
+            _ => ViewLayoutPreferences.Advanced
+        };
+
+        ApplyViewLayoutState(preset, persist: true);
     }
 
     [RelayCommand]
@@ -2172,7 +2288,7 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
         SelectedWidgetHeight = clampedH;
         SelectedUiScaleLevel = clampedScale;
 
-        var updated = new AppSettings(SelectedIntervalHours, SelectedTheme, HistoricalLowOnly, SelectedRegion, ManualBrowserCapture, SelectedMaxResults, SelectedSortOption, SelectedMinDropPercent, clampedW, clampedH, PermanentFullScreen, SelectedDisplayCurrency, clampedScale, clampedChart, clampedSidebar);
+        var updated = new AppSettings(SelectedIntervalHours, SelectedTheme, HistoricalLowOnly, SelectedRegion, ManualBrowserCapture, SelectedMaxResults, SelectedSortOption, SelectedMinDropPercent, clampedW, clampedH, PermanentFullScreen, SelectedDisplayCurrency, clampedScale, clampedChart, clampedSidebar, CurrentViewLayout);
         await _repo.SaveSettingsAsync(updated);
         RebuildSidebarCollections();
         _startupService.SetEnabled(StartWithWindows);
@@ -2193,10 +2309,11 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
 
     public bool CloseOpenPopups()
     {
-        if (IsNotificationsOpen || IsSettingsOpen || IsOtherOptionsOpen || IsSortMenuOpen || IsSearchSortMenuOpen || IsItemGroupsPopoverOpen)
+        if (IsNotificationsOpen || IsSettingsOpen || IsCustomizeViewOpen || IsOtherOptionsOpen || IsSortMenuOpen || IsSearchSortMenuOpen || IsItemGroupsPopoverOpen)
         {
             IsNotificationsOpen = false;
             IsSettingsOpen = false;
+            IsCustomizeViewOpen = false;
             IsOtherOptionsOpen = false;
             IsSortMenuOpen = false;
             IsSearchSortMenuOpen = false;

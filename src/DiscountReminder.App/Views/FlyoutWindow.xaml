@@ -138,17 +138,19 @@
                                 </Border>
 
                                 <!-- 5-Bar Rising Priority Meter (Green -> Red) -->
-                                <StackPanel Orientation="Horizontal"
-                                            VerticalAlignment="Bottom"
-                                            Margin="6,0,0,2"
-                                            ToolTip="{Binding PriorityTooltip}"
-                                            Visibility="{Binding HasPriority, Converter={StaticResource BoolToVis}}">
-                                    <Border Width="3" Height="4" CornerRadius="1" Background="{Binding PriorityBar1Color}" VerticalAlignment="Bottom" Margin="0,0,1.5,0" />
-                                    <Border Width="3" Height="6" CornerRadius="1" Background="{Binding PriorityBar2Color}" VerticalAlignment="Bottom" Margin="0,0,1.5,0" />
-                                    <Border Width="3" Height="8" CornerRadius="1" Background="{Binding PriorityBar3Color}" VerticalAlignment="Bottom" Margin="0,0,1.5,0" />
-                                    <Border Width="3" Height="10" CornerRadius="1" Background="{Binding PriorityBar4Color}" VerticalAlignment="Bottom" Margin="0,0,1.5,0" />
-                                    <Border Width="3" Height="12" CornerRadius="1" Background="{Binding PriorityBar5Color}" VerticalAlignment="Bottom" />
-                                </StackPanel>
+                                <Border Visibility="{Binding DataContext.ShowSidebarPriorityBars, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVis}}">
+                                    <StackPanel Orientation="Horizontal"
+                                                VerticalAlignment="Bottom"
+                                                Margin="6,0,0,2"
+                                                ToolTip="{Binding PriorityTooltip}"
+                                                Visibility="{Binding HasPriority, Converter={StaticResource BoolToVis}}">
+                                        <Border Width="3" Height="4" CornerRadius="1" Background="{Binding PriorityBar1Color}" VerticalAlignment="Bottom" Margin="0,0,1.5,0" />
+                                        <Border Width="3" Height="6" CornerRadius="1" Background="{Binding PriorityBar2Color}" VerticalAlignment="Bottom" Margin="0,0,1.5,0" />
+                                        <Border Width="3" Height="8" CornerRadius="1" Background="{Binding PriorityBar3Color}" VerticalAlignment="Bottom" Margin="0,0,1.5,0" />
+                                        <Border Width="3" Height="10" CornerRadius="1" Background="{Binding PriorityBar4Color}" VerticalAlignment="Bottom" Margin="0,0,1.5,0" />
+                                        <Border Width="3" Height="12" CornerRadius="1" Background="{Binding PriorityBar5Color}" VerticalAlignment="Bottom" />
+                                    </StackPanel>
+                                </Border>
                             </StackPanel>
                         </StackPanel>
 
@@ -339,6 +341,15 @@
                         <TextBlock Text="?" FontSize="13.5" FontWeight="SemiBold" Opacity="0.7" />
                     </ui:Button>
 
+                    <!-- Customize View Button (Minimal / Standard / Advanced / Custom) -->
+                    <ui:Button Command="{Binding ToggleCustomizeViewCommand}"
+                               ToolTip="{Binding ActiveViewPresetName, StringFormat=Customize View ({0})}"
+                               Appearance="Transparent"
+                               Padding="8,6"
+                               Margin="0,0,2,0">
+                        <ui:SymbolIcon Symbol="Options24" FontSize="16" />
+                    </ui:Button>
+
                     <!-- Settings Button -->
                     <ui:Button Command="{Binding ToggleSettingsCommand}"
                                ToolTip="Settings"
@@ -524,72 +535,76 @@
                     </Grid>
 
                     <!-- Quick Filter + On-Sale Toggle -->
-                    <Grid DockPanel.Dock="Top"
-                          Margin="2,0,2,8"
-                          Visibility="{Binding HasItems, Converter={StaticResource BoolToVis}}">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <ui:TextBox x:Name="ListFilterTextBox"
-                                    Grid.Column="0"
-                                    Text="{Binding ListFilterText, UpdateSourceTrigger=PropertyChanged}"
-                                    PlaceholderText="Filter list... (Ctrl+F)"
-                                    FontSize="11.5"
-                                    Padding="6,4"
-                                    Margin="0,0,4,0" />
-                        <ui:Button Grid.Column="1"
-                                   Command="{Binding ToggleFilterOnSaleOnlyCommand}"
-                                   ToolTip="Show only discounted / historical-low items"
-                                   FontSize="10.5"
-                                   Padding="6,4">
-                            <ui:Button.Style>
-                                <Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
-                                    <Setter Property="Appearance" Value="Secondary" />
-                                    <Setter Property="Content" Value="Sale" />
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding FilterOnSaleOnly}" Value="True">
-                                            <Setter Property="Appearance" Value="Primary" />
-                                            <Setter Property="Content" Value="Sale ✓" />
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </ui:Button.Style>
-                        </ui:Button>
-                    </Grid>
+                    <Border DockPanel.Dock="Top"
+                            Visibility="{Binding ShowSidebarFilterBar, Converter={StaticResource BoolToVis}}">
+                        <Grid Margin="2,0,2,8"
+                              Visibility="{Binding HasItems, Converter={StaticResource BoolToVis}}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <ui:TextBox x:Name="ListFilterTextBox"
+                                        Grid.Column="0"
+                                        Text="{Binding ListFilterText, UpdateSourceTrigger=PropertyChanged}"
+                                        PlaceholderText="Filter list... (Ctrl+F)"
+                                        FontSize="11.5"
+                                        Padding="6,4"
+                                        Margin="0,0,4,0" />
+                            <ui:Button Grid.Column="1"
+                                       Command="{Binding ToggleFilterOnSaleOnlyCommand}"
+                                       ToolTip="Show only discounted / historical-low items"
+                                       FontSize="10.5"
+                                       Padding="6,4">
+                                <ui:Button.Style>
+                                    <Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
+                                        <Setter Property="Appearance" Value="Secondary" />
+                                        <Setter Property="Content" Value="Sale" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding FilterOnSaleOnly}" Value="True">
+                                                <Setter Property="Appearance" Value="Primary" />
+                                                <Setter Property="Content" Value="Sale ✓" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </ui:Button.Style>
+                            </ui:Button>
+                        </Grid>
+                    </Border>
 
                     <!-- Full Deduplicated Total & Savings Footer (Bottom of Sidebar) -->
                     <Border DockPanel.Dock="Bottom"
-                            BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
-                            BorderThickness="0,1,0,0"
-                            Padding="4,8,4,2"
-                            Margin="0,6,0,0"
-                            Visibility="{Binding HasItems, Converter={StaticResource BoolToVis}}">
-                        <StackPanel>
-                            <Grid>
-                                <TextBlock Text="{Binding FullListCountLabel}"
-                                           FontSize="11"
-                                           Opacity="0.65"
-                                           VerticalAlignment="Center" />
-                                <TextBlock Text="{Binding FormattedFullListTotal}"
-                                           FontSize="12.5"
-                                           FontWeight="Bold"
-                                           Foreground="#10B981"
-                                           HorizontalAlignment="Right"
-                                           VerticalAlignment="Center" />
-                            </Grid>
-                            <Border Visibility="{Binding HasTotalSavings, Converter={StaticResource BoolToVis}}"
-                                    Background="#1A10B981"
-                                    CornerRadius="5"
-                                    Padding="6,2"
-                                    Margin="0,4,0,0"
-                                    HorizontalAlignment="Right">
-                                <TextBlock Text="{Binding FormattedTotalSavings}"
-                                           FontSize="10.5"
-                                           FontWeight="SemiBold"
-                                           Foreground="#10B981" />
-                            </Border>
-                        </StackPanel>
+                            Visibility="{Binding ShowBottomTotalFooter, Converter={StaticResource BoolToVis}}">
+                        <Border BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
+                                BorderThickness="0,1,0,0"
+                                Padding="4,8,4,2"
+                                Margin="0,6,0,0"
+                                Visibility="{Binding HasItems, Converter={StaticResource BoolToVis}}">
+                            <StackPanel>
+                                <Grid>
+                                    <TextBlock Text="{Binding FullListCountLabel}"
+                                               FontSize="11"
+                                               Opacity="0.65"
+                                               VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding FormattedFullListTotal}"
+                                               FontSize="12.5"
+                                               FontWeight="Bold"
+                                               Foreground="#10B981"
+                                               HorizontalAlignment="Right"
+                                               VerticalAlignment="Center" />
+                                </Grid>
+                                <Border Visibility="{Binding HasTotalSavings, Converter={StaticResource BoolToVis}}"
+                                        Background="#1A10B981"
+                                        CornerRadius="5"
+                                        Padding="6,2"
+                                        Margin="0,4,0,0"
+                                        HorizontalAlignment="Right">
+                                    <TextBlock Text="{Binding FormattedTotalSavings}"
+                                               FontSize="10.5"
+                                               FontWeight="SemiBold"
+                                               Foreground="#10B981" />
+                                </Border>
+                            </StackPanel>
+                        </Border>
                     </Border>
 
                     <!-- Bulk Multi-Select Action Bar -->
@@ -1548,50 +1563,53 @@
                                         </StackPanel>
 
                                         <!-- Target Price Progress Strip -->
-                                        <Grid Margin="0,6,0,0"
-                                              Visibility="{Binding SelectedItem.HasTargetPrice, Converter={StaticResource BoolToVis}}">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="120" />
-                                                <ColumnDefinition Width="*" />
-                                            </Grid.ColumnDefinitions>
-                                            <ProgressBar Grid.Column="0"
-                                                         Minimum="0"
-                                                         Maximum="100"
-                                                         Value="{Binding SelectedItem.TargetProgressPercent, Mode=OneWay}"
-                                                         Height="6"
-                                                         VerticalAlignment="Center">
-                                                <ProgressBar.Style>
-                                                    <Style TargetType="ProgressBar">
-                                                        <Setter Property="Foreground" Value="#F59E0B" />
-                                                        <Style.Triggers>
-                                                            <DataTrigger Binding="{Binding SelectedItem.IsTargetHit}" Value="True">
-                                                                <Setter Property="Foreground" Value="#10B981" />
-                                                            </DataTrigger>
-                                                        </Style.Triggers>
-                                                    </Style>
-                                                </ProgressBar.Style>
-                                            </ProgressBar>
-                                            <TextBlock Grid.Column="1"
-                                                       Text="{Binding SelectedItem.TargetProgressText}"
-                                                       FontSize="11"
-                                                       FontWeight="SemiBold"
-                                                       Margin="8,0,0,0"
-                                                       VerticalAlignment="Center">
-                                                <TextBlock.Style>
-                                                    <Style TargetType="TextBlock">
-                                                        <Setter Property="Foreground" Value="#F59E0B" />
-                                                        <Style.Triggers>
-                                                            <DataTrigger Binding="{Binding SelectedItem.IsTargetHit}" Value="True">
-                                                                <Setter Property="Foreground" Value="#10B981" />
-                                                            </DataTrigger>
-                                                        </Style.Triggers>
-                                                    </Style>
-                                                </TextBlock.Style>
-                                            </TextBlock>
-                                        </Grid>
+                                        <Border Visibility="{Binding ShowTargetProgressBar, Converter={StaticResource BoolToVis}}">
+                                            <Grid Margin="0,6,0,0"
+                                                  Visibility="{Binding SelectedItem.HasTargetPrice, Converter={StaticResource BoolToVis}}">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="120" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <ProgressBar Grid.Column="0"
+                                                             Minimum="0"
+                                                             Maximum="100"
+                                                             Value="{Binding SelectedItem.TargetProgressPercent, Mode=OneWay}"
+                                                             Height="6"
+                                                             VerticalAlignment="Center">
+                                                    <ProgressBar.Style>
+                                                        <Style TargetType="ProgressBar">
+                                                            <Setter Property="Foreground" Value="#F59E0B" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding SelectedItem.IsTargetHit}" Value="True">
+                                                                    <Setter Property="Foreground" Value="#10B981" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </ProgressBar.Style>
+                                                </ProgressBar>
+                                                <TextBlock Grid.Column="1"
+                                                           Text="{Binding SelectedItem.TargetProgressText}"
+                                                           FontSize="11"
+                                                           FontWeight="SemiBold"
+                                                           Margin="8,0,0,0"
+                                                           VerticalAlignment="Center">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Setter Property="Foreground" Value="#F59E0B" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding SelectedItem.IsTargetHit}" Value="True">
+                                                                    <Setter Property="Foreground" Value="#10B981" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                            </Grid>
+                                        </Border>
 
                                         <!-- Interactive 1-5 Priority Bar Picker (Green -> Red) -->
-                                        <StackPanel Orientation="Horizontal" Margin="0,7,0,0" VerticalAlignment="Center">
+                                        <StackPanel Orientation="Horizontal" Margin="0,7,0,0" VerticalAlignment="Center"
+                                                    Visibility="{Binding ShowPriorityPicker, Converter={StaticResource BoolToVis}}">
                                             <TextBlock Text="Priority:"
                                                        FontSize="11.5"
                                                        Opacity="0.65"
@@ -1622,7 +1640,8 @@
                                         </StackPanel>
 
                                         <!-- Compact Custom Note per Item -->
-                                        <Grid Margin="0,7,0,0">
+                                        <Grid Margin="0,7,0,0"
+                                              Visibility="{Binding ShowItemNotes, Converter={StaticResource BoolToVis}}">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="*" />
                                                 <ColumnDefinition Width="Auto" />
@@ -1890,8 +1909,9 @@
                                 </Grid>
 
                                 <!-- Price Stats & Deal Verdict Strip (Low / 30d Avg / High / Deal Score) -->
-                                <Grid Margin="0,0,0,8"
-                                      Visibility="{Binding SelectedPriceStats, Converter={StaticResource BoolToVis}}">
+                                <Border Visibility="{Binding ShowPriceStatsStrip, Converter={StaticResource BoolToVis}}">
+                                    <Grid Margin="0,0,0,8"
+                                          Visibility="{Binding SelectedPriceStats, Converter={StaticResource BoolToVis}}">
                                     <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
                                         <Border Background="{DynamicResource ApplicationBackgroundBrush}"
                                                 CornerRadius="6"
@@ -1932,10 +1952,12 @@
                                                        Foreground="{Binding SelectedPriceStats.VerdictColorHex}" />
                                         </Border>
                                     </WrapPanel>
-                                </Grid>
+                                    </Grid>
+                                </Border>
 
                                 <!-- Target Price Alert Controls (Typing + Stock-Style Graph Marking) -->
-                                <WrapPanel Orientation="Horizontal" Margin="0,0,0,8" VerticalAlignment="Center">
+                                <WrapPanel Orientation="Horizontal" Margin="0,0,0,8" VerticalAlignment="Center"
+                                           Visibility="{Binding ShowTargetAlertBar, Converter={StaticResource BoolToVis}}">
                                     <TextBlock Text="Alert ≤"
                                                FontSize="11.5"
                                                Opacity="0.7"
@@ -2035,7 +2057,9 @@
                                 </Border>
 
                                 <!-- Color Legend Below Graph -->
-                                <ItemsControl ItemsSource="{Binding GraphLegendEntries}" Margin="0,8,0,0">
+                                <ItemsControl ItemsSource="{Binding GraphLegendEntries}"
+                                              Margin="0,8,0,0"
+                                              Visibility="{Binding ShowGraphLegend, Converter={StaticResource BoolToVis}}">
                                     <ItemsControl.ItemsPanel>
                                         <ItemsPanelTemplate>
                                             <WrapPanel Orientation="Horizontal" />
@@ -2076,7 +2100,8 @@
                                            Visibility="{Binding HasMultipleHistoryPoints, Converter={StaticResource BoolToVis}, ConverterParameter=Invert}" />
 
                                 <!-- Collapsible Daily Price History Table + CSV Export -->
-                                <Grid Margin="0,8,0,0">
+                                <StackPanel Visibility="{Binding ShowDailyHistoryLog, Converter={StaticResource BoolToVis}}">
+                                    <Grid Margin="0,8,0,0">
                                     <Button Command="{Binding ToggleHistoryTableCommand}"
                                             HorizontalAlignment="Left"
                                             Background="Transparent"
@@ -2132,6 +2157,7 @@
                                         </ItemsControl>
                                     </ScrollViewer>
                                 </Border>
+                                </StackPanel>
                             </StackPanel>
                         </Border>
                     </StackPanel>
@@ -2458,6 +2484,134 @@
                         </ItemsControl>
                     </ScrollViewer>
                 </DockPanel>
+            </Border>
+
+            <!-- Customize View Popover Overlay (Minimal / Standard / Advanced / Custom) -->
+            <Border Grid.Column="0"
+                    Grid.ColumnSpan="3"
+                    Visibility="{Binding IsCustomizeViewOpen, Converter={StaticResource BoolToVis}}"
+                    HorizontalAlignment="Right"
+                    VerticalAlignment="Top"
+                    Width="300"
+                    MaxHeight="470"
+                    Margin="0,6,48,0"
+                    CornerRadius="10"
+                    Padding="14,12,8,12"
+                    Background="{DynamicResource ApplicationBackgroundBrush}"
+                    BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                    BorderThickness="1">
+                <Border.Effect>
+                    <DropShadowEffect BlurRadius="18" ShadowDepth="4" Opacity="0.35" />
+                </Border.Effect>
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="0,0,10,0">
+                        <Grid Margin="0,0,0,10">
+                            <TextBlock Text="Customize View" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            <Border Background="#2260A5FA"
+                                    CornerRadius="6"
+                                    Padding="7,2"
+                                    HorizontalAlignment="Right"
+                                    VerticalAlignment="Center">
+                                <TextBlock Text="{Binding ActiveViewPresetName}"
+                                           FontSize="10.5"
+                                           FontWeight="SemiBold"
+                                           Foreground="#60A5FA" />
+                            </Border>
+                        </Grid>
+
+                        <!-- 3-Tier Preset Selector -->
+                        <TextBlock Text="Preset" FontSize="11" FontWeight="SemiBold" Opacity="0.6" Margin="0,0,0,5" />
+                        <Grid Margin="0,0,0,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+
+                            <ui:Button Grid.Column="0"
+                                       Content="Minimal"
+                                       Command="{Binding ApplyViewPresetCommand}"
+                                       CommandParameter="Minimal"
+                                       ToolTip="Clean view: just list, price, and graph"
+                                       FontSize="11.5"
+                                       Padding="6,5"
+                                       Margin="0,0,4,0"
+                                       HorizontalAlignment="Stretch">
+                                <ui:Button.Style>
+                                    <Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
+                                        <Setter Property="Appearance" Value="Secondary" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsMinimalPreset}" Value="True">
+                                                <Setter Property="Appearance" Value="Primary" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </ui:Button.Style>
+                            </ui:Button>
+
+                            <ui:Button Grid.Column="1"
+                                       Content="Standard"
+                                       Command="{Binding ApplyViewPresetCommand}"
+                                       CommandParameter="Standard"
+                                       ToolTip="Balanced everyday view: filter, totals, stats, alerts &amp; legend"
+                                       FontSize="11.5"
+                                       Padding="6,5"
+                                       Margin="2,0,2,0"
+                                       HorizontalAlignment="Stretch">
+                                <ui:Button.Style>
+                                    <Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
+                                        <Setter Property="Appearance" Value="Secondary" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsStandardPreset}" Value="True">
+                                                <Setter Property="Appearance" Value="Primary" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </ui:Button.Style>
+                            </ui:Button>
+
+                            <ui:Button Grid.Column="2"
+                                       Content="Advanced"
+                                       Command="{Binding ApplyViewPresetCommand}"
+                                       CommandParameter="Advanced"
+                                       ToolTip="Full power-user view: all panels and controls visible"
+                                       FontSize="11.5"
+                                       Padding="6,5"
+                                       Margin="4,0,0,0"
+                                       HorizontalAlignment="Stretch">
+                                <ui:Button.Style>
+                                    <Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
+                                        <Setter Property="Appearance" Value="Secondary" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsAdvancedPreset}" Value="True">
+                                                <Setter Property="Appearance" Value="Primary" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </ui:Button.Style>
+                            </ui:Button>
+                        </Grid>
+
+                        <!-- Sidebar Elements -->
+                        <TextBlock Text="MY LIST SIDEBAR" FontSize="10.5" FontWeight="SemiBold" Opacity="0.55" Margin="0,0,0,4" />
+                        <CheckBox Content="Filter &amp; Sale bar" IsChecked="{Binding ShowSidebarFilterBar, Mode=TwoWay}" FontSize="12" Margin="0,0,0,4" />
+                        <CheckBox Content="Priority bars on cards" IsChecked="{Binding ShowSidebarPriorityBars, Mode=TwoWay}" FontSize="12" Margin="0,0,0,4" />
+                        <CheckBox Content="Total sum &amp; savings footer" IsChecked="{Binding ShowBottomTotalFooter, Mode=TwoWay}" FontSize="12" Margin="0,0,0,10" />
+
+                        <!-- Product Card Elements -->
+                        <TextBlock Text="PRODUCT CARD" FontSize="10.5" FontWeight="SemiBold" Opacity="0.55" Margin="0,0,0,4" />
+                        <CheckBox Content="Target price progress bar" IsChecked="{Binding ShowTargetProgressBar, Mode=TwoWay}" FontSize="12" Margin="0,0,0,4" />
+                        <CheckBox Content="Priority picker (1–5)" IsChecked="{Binding ShowPriorityPicker, Mode=TwoWay}" FontSize="12" Margin="0,0,0,4" />
+                        <CheckBox Content="Personal notes box" IsChecked="{Binding ShowItemNotes, Mode=TwoWay}" FontSize="12" Margin="0,0,0,10" />
+
+                        <!-- Price Graph Elements -->
+                        <TextBlock Text="PRICE GRAPH" FontSize="10.5" FontWeight="SemiBold" Opacity="0.55" Margin="0,0,0,4" />
+                        <CheckBox Content="Stats &amp; deal verdict strip" IsChecked="{Binding ShowPriceStatsStrip, Mode=TwoWay}" FontSize="12" Margin="0,0,0,4" />
+                        <CheckBox Content="Target alert &amp; hint bar" IsChecked="{Binding ShowTargetAlertBar, Mode=TwoWay}" FontSize="12" Margin="0,0,0,4" />
+                        <CheckBox Content="Store color legend" IsChecked="{Binding ShowGraphLegend, Mode=TwoWay}" FontSize="12" Margin="0,0,0,4" />
+                        <CheckBox Content="Daily history log &amp; CSV" IsChecked="{Binding ShowDailyHistoryLog, Mode=TwoWay}" FontSize="12" Margin="0,0,0,2" />
+                    </StackPanel>
+                </ScrollViewer>
             </Border>
 
             <!-- Settings Popover Overlay -->

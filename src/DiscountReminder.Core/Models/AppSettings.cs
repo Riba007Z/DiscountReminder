@@ -22,7 +22,10 @@ public sealed record AppSettings(
     string DisplayCurrency = "EUR",
     int UiScaleLevel = 3,
     int ChartHeight = 210,
-    int SidebarWidth = 240)
+    int SidebarWidth = 240,
+    ViewLayoutPreferences? ViewLayout = null)
 {
-    public static AppSettings Default => new(24, AppThemePreference.System, false, "Auto", false, 5, WishlistSortOption.RecentlyAdded, 0, 820, 560, false, "EUR", 3, 210, 240);
+    public ViewLayoutPreferences EffectiveViewLayout => ViewLayout ?? ViewLayoutPreferences.Advanced;
+
+    public static AppSettings Default => new(24, AppThemePreference.System, false, "Auto", false, 5, WishlistSortOption.RecentlyAdded, 0, 820, 560, false, "EUR", 3, 210, 240, ViewLayoutPreferences.Advanced);
 }

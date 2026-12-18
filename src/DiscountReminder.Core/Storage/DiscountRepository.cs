@@ -392,8 +392,11 @@ public sealed class DiscountRepository
         var sidebarWidth = dict.TryGetValue("sidebar_width", out var sw) && int.TryParse(sw, out var parsedSw)
             ? Math.Clamp(parsedSw, 190, 460)
             : 240;
+        var viewLayout = dict.TryGetValue("view_layout_json", out var vl)
+            ? ViewLayoutPreferences.FromJson(vl)
+            : ViewLayoutPreferences.Advanced;
 
-        return new AppSettings(interval, theme, historicalLowOnly, regionCode, manualBrowser, maxResults, sortOption, minDrop, widgetWidth, widgetHeight, permanentFullScreen, displayCurrency, uiScaleLevel, chartHeight, sidebarWidth);
+        return new AppSettings(interval, theme, historicalLowOnly, regionCode, manualBrowser, maxResults, sortOption, minDrop, widgetWidth, widgetHeight, permanentFullScreen, displayCurrency, uiScaleLevel, chartHeight, sidebarWidth, viewLayout);
     }
 
     public async Task SaveWindowSizeAsync(int width, int height, CancellationToken ct = default)
@@ -411,6 +414,14 @@ public sealed class DiscountRepository
         await using var tx = await conn.BeginTransactionAsync(ct);
         await UpsertSettingAsync(conn, tx, "chart_height", Math.Clamp(chartHeight, 140, 680).ToString(CultureInfo.InvariantCulture), ct);
         await UpsertSettingAsync(conn, tx, "sidebar_width", Math.Clamp(sidebarWidth, 190, 460).ToString(CultureInfo.InvariantCulture), ct);
+        await tx.CommitAsync(ct);
+    }
+
+    public async Task SaveViewLayoutAsync(ViewLayoutPreferences layout, CancellationToken ct = default)
+    {
+        await using var conn = await OpenConnectionAsync(ct);
+        await using var tx = await conn.BeginTransactionAsync(ct);
+        await UpsertSettingAsync(conn, tx, "view_layout_json", layout.ToJson(), ct);
         await tx.CommitAsync(ct);
     }
 
@@ -446,6 +457,10 @@ public sealed class DiscountRepository
         await UpsertSettingAsync(conn, tx, "ui_scale_level", Math.Clamp(settings.UiScaleLevel, 1, 5).ToString(CultureInfo.InvariantCulture), ct);
         await UpsertSettingAsync(conn, tx, "chart_height", Math.Clamp(settings.ChartHeight, 140, 680).ToString(CultureInfo.InvariantCulture), ct);
         await UpsertSettingAsync(conn, tx, "sidebar_width", Math.Clamp(settings.SidebarWidth, 190, 460).ToString(CultureInfo.InvariantCulture), ct);
+        if (settings.ViewLayout is not null)
+        {
+            await UpsertSettingAsync(conn, tx, "view_layout_json", settings.ViewLayout.ToJson(), ct);
+        }
 
         await tx.CommitAsync(ct);
     }
