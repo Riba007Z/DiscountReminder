@@ -1,0 +1,110 @@
+@testable import DiscountReminderCore
+import XCTest
+
+final class DiscountRepositoryTests: XCTestCase {
+    func testItemCrudAndHistoryUpsert() throws {
+        let repo = try DiscountRepository(databasePath: ":memory:")
+        let item = TrackedItem(
+            shopId: "amazon.de",
+            externalId: "B09XS7JWHH",
+            url: "https://www.amazon.de/dp/B09XS7JWHH",
+            title: "Sony WH-1000XM5",
+            currency: "EUR",
+            currentPriceCents: 29900,
+            lowestPriceCents: 29900,
+            category: .audio
+        )
+        let id = try repo.insertItem(item)
+        XCTAssertGreaterThan(id, 0)
+
+        let fetched = try repo.getItemById(id)
+        XCTAssertEqual(fetched?.title, "Sony WH-1000XM5")
+        XCTAssertEqual(fetched?.category, .audio)
+
+        try repo.upsertDailyPrice(itemId: id, recordedDate: "2026-12-10", priceCents: 31900, originalPriceCents: 34900, recordedUtc: Date())
+        try repo.upsertDailyPrice(itemId: id, recordedDate: "2026-12-10", priceCents: 29900, originalPriceCents: 34900, recordedUtc: Date())
+        let history = try repo.getPriceHistory(itemId: id)
+        XCTAssertEqual(history.count, 1)
+        XCTAssertEqual(history[0].priceCents, 29900)
+
+        try repo.setItemFavorite(id: id, isFavorite: true)
+        try repo.setItemPriority(id: id, priority: 4)
+        try repo.setItemNotes(id: id, notes: "Black Friday candidate")
+        let updated = try repo.getItemById(id)
+        XCTAssertEqual(updated?.isFavorite, true)
+        XCTAssertEqual(updated?.priority, 4)
+        XCTAssertEqual(updated?.notes, "Black Friday candidate")
+
+        try repo.deleteItem(id: id)
+        XCTAssertNil(try repo.getItemById(id))
+        XCTAssertTrue(try repo.getPriceHistory(itemId: id).isEmpty)
+    }
+
+    func testGroupsMembershipsAndSettingsRoundTrip() throws {
+        let repo = try DiscountRepository(databasePath: ":memory:")
+        let itemId = try repo.insertItem(TrackedItem(
+            shopId: "amazon.de",
+            externalId: "TEST1",
+            url: "https://www.amazon.de/dp/TEST1",
+            title: "Ski Helmet",
+            currentPriceCents: 12000
+        ))
+        let group = try repo.createGroup(name: "Ski Gear", colorHex: "#30D158", excludeFromTotal: true)
+        try repo.setItemGroupMembership(itemId: itemId, groupId: group.id, isMember: true)
+
+        let memberships = try repo.getAllGroupMemberships()
+        XCTAssertEqual(memberships[itemId]?.contains(group.id), true)
+
+        var settings = try repo.getSettings()
+        settings.checkIntervalHours = 12
+        settings.theme = .dark
+        settings.historicalLowOnly = true
+        settings.displayCurrency = "USD"
+        settings.minDropPercent = 10
+        settings.viewLayout = .standard
+        try repo.saveSettings(settings)
+
+        let reloaded = try repo.getSettings()
+        XCTAssertEqual(reloaded.checkIntervalHours, 12)
+        XCTAssertEqual(reloaded.theme, .dark)
+        XCTAssertTrue(reloaded.historicalLowOnly)
+        XCTAssertEqual(reloaded.displayCurrency, "USD")
+        XCTAssertEqual(reloaded.minDropPercent, 10)
+        XCTAssertEqual(reloaded.viewLayout, .standard)
+    }
+
+    func testNotificationsAndSources() throws {
+        let repo = try DiscountRepository(databasePath: ":memory:")
+        let itemId = try repo.insertItem(TrackedItem(
+            shopId: "amazon.de",
+            externalId: "SRC1",
+            url: "https://www.amazon.de/dp/SRC1",
+            title: "Monitor",
+            currentPriceCents: 45000
+        ))
+        let nid = try repo.insertNotification(
+            itemId: itemId,
+            kind: .historicalLow,
+            oldPriceCents: 50000,
+            newPriceCents: 45000,
+            discountPercent: 10,
+            createdUtc: Date()
+        )
+        XCTAssertEqual(try repo.getUnreadNotificationCount(), 1)
+        try repo.markNotificationRead(id: nid)
+        XCTAssertEqual(try repo.getUnreadNotificationCount(), 0)
+
+        let src = try repo.addOrUpdateItemSource(
+            itemId: itemId,
+            sourceName: "Mimovrste",
+            url: "https://www.mimovrste.com/monitor",
+            colorHex: "#30D158",
+            currency: "EUR",
+            currentPriceCents: 43900,
+            checkedUtc: Date()
+        )
+        try repo.upsertSourceDailyPrice(sourceId: src.id, recordedDate: "2026-12-18", priceCents: 43900, recordedUtc: Date())
+        XCTAssertEqual(try repo.getItemSources(itemId: itemId).count, 1)
+        XCTAssertEqual(try repo.getSourcePriceHistory(sourceId: src.id).count, 1)
+    }
+}

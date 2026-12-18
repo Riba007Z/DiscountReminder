@@ -1,0 +1,384 @@
+import AppKit
+import DiscountReminderCore
+import SwiftUI
+
+public struct MainDashboardView: View {
+    @ObservedObject var viewModel: DashboardViewModel
+    let isMenuBarPopover: Bool
+    @Environment(\.openWindow) private var openWindow
+
+    public init(viewModel: DashboardViewModel, isMenuBarPopover: Bool) {
+        self.viewModel = viewModel
+        self.isMenuBarPopover = isMenuBarPopover
+    }
+
+    public var body: some View {
+        ZStack {
+            VisualEffectBackdrop(material: isMenuBarPopover ? .popover : .hudWindow)
+                .ignoresSafeArea()
+            LiquidGlass.windowSheen
+                .ignoresSafeArea()
+
+            VStack(spacing: 0) {
+                topToolbar
+
+                if let update = viewModel.updateInfo, update.isUpdateAvailable {
+                    updateBanner(update)
+                }
+
+                if viewModel.isAddBarVisible {
+                    addItemBar
+                        .transition(.move(edge: .top).combined(with: .opacity))
+                }
+
+                if viewModel.isRefreshingAll {
+                    refreshProgressStrip
+                }
+
+                if let message = viewModel.statusMessage {
+                    statusBanner(message, isError: viewModel.statusIsError)
+                }
+
+                Divider()
+                    .overlay(Color.white.opacity(0.10))
+
+                HSplitView {
+                    SidebarView(viewModel: viewModel)
+                        .frame(minWidth: 215, idealWidth: CGFloat(viewModel.settings.sidebarWidth), maxWidth: 340)
+
+                    ItemDetailView(viewModel: viewModel)
+                        .frame(minWidth: 460, maxWidth: .infinity, maxHeight: .infinity)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+
+            // Floating Liquid Glass Popovers
+            if viewModel.isNotificationsOpen || viewModel.isCustomizeViewOpen || viewModel.isSettingsOpen {
+                Color.black.opacity(0.001)
+                    .ignoresSafeArea()
+                    .onTapGesture {
+                        viewModel.closeAllPopovers()
+                    }
+            }
+
+            if viewModel.isNotificationsOpen {
+                NotificationsPopoverView(viewModel: viewModel)
+                    .frame(width: 340)
+                    .frame(maxHeight: 400)
+                    .padding(.top, 52)
+                    .padding(.trailing, 54)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                    .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .topTrailing)))
+            }
+
+            if viewModel.isCustomizeViewOpen {
+                CustomizeViewPopover(viewModel: viewModel)
+                    .frame(width: 300)
+                    .frame(maxHeight: 460)
+                    .padding(.top, 52)
+                    .padding(.trailing, 32)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                    .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .topTrailing)))
+            }
+
+            if viewModel.isSettingsOpen {
+                SettingsPopoverView(viewModel: viewModel)
+                    .frame(width: 328)
+                    .frame(maxHeight: 480)
+                    .padding(.top, 52)
+                    .padding(.trailing, 12)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                    .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .topTrailing)))
+            }
+
+            // Undo Delete Banner
+            if viewModel.isUndoBannerVisible, let deleted = viewModel.lastDeletedItem {
+                HStack(spacing: 12) {
+                    Image(systemName: "trash.circle.fill")
+                        .foregroundStyle(LiquidGlass.appleAmber)
+                    Text("Removed \"\(deleted.title)\"")
+                        .font(.system(size: 12.5, weight: .medium))
+                        .lineLimit(1)
+                    Button("Undo") {
+                        viewModel.undoLastDelete()
+                    }
+                    .buttonStyle(ApplePrimaryPillButtonStyle())
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .glassPopover(cornerRadius: 20)
+                .padding(.bottom, 16)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(.spring(response: 0.24, dampingFraction: 0.88), value: viewModel.isNotificationsOpen)
+        .animation(.spring(response: 0.24, dampingFraction: 0.88), value: viewModel.isCustomizeViewOpen)
+        .animation(.spring(response: 0.24, dampingFraction: 0.88), value: viewModel.isSettingsOpen)
+        .animation(.spring(response: 0.24, dampingFraction: 0.88), value: viewModel.isUndoBannerVisible)
+        .sheet(isPresented: $viewModel.isGroupEditorOpen) {
+            GroupEditorSheet(viewModel: viewModel)
+        }
+        .sheet(isPresented: $viewModel.isCompareStoresOpen) {
+            if let item = viewModel.selectedItem {
+                CompareStoresSheet(viewModel: viewModel, item: item)
+            }
+        }
+        .sheet(isPresented: $viewModel.isBrowserCaptureOpen) {
+            BrowserCaptureSheet(
+                initialURL: viewModel.browserCaptureInitialURL,
+                onCapture: { url, result in
+                    viewModel.handleCapturedProduct(url: url, result: result)
+                },
+                onClose: {
+                    viewModel.isBrowserCaptureOpen = false
+                }
+            )
+        }
+    }
+
+    // MARK: - Top Toolbar
+
+    private var topToolbar: some View {
+        HStack(spacing: 10) {
+            if !isMenuBarPopover {
+                Spacer().frame(width: 64)
+            }
+
+            HStack(spacing: 7) {
+                Image(systemName: "tag.fill")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(.white)
+                    .padding(6)
+                    .background(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(
+                                LinearGradient(
+                                    colors: [LiquidGlass.appleBlue, LiquidGlass.appleGreen],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                )
+                            )
+                    )
+                Text("DiscountReminder")
+                    .font(.system(size: 14, weight: .semibold))
+                Text("v\(DashboardViewModel.appVersion)")
+                    .font(.system(size: 10.5, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(Capsule().fill(Color.primary.opacity(0.08)))
+            }
+
+            Spacer()
+
+            Button {
+                viewModel.refreshAll()
+            } label: {
+                Label("Refresh", systemImage: "arrow.clockwise")
+            }
+            .buttonStyle(AppleGlassButtonStyle())
+            .disabled(viewModel.isRefreshingAll || viewModel.allItems.isEmpty)
+            .help("Refresh all tracked items (⇧⌘R)")
+
+            Button {
+                viewModel.toggleAddBar()
+            } label: {
+                Label("Add", systemImage: "plus")
+            }
+            .buttonStyle(ApplePrimaryPillButtonStyle())
+            .help("Add a product URL (⌘N)")
+
+            // Notifications bell
+            Button {
+                let next = !viewModel.isNotificationsOpen
+                viewModel.closeAllPopovers()
+                viewModel.isNotificationsOpen = next
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: viewModel.unreadCount > 0 ? "bell.badge.fill" : "bell")
+                    if viewModel.unreadCount > 0 {
+                        Text("\(viewModel.unreadCount)")
+                            .font(.system(size: 11, weight: .bold))
+                    }
+                }
+            }
+            .buttonStyle(AppleGlassButtonStyle(isActive: viewModel.isNotificationsOpen || viewModel.unreadCount > 0))
+            .help("Deal notifications")
+
+            // Customize View
+            Button {
+                let next = !viewModel.isCustomizeViewOpen
+                viewModel.closeAllPopovers()
+                viewModel.isCustomizeViewOpen = next
+            } label: {
+                Image(systemName: "slider.horizontal.3")
+            }
+            .buttonStyle(AppleGlassButtonStyle(isActive: viewModel.isCustomizeViewOpen))
+            .help("Customize view layout")
+
+            // Settings
+            Button {
+                let next = !viewModel.isSettingsOpen
+                viewModel.closeAllPopovers()
+                viewModel.isSettingsOpen = next
+            } label: {
+                Image(systemName: "gearshape")
+            }
+            .buttonStyle(AppleGlassButtonStyle(isActive: viewModel.isSettingsOpen))
+            .help("Settings (⌘,)")
+
+            // Expand from menu bar popover into full resizable window
+            if isMenuBarPopover {
+                Button {
+                    NSApp.setActivationPolicy(.regular)
+                    openWindow(id: "main-window")
+                    NSApp.activate(ignoringOtherApps: true)
+                } label: {
+                    Image(systemName: "arrow.up.left.and.arrow.down.right")
+                }
+                .buttonStyle(AppleGlassButtonStyle())
+                .help("Open in full window")
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .background(
+            LinearGradient(
+                colors: [Color.white.opacity(0.08), Color.white.opacity(0.02)],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+        )
+    }
+
+    // MARK: - Collapsible Add Bar
+
+    private var addItemBar: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "link")
+                .foregroundStyle(.secondary)
+
+            TextField("Paste any product URL (Amazon, webshop, etc.)…", text: $viewModel.newItemURL)
+                .textFieldStyle(.plain)
+                .font(.system(size: 13))
+                .onSubmit {
+                    viewModel.addItemFromBar()
+                }
+
+            Picker("", selection: $viewModel.newItemCategory) {
+                ForEach(ProductCategory.allCases) { cat in
+                    Text(cat.displayName).tag(cat)
+                }
+            }
+            .pickerStyle(.menu)
+            .frame(width: 96)
+
+            Button {
+                viewModel.openBrowserCapture()
+            } label: {
+                Label("Browser", systemImage: "safari")
+            }
+            .buttonStyle(AppleGlassButtonStyle())
+            .help("Capture with built-in WebKit browser")
+
+            Button {
+                viewModel.addItemFromBar()
+            } label: {
+                if viewModel.isAddingItem {
+                    ProgressView()
+                        .scaleEffect(0.6)
+                        .frame(width: 36, height: 14)
+                } else {
+                    Text("Track")
+                }
+            }
+            .buttonStyle(ApplePrimaryPillButtonStyle())
+            .disabled(viewModel.isAddingItem)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 9)
+        .background(Color.primary.opacity(0.06))
+        .overlay(
+            Rectangle()
+                .frame(height: 1)
+                .foregroundStyle(Color.white.opacity(0.10)),
+            alignment: .bottom
+        )
+    }
+
+    // MARK: - Status & Progress Banners
+
+    private var refreshProgressStrip: some View {
+        HStack(spacing: 10) {
+            ProgressView(
+                value: Double(viewModel.refreshCompleted),
+                total: max(1, Double(viewModel.refreshTotal))
+            )
+            .tint(LiquidGlass.appleBlue)
+            .frame(width: 140)
+
+            Text("Checking \(viewModel.refreshCompleted)/\(viewModel.refreshTotal): \(viewModel.refreshCurrentTitle)")
+                .font(.system(size: 11.5))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+
+            Spacer()
+
+            Button("Cancel") {
+                viewModel.cancelRefreshAll()
+            }
+            .buttonStyle(AppleGlassButtonStyle())
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 6)
+        .background(LiquidGlass.appleBlue.opacity(0.10))
+    }
+
+    private func statusBanner(_ message: String, isError: Bool) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: isError ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
+                .foregroundStyle(isError ? LiquidGlass.appleRed : LiquidGlass.appleGreen)
+            Text(message)
+                .font(.system(size: 12, weight: .medium))
+                .lineLimit(2)
+            Spacer()
+            Button {
+                viewModel.statusMessage = nil
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 10, weight: .bold))
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.secondary)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 7)
+        .background((isError ? LiquidGlass.appleRed : LiquidGlass.appleGreen).opacity(0.14))
+    }
+
+    private func updateBanner(_ info: UpdateCheckResult) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: "arrow.down.circle.fill")
+                .foregroundStyle(LiquidGlass.appleBlue)
+            Text("DiscountReminder \(info.latestTag) is available")
+                .font(.system(size: 12, weight: .semibold))
+            Spacer()
+            Button("Download") {
+                viewModel.openInBrowser(info.downloadURL ?? info.releaseURL)
+            }
+            .buttonStyle(ApplePrimaryPillButtonStyle())
+            Button {
+                viewModel.updateInfo = nil
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 10, weight: .bold))
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.secondary)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 7)
+        .background(LiquidGlass.appleBlue.opacity(0.15))
+    }
+}

@@ -1,0 +1,558 @@
+import DiscountReminderCore
+import SwiftUI
+
+public struct ItemDetailView: View {
+    @ObservedObject var viewModel: DashboardViewModel
+
+    @State private var isEditingTitle = false
+    @State private var titleDraft = ""
+    @State private var targetDraft = ""
+    @State private var notesDraft = ""
+
+    public init(viewModel: DashboardViewModel) {
+        self.viewModel = viewModel
+    }
+
+    public var body: some View {
+        Group {
+            if let item = viewModel.selectedItem {
+                ScrollView {
+                    VStack(spacing: 14) {
+                        headerCard(item)
+
+                        if viewModel.viewLayout.showPriceStatsStrip {
+                            priceStatsStrip
+                        }
+
+                        if viewModel.viewLayout.showTargetAlertBar {
+                            targetAlertBar(item)
+                        }
+
+                        PriceHistoryChartView(viewModel: viewModel, item: item)
+
+                        if viewModel.viewLayout.showDailyHistoryLog {
+                            historyLogSection(item)
+                        }
+
+                        comparisonSourcesCard(item)
+
+                        if viewModel.viewLayout.showItemNotes {
+                            notesCard(item)
+                        }
+                    }
+                    .padding(16)
+                }
+                .onAppear { syncDrafts(for: item) }
+                .onChange(of: item.id) { _, _ in syncDrafts(for: item) }
+            } else {
+                emptyState
+            }
+        }
+    }
+
+    private func syncDrafts(for item: TrackedItem) {
+        isEditingTitle = false
+        titleDraft = item.title
+        targetDraft = item.targetPriceCents.map { String(format: "%.2f", Double($0) / 100.0) } ?? ""
+        notesDraft = item.notes ?? ""
+    }
+
+    // MARK: - Empty State
+
+    private var emptyState: some View {
+        VStack(spacing: 14) {
+            Image(systemName: "tag.circle.fill")
+                .font(.system(size: 52))
+                .foregroundStyle(
+                    LinearGradient(
+                        colors: [LiquidGlass.appleBlue, LiquidGlass.appleGreen],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+            Text("Track Your First Deal")
+                .font(.system(size: 20, weight: .bold))
+            Text("Paste any Amazon or webshop URL, or capture directly from the built-in WebKit browser.")
+                .font(.system(size: 13))
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: 380)
+
+            HStack(spacing: 10) {
+                Button {
+                    viewModel.isAddBarVisible = true
+                } label: {
+                    Label("Add Product URL", systemImage: "plus")
+                }
+                .buttonStyle(ApplePrimaryPillButtonStyle())
+
+                Button {
+                    viewModel.openBrowserCapture()
+                } label: {
+                    Label("Open Browser Capture", systemImage: "safari")
+                }
+                .buttonStyle(AppleGlassButtonStyle())
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(32)
+    }
+
+    // MARK: - Product Header Card
+
+    private func headerCard(_ item: TrackedItem) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .top, spacing: 14) {
+                AsyncImage(url: item.imageUrl.flatMap(URL.init(string:))) { phase in
+                    switch phase {
+                    case .success(let image):
+                        image.resizable().scaledToFit()
+                    default:
+                        Image(systemName: item.category.sfSymbol)
+                            .font(.system(size: 30))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .frame(width: 96, height: 96)
+                .background(Color.white.opacity(0.06))
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .strokeBorder(Color.white.opacity(0.14), lineWidth: 0.75)
+                )
+
+                VStack(alignment: .leading, spacing: 6) {
+                    if isEditingTitle {
+                        HStack(spacing: 6) {
+                            TextField("Product title", text: $titleDraft)
+                                .textFieldStyle(.roundedBorder)
+                                .onSubmit {
+                                    viewModel.updateTitle(item, newTitle: titleDraft)
+                                    isEditingTitle = false
+                                }
+                            Button("Save") {
+                                viewModel.updateTitle(item, newTitle: titleDraft)
+                                isEditingTitle = false
+                            }
+                            .buttonStyle(ApplePrimaryPillButtonStyle())
+                            Button("Cancel") {
+                                titleDraft = item.title
+                                isEditingTitle = false
+                            }
+                            .buttonStyle(AppleGlassButtonStyle())
+                        }
+                    } else {
+                        Text(item.title)
+                            .font(.system(size: 17, weight: .bold))
+                            .lineLimit(2)
+                            .onTapGesture {
+                                titleDraft = item.title
+                                isEditingTitle = true
+                            }
+                            .help("Click to rename")
+                    }
+
+                    HStack(spacing: 8) {
+                        Label(item.shopId, systemImage: "storefront")
+                        if let checked = item.lastCheckedUtc {
+                            Text("·")
+                            Text("Checked \(checked, style: .relative) ago")
+                        }
+                        if let ean = item.ean, !ean.isEmpty {
+                            Text("·")
+                            Text("EAN \(ean)")
+                                .fontDesign(.monospaced)
+                        }
+                    }
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+
+                    // Price line
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        Text(item.formattedCurrentPrice)
+                            .font(.system(size: 28, weight: .bold, design: .rounded))
+
+                        if item.isDiscounted {
+                            Text(item.formattedOriginalPrice)
+                                .font(.system(size: 14, design: .rounded))
+                                .strikethrough()
+                                .foregroundStyle(.secondary)
+                        }
+
+                        if let pct = item.discountPercent, pct > 0 {
+                            badge("-\(pct)%", color: LiquidGlass.appleGreen)
+                        }
+
+                        if item.isTargetHit {
+                            badge("Target Hit", symbol: "target", color: LiquidGlass.appleGreen)
+                        } else if item.isAtHistoricalLow {
+                            badge("Historical Low", symbol: "star.fill", color: LiquidGlass.appleAmber)
+                        }
+
+                        if item.isOutOfStock {
+                            badge("Out of Stock", color: LiquidGlass.appleRed)
+                        }
+                    }
+
+                    if let err = item.lastError, !err.isEmpty {
+                        Label(err, systemImage: "exclamationmark.triangle.fill")
+                            .font(.system(size: 11))
+                            .foregroundStyle(LiquidGlass.appleAmber)
+                            .lineLimit(2)
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+
+            // Action Toolbar Row
+            HStack(spacing: 8) {
+                Button {
+                    viewModel.openInBrowser(item.url)
+                } label: {
+                    Label("Open Store", systemImage: "arrow.up.right.square")
+                }
+                .buttonStyle(ApplePrimaryPillButtonStyle())
+
+                Button {
+                    viewModel.refreshSelected()
+                } label: {
+                    if viewModel.isRefreshingSelected {
+                        ProgressView().scaleEffect(0.55).frame(width: 14, height: 14)
+                    } else {
+                        Label("Refresh", systemImage: "arrow.clockwise")
+                    }
+                }
+                .buttonStyle(AppleGlassButtonStyle())
+                .disabled(viewModel.isRefreshingSelected)
+
+                Button {
+                    viewModel.isCompareStoresOpen = true
+                } label: {
+                    Label("Compare", systemImage: "magnifyingglass")
+                }
+                .buttonStyle(AppleGlassButtonStyle())
+
+                Button {
+                    viewModel.toggleFavorite(item)
+                } label: {
+                    Image(systemName: item.isFavorite ? "star.fill" : "star")
+                        .foregroundStyle(item.isFavorite ? LiquidGlass.appleAmber : .primary)
+                }
+                .buttonStyle(AppleGlassButtonStyle(isActive: item.isFavorite))
+                .help("Toggle favorite")
+
+                Button {
+                    viewModel.toggleMute(item)
+                } label: {
+                    Image(systemName: item.isMuted ? "bell.slash.fill" : "bell")
+                }
+                .buttonStyle(AppleGlassButtonStyle(isActive: item.isMuted))
+                .help(item.isMuted ? "Unmute alerts" : "Mute alerts")
+
+                Spacer()
+
+                Button {
+                    viewModel.deleteItem(item)
+                } label: {
+                    Image(systemName: "trash")
+                        .foregroundStyle(LiquidGlass.appleRed)
+                }
+                .buttonStyle(AppleGlassButtonStyle())
+                .help("Delete item")
+            }
+
+            // Priority & Groups row
+            if viewModel.viewLayout.showPriorityPicker || !viewModel.groups.isEmpty {
+                Divider().overlay(Color.white.opacity(0.08))
+                HStack(spacing: 12) {
+                    if viewModel.viewLayout.showPriorityPicker {
+                        HStack(spacing: 4) {
+                            Text("Priority")
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(.secondary)
+                            ForEach(1...5, id: \.self) { level in
+                                Button {
+                                    viewModel.updatePriority(item, priority: level)
+                                } label: {
+                                    RoundedRectangle(cornerRadius: 2)
+                                        .fill(level <= item.priority ? Color(hex: item.priorityColorHex) : Color.primary.opacity(0.16))
+                                        .frame(width: 8, height: CGFloat(8 + level * 2))
+                                }
+                                .buttonStyle(.plain)
+                                .help("Priority \(level)/5")
+                            }
+                        }
+                    }
+
+                    if !viewModel.groups.isEmpty {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 5) {
+                                ForEach(viewModel.groups) { group in
+                                    let isMember = viewModel.groupMemberships[item.id]?.contains(group.id) == true
+                                    Button {
+                                        viewModel.toggleGroupMembership(itemId: item.id, groupId: group.id)
+                                    } label: {
+                                        HStack(spacing: 4) {
+                                            Circle()
+                                                .fill(Color(hex: group.colorHex))
+                                                .frame(width: 6, height: 6)
+                                            Text(group.name)
+                                                .font(.system(size: 10.5, weight: isMember ? .semibold : .regular))
+                                        }
+                                        .padding(.horizontal, 8)
+                                        .padding(.vertical, 3)
+                                        .background(
+                                            Capsule().fill(isMember ? Color(hex: group.colorHex).opacity(0.28) : Color.primary.opacity(0.07))
+                                        )
+                                        .overlay(
+                                            Capsule().strokeBorder(isMember ? Color(hex: group.colorHex) : Color.white.opacity(0.12), lineWidth: 0.75)
+                                        )
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .glassCard(cornerRadius: 16, padding: 15)
+    }
+
+    private func badge(_ text: String, symbol: String? = nil, color: Color) -> some View {
+        HStack(spacing: 3) {
+            if let symbol {
+                Image(systemName: symbol)
+                    .font(.system(size: 9.5, weight: .bold))
+            }
+            Text(text)
+                .font(.system(size: 11, weight: .semibold))
+        }
+        .foregroundStyle(color)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 3)
+        .background(Capsule().fill(color.opacity(0.18)))
+    }
+
+    // MARK: - Price Stats Strip
+
+    private var priceStatsStrip: some View {
+        let stats = viewModel.selectedItemStats
+        return HStack(spacing: 10) {
+            statTile("LOWEST", stats.formattedLow, color: LiquidGlass.appleGreen)
+            statTile("AVERAGE", stats.formattedAvg, color: LiquidGlass.appleBlue)
+            statTile("HIGHEST", stats.formattedHigh, color: LiquidGlass.appleAmber)
+            VStack(alignment: .leading, spacing: 3) {
+                Text("DEAL VERDICT")
+                    .font(.system(size: 9.5, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                Text(stats.verdictLabel)
+                    .font(.system(size: 12.5, weight: .bold))
+                    .foregroundStyle(Color(hex: stats.verdictColorHex))
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .glassCard(cornerRadius: 12, padding: 10)
+        }
+    }
+
+    private func statTile(_ label: String, _ value: String, color: Color) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(label)
+                .font(.system(size: 9.5, weight: .semibold))
+                .foregroundStyle(.secondary)
+            Text(value)
+                .font(.system(size: 14, weight: .bold, design: .rounded))
+                .foregroundStyle(color)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .glassCard(cornerRadius: 12, padding: 10)
+    }
+
+    // MARK: - Target Price Alert Bar
+
+    private func targetAlertBar(_ item: TrackedItem) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Image(systemName: "target")
+                    .foregroundStyle(LiquidGlass.appleGreen)
+                Text("Target Price Alert")
+                    .font(.system(size: 12.5, weight: .semibold))
+
+                TextField("e.g. 199.99", text: $targetDraft)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: 110)
+                    .onSubmit {
+                        viewModel.updateTargetPrice(item, rawInput: targetDraft)
+                    }
+
+                Button("Set") {
+                    viewModel.updateTargetPrice(item, rawInput: targetDraft)
+                }
+                .buttonStyle(ApplePrimaryPillButtonStyle())
+
+                if item.hasTargetPrice {
+                    Button("Clear") {
+                        targetDraft = ""
+                        viewModel.updateTargetPrice(item, rawInput: "")
+                    }
+                    .buttonStyle(AppleGlassButtonStyle())
+                }
+
+                Spacer()
+
+                if item.hasTargetPrice {
+                    Text(item.targetProgressText)
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(item.isTargetHit ? LiquidGlass.appleGreen : .secondary)
+                }
+            }
+
+            if viewModel.viewLayout.showTargetProgressBar && item.hasTargetPrice {
+                ProgressView(value: item.targetProgressPercent, total: 100)
+                    .tint(item.isTargetHit ? LiquidGlass.appleGreen : LiquidGlass.appleBlue)
+            }
+        }
+        .glassCard(cornerRadius: 13, padding: 12)
+    }
+
+    // MARK: - Daily History Log
+
+    private func historyLogSection(_ item: TrackedItem) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Button {
+                    withAnimation { viewModel.isHistoryLogExpanded.toggle() }
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: viewModel.isHistoryLogExpanded ? "chevron.down" : "chevron.right")
+                            .font(.system(size: 10, weight: .bold))
+                        Text("Daily History Log (\(viewModel.selectedHistory.count))")
+                            .font(.system(size: 12.5, weight: .semibold))
+                    }
+                }
+                .buttonStyle(.plain)
+
+                Spacer()
+
+                Button {
+                    viewModel.exportSelectedHistoryCSV()
+                } label: {
+                    Label("Export CSV", systemImage: "square.and.arrow.up")
+                }
+                .buttonStyle(AppleGlassButtonStyle())
+                .disabled(viewModel.selectedHistory.isEmpty)
+            }
+
+            if viewModel.isHistoryLogExpanded {
+                if viewModel.selectedHistory.isEmpty {
+                    Text("No history recorded yet.")
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                } else {
+                    VStack(spacing: 4) {
+                        ForEach(viewModel.selectedHistory.reversed()) { pt in
+                            HStack {
+                                Text(pt.recordedDate)
+                                    .font(.system(size: 11.5, design: .monospaced))
+                                    .foregroundStyle(.secondary)
+                                Spacer()
+                                if let orig = pt.originalPriceCents, orig > pt.priceCents {
+                                    Text(CurrencyFormatter.formatCents(orig, currency: item.currency))
+                                        .font(.system(size: 11))
+                                        .strikethrough()
+                                        .foregroundStyle(.tertiary)
+                                }
+                                Text(CurrencyFormatter.formatCents(pt.priceCents, currency: item.currency))
+                                    .font(.system(size: 12, weight: .semibold, design: .rounded))
+                            }
+                            .padding(.vertical, 2)
+                        }
+                    }
+                }
+            }
+        }
+        .glassCard(cornerRadius: 13, padding: 12)
+    }
+
+    // MARK: - Comparison Sources
+
+    private func comparisonSourcesCard(_ item: TrackedItem) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Label("Other Tracked Stores (\(viewModel.selectedSources.count))", systemImage: "chart.line.uptrend.xyaxis")
+                    .font(.system(size: 12.5, weight: .semibold))
+                Spacer()
+                Button {
+                    viewModel.isCompareStoresOpen = true
+                } label: {
+                    Label("Add / Compare", systemImage: "plus")
+                }
+                .buttonStyle(AppleGlassButtonStyle())
+            }
+
+            if viewModel.selectedSources.isEmpty {
+                Text("Add competing stores to overlay their prices on the history graph.")
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(.secondary)
+            } else {
+                ForEach(viewModel.selectedSources) { src in
+                    HStack(spacing: 8) {
+                        Circle()
+                            .fill(Color(hex: src.colorHex))
+                            .frame(width: 8, height: 8)
+                        Text(src.sourceName)
+                            .font(.system(size: 12, weight: .medium))
+                        Spacer()
+                        Text(src.formattedCurrentPrice)
+                            .font(.system(size: 12, weight: .bold, design: .rounded))
+                        Button {
+                            viewModel.openInBrowser(src.url)
+                        } label: {
+                            Image(systemName: "arrow.up.right")
+                                .font(.system(size: 10.5))
+                        }
+                        .buttonStyle(.plain)
+                        Button {
+                            viewModel.deleteComparisonSource(src)
+                        } label: {
+                            Image(systemName: "xmark")
+                                .font(.system(size: 10.5))
+                                .foregroundStyle(.secondary)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .padding(.vertical, 3)
+                }
+            }
+        }
+        .glassCard(cornerRadius: 13, padding: 12)
+    }
+
+    // MARK: - Notes Card
+
+    private func notesCard(_ item: TrackedItem) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Label("Notes", systemImage: "note.text")
+                    .font(.system(size: 12.5, weight: .semibold))
+                Spacer()
+                Button("Save Notes") {
+                    viewModel.updateNotes(item, notes: notesDraft)
+                    viewModel.showStatus("Notes saved")
+                }
+                .buttonStyle(AppleGlassButtonStyle())
+            }
+            TextEditor(text: $notesDraft)
+                .font(.system(size: 12.5))
+                .scrollContentBackground(.hidden)
+                .frame(minHeight: 68, maxHeight: 140)
+                .padding(6)
+                .background(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(Color.primary.opacity(0.06))
+                )
+        }
+        .glassCard(cornerRadius: 13, padding: 12)
+    }
+}
