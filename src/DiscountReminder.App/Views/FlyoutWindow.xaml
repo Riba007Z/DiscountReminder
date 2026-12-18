@@ -26,6 +26,7 @@
         <conv:CentsToEurConverter x:Key="CentsToEur" />
         <conv:BoolToVisibilityConverter x:Key="BoolToVis" />
         <conv:ThumbnailImageConverter x:Key="ThumbImg" />
+        <conv:MultiSelectCheckConverter x:Key="MultiSelectCheck" />
 
         <DataTemplate x:Key="WishlistItemCardTemplate">
             <Button Command="{Binding DataContext.SelectItemCommand, RelativeSource={RelativeSource AncestorType=Window}}"
@@ -66,8 +67,25 @@
                 <Border CornerRadius="8"
                         Padding="7,6"
                         Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
-                        BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
-                        BorderThickness="1">
+                        BorderThickness="1.5">
+                    <Border.Style>
+                        <Style TargetType="Border">
+                            <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
+                            <Style.Triggers>
+                                <DataTrigger Value="True">
+                                    <DataTrigger.Binding>
+                                        <MultiBinding Converter="{StaticResource MultiSelectCheck}">
+                                            <Binding Path="Id" />
+                                            <Binding Path="DataContext" RelativeSource="{RelativeSource AncestorType=Window}" />
+                                            <Binding Path="DataContext.MultiSelectVersion" RelativeSource="{RelativeSource AncestorType=Window}" />
+                                        </MultiBinding>
+                                    </DataTrigger.Binding>
+                                    <Setter Property="BorderBrush" Value="#60A5FA" />
+                                    <Setter Property="Background" Value="#2260A5FA" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="38" />
@@ -106,6 +124,17 @@
                                                FontSize="10"
                                                FontWeight="SemiBold"
                                                Foreground="#10B981" />
+                                </Border>
+
+                                <Border Visibility="{Binding IsOutOfStock, Converter={StaticResource BoolToVis}}"
+                                        Background="#26EF4444"
+                                        CornerRadius="4"
+                                        Padding="4,1"
+                                        Margin="5,0,0,0">
+                                    <TextBlock Text="Out of stock"
+                                               FontSize="9.5"
+                                               FontWeight="SemiBold"
+                                               Foreground="#F87171" />
                                 </Border>
 
                                 <!-- 5-Bar Rising Priority Meter (Green -> Red) -->
@@ -154,7 +183,10 @@
         </DataTemplate>
     </ui:FluentWindow.Resources>
 
-    <Grid>
+    <Grid x:Name="RootLayoutGrid">
+        <Grid.LayoutTransform>
+            <ScaleTransform ScaleX="{Binding UiScaleFactor}" ScaleY="{Binding UiScaleFactor}" />
+        </Grid.LayoutTransform>
         <Grid.RowDefinitions>
             <RowDefinition Height="52" />
             <RowDefinition Height="*" />
@@ -298,6 +330,15 @@
                         </Border>
                     </Grid>
 
+                    <!-- Keyboard Shortcuts Tooltip Icon -->
+                    <ui:Button Appearance="Transparent"
+                               Padding="7,6"
+                               Margin="0,0,2,0"
+                               IsTabStop="False"
+                               ToolTip="Keyboard Shortcuts&#x0a;Ctrl+F — Filter list&#x0a;Ctrl+N — Add item&#x0a;Ctrl+R — Refresh selected&#x0a;Ctrl+Z — Undo&#x0a;Ctrl + / - / 0 — Resize text &amp; UI&#x0a;Ctrl+Click — Multi-select items&#x0a;↑ / ↓ — Navigate · Del — Remove">
+                        <TextBlock Text="?" FontSize="13.5" FontWeight="SemiBold" Opacity="0.7" />
+                    </ui:Button>
+
                     <!-- Settings Button -->
                     <ui:Button Command="{Binding ToggleSettingsCommand}"
                                ToolTip="Settings"
@@ -389,7 +430,8 @@
         <!-- Main Split Body -->
         <Grid Grid.Row="1">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="240" />
+                <ColumnDefinition x:Name="SidebarColumn" Width="240" MinWidth="190" MaxWidth="460" />
+                <ColumnDefinition Width="5" />
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
 
@@ -403,10 +445,11 @@
                     BorderThickness="0,0,1,0"
                     Padding="10,10,10,10">
                 <DockPanel>
-                    <!-- Sidebar Header: WISHLIST + New Group + Sort -->
+                    <!-- Sidebar Header: MY LIST + Multi-Select + New Group + Sort -->
                     <Grid DockPanel.Dock="Top" Margin="4,0,2,6">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
@@ -418,6 +461,25 @@
                                    VerticalAlignment="Center" />
 
                         <ui:Button Grid.Column="1"
+                                   Command="{Binding ToggleMultiSelectModeCommand}"
+                                   ToolTip="Multi-select items for bulk actions (or Ctrl+Click any item)"
+                                   Padding="5,3"
+                                   Margin="0,0,2,0"
+                                   Visibility="{Binding HasItems, Converter={StaticResource BoolToVis}}">
+                            <ui:Button.Style>
+                                <Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
+                                    <Setter Property="Appearance" Value="Transparent" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsMultiSelectMode}" Value="True">
+                                            <Setter Property="Appearance" Value="Primary" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </ui:Button.Style>
+                            <ui:SymbolIcon Symbol="SelectAllOn24" FontSize="13.5" />
+                        </ui:Button>
+
+                        <ui:Button Grid.Column="2"
                                    Command="{Binding ToggleNewGroupCommand}"
                                    ToolTip="Create new group / folder"
                                    Appearance="Transparent"
@@ -426,7 +488,7 @@
                             <ui:SymbolIcon Symbol="FolderAdd24" FontSize="14" />
                         </ui:Button>
 
-                        <ui:Button Grid.Column="2"
+                        <ui:Button Grid.Column="3"
                                    Command="{Binding ToggleSortMenuCommand}"
                                    ToolTip="{Binding ActiveSortLabel, StringFormat=Sort: {0}}"
                                    Appearance="Transparent"
@@ -469,9 +531,10 @@
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <ui:TextBox Grid.Column="0"
+                        <ui:TextBox x:Name="ListFilterTextBox"
+                                    Grid.Column="0"
                                     Text="{Binding ListFilterText, UpdateSourceTrigger=PropertyChanged}"
-                                    PlaceholderText="Filter list..."
+                                    PlaceholderText="Filter list... (Ctrl+F)"
                                     FontSize="11.5"
                                     Padding="6,4"
                                     Margin="0,0,4,0" />
@@ -495,25 +558,104 @@
                         </ui:Button>
                     </Grid>
 
-                    <!-- Full Deduplicated Total Footer (Bottom of Sidebar) -->
+                    <!-- Full Deduplicated Total & Savings Footer (Bottom of Sidebar) -->
                     <Border DockPanel.Dock="Bottom"
                             BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
                             BorderThickness="0,1,0,0"
                             Padding="4,8,4,2"
                             Margin="0,6,0,0"
                             Visibility="{Binding HasItems, Converter={StaticResource BoolToVis}}">
-                        <Grid>
-                            <TextBlock Text="{Binding FullListCountLabel}"
-                                       FontSize="11"
-                                       Opacity="0.65"
-                                       VerticalAlignment="Center" />
-                            <TextBlock Text="{Binding FormattedFullListTotal}"
-                                       FontSize="12.5"
-                                       FontWeight="Bold"
-                                       Foreground="#10B981"
-                                       HorizontalAlignment="Right"
-                                       VerticalAlignment="Center" />
-                        </Grid>
+                        <StackPanel>
+                            <Grid>
+                                <TextBlock Text="{Binding FullListCountLabel}"
+                                           FontSize="11"
+                                           Opacity="0.65"
+                                           VerticalAlignment="Center" />
+                                <TextBlock Text="{Binding FormattedFullListTotal}"
+                                           FontSize="12.5"
+                                           FontWeight="Bold"
+                                           Foreground="#10B981"
+                                           HorizontalAlignment="Right"
+                                           VerticalAlignment="Center" />
+                            </Grid>
+                            <Border Visibility="{Binding HasTotalSavings, Converter={StaticResource BoolToVis}}"
+                                    Background="#1A10B981"
+                                    CornerRadius="5"
+                                    Padding="6,2"
+                                    Margin="0,4,0,0"
+                                    HorizontalAlignment="Right">
+                                <TextBlock Text="{Binding FormattedTotalSavings}"
+                                           FontSize="10.5"
+                                           FontWeight="SemiBold"
+                                           Foreground="#10B981" />
+                            </Border>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Bulk Multi-Select Action Bar -->
+                    <Border DockPanel.Dock="Bottom"
+                            Visibility="{Binding IsMultiSelectMode, Converter={StaticResource BoolToVis}}"
+                            Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                            BorderBrush="#60A5FA"
+                            BorderThickness="1"
+                            CornerRadius="8"
+                            Padding="7,6"
+                            Margin="0,6,0,0">
+                        <StackPanel>
+                            <Grid Margin="0,0,0,5">
+                                <TextBlock Text="{Binding MultiSelectedCount, StringFormat={}{0} selected}"
+                                           FontSize="11"
+                                           FontWeight="SemiBold"
+                                           Foreground="#60A5FA"
+                                           VerticalAlignment="Center" />
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                    <Button Content="All"
+                                            Command="{Binding SelectAllVisibleCommand}"
+                                            Background="Transparent"
+                                            BorderThickness="0"
+                                            FontSize="10.5"
+                                            Padding="4,1"
+                                            Margin="0,0,4,0"
+                                            Cursor="Hand" />
+                                    <Button Content="Done"
+                                            Command="{Binding ClearMultiSelectionCommand}"
+                                            Background="Transparent"
+                                            BorderThickness="0"
+                                            FontSize="10.5"
+                                            Opacity="0.7"
+                                            Padding="4,1"
+                                            Cursor="Hand" />
+                                </StackPanel>
+                            </Grid>
+                            <WrapPanel Orientation="Horizontal"
+                                       Visibility="{Binding HasMultiSelectedItems, Converter={StaticResource BoolToVis}}">
+                                <ui:Button Content="Mute" Command="{Binding BulkToggleMuteCommand}" Appearance="Secondary" FontSize="10" Padding="6,2" Margin="0,0,4,4" />
+                                <ui:Button Content="P1" Command="{Binding BulkSetPriorityCommand}" CommandParameter="1" ToolTip="Set priority 1 (Low)" Appearance="Secondary" FontSize="10" Padding="5,2" Margin="0,0,3,4" />
+                                <ui:Button Content="P3" Command="{Binding BulkSetPriorityCommand}" CommandParameter="3" ToolTip="Set priority 3 (Medium)" Appearance="Secondary" FontSize="10" Padding="5,2" Margin="0,0,3,4" />
+                                <ui:Button Content="P5" Command="{Binding BulkSetPriorityCommand}" CommandParameter="5" ToolTip="Set priority 5 (Urgent)" Appearance="Secondary" FontSize="10" Padding="5,2" Margin="0,0,4,4" />
+                                <ui:Button Content="Delete" Command="{Binding BulkDeleteCommand}" Appearance="Danger" FontSize="10" Padding="6,2" Margin="0,0,0,4" />
+                            </WrapPanel>
+                            <ItemsControl ItemsSource="{Binding SidebarGroups}"
+                                          Visibility="{Binding HasMultiSelectedItems, Converter={StaticResource BoolToVis}}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <WrapPanel Orientation="Horizontal" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <ui:Button Content="{Binding Name, StringFormat=+ {0}}"
+                                                   Command="{Binding DataContext.BulkMoveToGroupCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                   CommandParameter="{Binding}"
+                                                   ToolTip="Add selected items to this group"
+                                                   Appearance="Secondary"
+                                                   FontSize="9.5"
+                                                   Padding="5,2"
+                                                   Margin="0,0,4,3" />
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
                     </Border>
 
                     <TextBlock DockPanel.Dock="Top"
@@ -591,40 +733,64 @@
                                                     Margin="0,0,0,4">
                                                 <Grid>
                                                     <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto" />
                                                         <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
                                                         <ColumnDefinition Width="Auto" />
                                                         <ColumnDefinition Width="Auto" />
                                                         <ColumnDefinition Width="Auto" />
                                                     </Grid.ColumnDefinitions>
                                                     <Button Grid.Column="0"
+                                                            Command="{Binding DataContext.CycleGroupColorCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                            CommandParameter="{Binding}"
+                                                            Visibility="{Binding IsEditingName, Converter={StaticResource BoolToVis}, ConverterParameter=Invert}"
+                                                            ToolTip="Click to cycle folder accent color"
+                                                            Background="Transparent"
+                                                            BorderThickness="0"
+                                                            Padding="6,5,2,5"
+                                                            VerticalAlignment="Center"
+                                                            Cursor="Hand">
+                                                        <ui:SymbolIcon Symbol="Folder24" FontSize="13.5" Foreground="{Binding ColorHex}" />
+                                                    </Button>
+                                                    <Button Grid.Column="1"
                                                             Command="{Binding ToggleExpandedCommand}"
                                                             Visibility="{Binding IsEditingName, Converter={StaticResource BoolToVis}, ConverterParameter=Invert}"
                                                             HorizontalAlignment="Stretch"
                                                             HorizontalContentAlignment="Stretch"
                                                             Background="Transparent"
                                                             BorderThickness="0"
-                                                            Padding="7,5"
+                                                            Padding="3,5,4,5"
                                                             Cursor="Hand">
                                                         <Grid>
                                                             <Grid.ColumnDefinitions>
-                                                                <ColumnDefinition Width="Auto" />
                                                                 <ColumnDefinition Width="*" />
                                                                 <ColumnDefinition Width="Auto" />
                                                                 <ColumnDefinition Width="Auto" />
                                                                 <ColumnDefinition Width="Auto" />
                                                             </Grid.ColumnDefinitions>
-                                                            <ui:SymbolIcon Grid.Column="0" Symbol="Folder24" FontSize="13" Foreground="#60A5FA" Margin="0,0,5,0" VerticalAlignment="Center" />
-                                                            <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="11.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                                                            <TextBlock Grid.Column="2"
+                                                            <TextBlock Grid.Column="0" Text="{Binding Name}" FontSize="11.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                                            <TextBlock Grid.Column="1"
                                                                        Text="{Binding FormattedTotalPrice}"
                                                                        FontSize="10.5"
                                                                        FontWeight="SemiBold"
-                                                                       Foreground="#10B981"
                                                                        Margin="5,0,4,0"
                                                                        VerticalAlignment="Center"
-                                                                       Visibility="{Binding HasTotalPrice, Converter={StaticResource BoolToVis}}" />
-                                                            <TextBlock Grid.Column="3" Text="{Binding ItemCount, StringFormat=({0})}" FontSize="10" Opacity="0.55" Margin="0,0,4,0" VerticalAlignment="Center" />
-                                                            <TextBlock Grid.Column="4" FontSize="10.5" Opacity="0.65" VerticalAlignment="Center">
+                                                                       Visibility="{Binding HasTotalPrice, Converter={StaticResource BoolToVis}}">
+                                                                <TextBlock.Style>
+                                                                    <Style TargetType="TextBlock">
+                                                                        <Setter Property="Foreground" Value="#10B981" />
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding ExcludeFromTotal}" Value="True">
+                                                                                <Setter Property="Foreground" Value="#9CA3AF" />
+                                                                                <Setter Property="Opacity" Value="0.6" />
+                                                                                <Setter Property="TextDecorations" Value="Strikethrough" />
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </TextBlock.Style>
+                                                            </TextBlock>
+                                                            <TextBlock Grid.Column="2" Text="{Binding ItemCount, StringFormat=({0})}" FontSize="10" Opacity="0.55" Margin="0,0,4,0" VerticalAlignment="Center" />
+                                                            <TextBlock Grid.Column="3" FontSize="10.5" Opacity="0.65" VerticalAlignment="Center">
                                                                 <TextBlock.Style>
                                                                     <Style TargetType="TextBlock">
                                                                         <Setter Property="Text" Value="▸" />
@@ -641,7 +807,7 @@
 
                                                     <!-- Inline Rename Box -->
                                                     <Grid Grid.Column="0"
-                                                          Grid.ColumnSpan="4"
+                                                          Grid.ColumnSpan="6"
                                                           Margin="4,3"
                                                           Visibility="{Binding IsEditingName, Converter={StaticResource BoolToVis}}">
                                                         <Grid.ColumnDefinitions>
@@ -677,32 +843,67 @@
                                                                    Padding="5,2" />
                                                     </Grid>
 
-                                                    <Button Grid.Column="1"
+                                                    <Button Grid.Column="2"
+                                                            Command="{Binding DataContext.ToggleGroupExcludeFromTotalCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                            CommandParameter="{Binding}"
+                                                            Visibility="{Binding IsEditingName, Converter={StaticResource BoolToVis}, ConverterParameter=Invert}"
+                                                            Background="Transparent"
+                                                            BorderThickness="0"
+                                                            Padding="3,3"
+                                                            Cursor="Hand">
+                                                        <Button.Style>
+                                                            <Style TargetType="Button">
+                                                                <Setter Property="ToolTip" Value="Included in bottom total — click to exclude" />
+                                                                <Setter Property="Opacity" Value="0.55" />
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding ExcludeFromTotal}" Value="True">
+                                                                        <Setter Property="ToolTip" Value="Excluded from bottom total — click to include" />
+                                                                        <Setter Property="Opacity" Value="0.95" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </Button.Style>
+                                                        <ui:SymbolIcon FontSize="11.5">
+                                                            <ui:SymbolIcon.Style>
+                                                                <Style TargetType="ui:SymbolIcon">
+                                                                    <Setter Property="Symbol" Value="Eye24" />
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding ExcludeFromTotal}" Value="True">
+                                                                            <Setter Property="Symbol" Value="EyeOff24" />
+                                                                            <Setter Property="Foreground" Value="#F97316" />
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </ui:SymbolIcon.Style>
+                                                        </ui:SymbolIcon>
+                                                    </Button>
+
+                                                    <Button Grid.Column="3"
                                                             Command="{Binding DataContext.ExportGroupCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                                             CommandParameter="{Binding}"
                                                             Visibility="{Binding IsEditingName, Converter={StaticResource BoolToVis}, ConverterParameter=Invert}"
                                                             ToolTip="Export / share this group (.json)"
                                                             Background="Transparent"
                                                             BorderThickness="0"
-                                                            Padding="4,3"
+                                                            Padding="3,3"
                                                             Opacity="0.5"
                                                             Cursor="Hand">
                                                         <ui:SymbolIcon Symbol="Share24" FontSize="11.5" />
                                                     </Button>
 
-                                                    <Button Grid.Column="2"
+                                                    <Button Grid.Column="4"
                                                             Command="{Binding BeginRenameCommand}"
                                                             Visibility="{Binding IsEditingName, Converter={StaticResource BoolToVis}, ConverterParameter=Invert}"
                                                             ToolTip="Rename group"
                                                             Background="Transparent"
                                                             BorderThickness="0"
-                                                            Padding="4,3"
+                                                            Padding="3,3"
                                                             Opacity="0.5"
                                                             Cursor="Hand">
                                                         <ui:SymbolIcon Symbol="Edit24" FontSize="11.5" />
                                                     </Button>
 
-                                                    <Button Grid.Column="3"
+                                                    <Button Grid.Column="5"
                                                             Command="{Binding DataContext.DeleteGroupCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                                             CommandParameter="{Binding}"
                                                             Visibility="{Binding IsEditingName, Converter={StaticResource BoolToVis}, ConverterParameter=Invert}"
@@ -742,8 +943,35 @@
                 </DockPanel>
             </Border>
 
+            <!-- Mouse-Resizable Sidebar Splitter -->
+            <GridSplitter Grid.Column="1"
+                          Width="5"
+                          HorizontalAlignment="Stretch"
+                          VerticalAlignment="Stretch"
+                          ResizeDirection="Columns"
+                          ResizeBehavior="PreviousAndNext"
+                          ShowsPreview="False"
+                          Cursor="SizeWE"
+                          ToolTip="Drag left/right to resize sidebar (double-click to reset)"
+                          DragCompleted="SidebarSplitter_DragCompleted"
+                          MouseDoubleClick="SidebarSplitter_MouseDoubleClick">
+                <GridSplitter.Style>
+                    <Style TargetType="GridSplitter">
+                        <Setter Property="Background" Value="Transparent" />
+                        <Style.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Background" Value="#3360A5FA" />
+                            </Trigger>
+                            <Trigger Property="IsDragging" Value="True">
+                                <Setter Property="Background" Value="#6660A5FA" />
+                            </Trigger>
+                        </Style.Triggers>
+                    </Style>
+                </GridSplitter.Style>
+            </GridSplitter>
+
             <!-- Right Detail & Chart Pane -->
-            <ScrollViewer Grid.Column="1"
+            <ScrollViewer Grid.Column="2"
                           VerticalScrollBarVisibility="Auto"
                           HorizontalScrollBarVisibility="Disabled"
                           Padding="16,14">
@@ -776,7 +1004,8 @@
                                           ToolTip="Category (prioritizes the right stores for searching and comparing)"
                                           Margin="0,0,6,0" />
 
-                                <ui:TextBox Grid.Column="1"
+                                <ui:TextBox x:Name="AddItemUrlTextBox"
+                                            Grid.Column="1"
                                             Text="{Binding UrlInput, UpdateSourceTrigger=PropertyChanged}"
                                             PlaceholderText="Paste product URL or type a product name to search..."
                                             Margin="0,0,6,0">
@@ -1113,6 +1342,35 @@
                                        Margin="0,8,0,0"
                                        Visibility="{Binding StatusError, Converter={StaticResource BoolToVis}}" />
 
+                            <!-- Smart Duplicate Prompt -->
+                            <Border Visibility="{Binding HasDuplicateBanner, Converter={StaticResource BoolToVis}}"
+                                    Background="#1A60A5FA"
+                                    BorderBrush="#60A5FA"
+                                    BorderThickness="1"
+                                    CornerRadius="8"
+                                    Padding="9,7"
+                                    Margin="0,8,0,0">
+                                <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <ui:Button Content="+ Add as extra store on existing graph"
+                                               Command="{Binding AddDuplicateToGraphCommand}"
+                                               Appearance="Primary"
+                                               FontSize="11.5"
+                                               Padding="9,4"
+                                               Margin="0,0,6,3" />
+                                    <ui:Button Content="Open existing item"
+                                               Command="{Binding OpenDuplicateItemCommand}"
+                                               Appearance="Secondary"
+                                               FontSize="11.5"
+                                               Padding="9,4"
+                                               Margin="0,0,6,3" />
+                                    <ui:Button Content="×"
+                                               Command="{Binding DismissDuplicateBannerCommand}"
+                                               Appearance="Transparent"
+                                               FontSize="12"
+                                               Padding="6,3" />
+                                </WrapPanel>
+                            </Border>
+
                             <ui:Button Content="Open in Browser Window (Capture Price)"
                                        Command="{Binding OpenBrowserCaptureCommand}"
                                        Appearance="Secondary"
@@ -1275,7 +1533,62 @@
                                                            FontWeight="SemiBold"
                                                            Foreground="#F59E0B" />
                                             </Border>
+
+                                            <Border Background="#26EF4444"
+                                                    CornerRadius="6"
+                                                    Padding="7,2"
+                                                    Margin="8,0,0,0"
+                                                    VerticalAlignment="Center"
+                                                    Visibility="{Binding SelectedItem.IsOutOfStock, Converter={StaticResource BoolToVis}}">
+                                                <TextBlock Text="Out of Stock"
+                                                           FontSize="11.5"
+                                                           FontWeight="SemiBold"
+                                                           Foreground="#F87171" />
+                                            </Border>
                                         </StackPanel>
+
+                                        <!-- Target Price Progress Strip -->
+                                        <Grid Margin="0,6,0,0"
+                                              Visibility="{Binding SelectedItem.HasTargetPrice, Converter={StaticResource BoolToVis}}">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="120" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <ProgressBar Grid.Column="0"
+                                                         Minimum="0"
+                                                         Maximum="100"
+                                                         Value="{Binding SelectedItem.TargetProgressPercent, Mode=OneWay}"
+                                                         Height="6"
+                                                         VerticalAlignment="Center">
+                                                <ProgressBar.Style>
+                                                    <Style TargetType="ProgressBar">
+                                                        <Setter Property="Foreground" Value="#F59E0B" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding SelectedItem.IsTargetHit}" Value="True">
+                                                                <Setter Property="Foreground" Value="#10B981" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </ProgressBar.Style>
+                                            </ProgressBar>
+                                            <TextBlock Grid.Column="1"
+                                                       Text="{Binding SelectedItem.TargetProgressText}"
+                                                       FontSize="11"
+                                                       FontWeight="SemiBold"
+                                                       Margin="8,0,0,0"
+                                                       VerticalAlignment="Center">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Setter Property="Foreground" Value="#F59E0B" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding SelectedItem.IsTargetHit}" Value="True">
+                                                                <Setter Property="Foreground" Value="#10B981" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                        </Grid>
 
                                         <!-- Interactive 1-5 Priority Bar Picker (Green -> Red) -->
                                         <StackPanel Orientation="Horizontal" Margin="0,7,0,0" VerticalAlignment="Center">
@@ -1653,24 +1966,19 @@
                                                Margin="0,0,6,4"
                                                Visibility="{Binding SelectedItem.HasTargetPrice, Converter={StaticResource BoolToVis}}" />
 
-                                    <ui:Button Command="{Binding TogglePlaceAlertOnGraphCommand}"
-                                               ToolTip="Click or drag directly on the graph to mark your target price line (or Shift+Click anytime)"
-                                               FontSize="11"
-                                               Padding="8,3"
-                                               Margin="0,0,6,4">
-                                        <ui:Button.Style>
-                                            <Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
-                                                <Setter Property="Appearance" Value="Secondary" />
-                                                <Setter Property="Content" Value="🎯 Mark on Graph" />
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding IsPlacingAlertOnGraph}" Value="True">
-                                                        <Setter Property="Appearance" Value="Primary" />
-                                                        <Setter Property="Content" Value="🎯 Click / Drag on Graph..." />
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </ui:Button.Style>
-                                    </ui:Button>
+                                    <ui:Button Content="Reset View"
+                                               Click="ResetChartView_Click"
+                                               ToolTip="Reset chart zoom &amp; pan (or double right-click on graph)"
+                                               Appearance="Transparent"
+                                               FontSize="10.5"
+                                               Padding="6,3"
+                                               Margin="0,0,6,4" />
+
+                                    <TextBlock Text="Left-click graph: set alert · Scroll: zoom · Right-drag: pan"
+                                               FontSize="10.5"
+                                               Opacity="0.5"
+                                               VerticalAlignment="Center"
+                                               Margin="0,0,6,4" />
 
                                     <TextBlock Text="{Binding HoverAlertPriceText}"
                                                FontSize="11.5"
@@ -1687,21 +1995,44 @@
                                                     XAxes="{Binding XAxes}"
                                                     YAxes="{Binding YAxes}"
                                                     AnimationsSpeed="00:00:00.200"
+                                                    Cursor="Cross"
                                                     PreviewMouseLeftButtonDown="PriceChart_PreviewMouseLeftButtonDown"
-                                                    PreviewMouseMove="PriceChart_PreviewMouseMove"
                                                     PreviewMouseLeftButtonUp="PriceChart_PreviewMouseLeftButtonUp"
-                                                    Height="205">
-                                    <lvc:CartesianChart.Style>
-                                        <Style TargetType="lvc:CartesianChart">
-                                            <Setter Property="Cursor" Value="Arrow" />
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding IsPlacingAlertOnGraph}" Value="True">
-                                                    <Setter Property="Cursor" Value="Cross" />
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </lvc:CartesianChart.Style>
-                                </lvc:CartesianChart>
+                                                    PreviewMouseRightButtonDown="PriceChart_PreviewMouseRightButtonDown"
+                                                    PreviewMouseRightButtonUp="PriceChart_PreviewMouseRightButtonUp"
+                                                    PreviewMouseMove="PriceChart_PreviewMouseMove"
+                                                    PreviewMouseWheel="PriceChart_PreviewMouseWheel"
+                                                    Height="{Binding ChartHeight}" />
+
+                                <!-- Mouse-Resizable Graph Bottom Grip Handle -->
+                                <Border x:Name="ChartResizeGrip"
+                                        Height="12"
+                                        Margin="0,2,0,0"
+                                        Background="Transparent"
+                                        Cursor="SizeNS"
+                                        ToolTip="Drag up/down to resize graph height (double-click to reset)"
+                                        MouseLeftButtonDown="ChartResizeGrip_MouseLeftButtonDown"
+                                        MouseMove="ChartResizeGrip_MouseMove"
+                                        MouseLeftButtonUp="ChartResizeGrip_MouseLeftButtonUp">
+                                    <Border Width="42"
+                                            Height="3"
+                                            CornerRadius="1.5"
+                                            HorizontalAlignment="Center"
+                                            VerticalAlignment="Center">
+                                        <Border.Style>
+                                            <Style TargetType="Border">
+                                                <Setter Property="Background" Value="{DynamicResource ControlStrokeColorDefaultBrush}" />
+                                                <Setter Property="Opacity" Value="0.65" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsMouseOver, ElementName=ChartResizeGrip}" Value="True">
+                                                        <Setter Property="Background" Value="#60A5FA" />
+                                                        <Setter Property="Opacity" Value="1" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Border.Style>
+                                    </Border>
+                                </Border>
 
                                 <!-- Color Legend Below Graph -->
                                 <ItemsControl ItemsSource="{Binding GraphLegendEntries}" Margin="0,8,0,0">
@@ -1809,7 +2140,7 @@
 
             <!-- Other Shops (Top 5) Overlay -->
             <Border Grid.Column="0"
-                    Grid.ColumnSpan="2"
+                    Grid.ColumnSpan="3"
                     Visibility="{Binding IsOtherOptionsOpen, Converter={StaticResource BoolToVis}}"
                     HorizontalAlignment="Center"
                     VerticalAlignment="Center"
@@ -1977,13 +2308,12 @@
             </Border>
 
             <!-- Sort Menu Popover (opens beside the sidebar Sort button) -->
-            <Border Grid.Column="0"
-                    Grid.ColumnSpan="2"
+            <Border Grid.Column="2"
                     Visibility="{Binding IsSortMenuOpen, Converter={StaticResource BoolToVis}}"
                     HorizontalAlignment="Left"
                     VerticalAlignment="Top"
                     Width="195"
-                    Margin="232,34,0,0"
+                    Margin="4,34,0,0"
                     CornerRadius="10"
                     Padding="6"
                     Background="{DynamicResource ApplicationBackgroundBrush}"
@@ -2019,7 +2349,7 @@
 
             <!-- Notifications Dropdown Overlay (in-window so clicking never dismisses the flyout) -->
             <Border Grid.Column="0"
-                    Grid.ColumnSpan="2"
+                    Grid.ColumnSpan="3"
                     Visibility="{Binding IsNotificationsOpen, Converter={StaticResource BoolToVis}}"
                     HorizontalAlignment="Right"
                     VerticalAlignment="Top"
@@ -2110,6 +2440,11 @@
                                                                         <Setter Property="Visibility" Value="Visible" />
                                                                         <Setter Property="Text" Value=" · 🎯 Target Hit" />
                                                                     </DataTrigger>
+                                                                    <DataTrigger Binding="{Binding Kind}" Value="BackInStock">
+                                                                        <Setter Property="Visibility" Value="Visible" />
+                                                                        <Setter Property="Text" Value=" · 📦 Back in Stock" />
+                                                                        <Setter Property="Foreground" Value="#10B981" />
+                                                                    </DataTrigger>
                                                                 </Style.Triggers>
                                                             </Style>
                                                         </TextBlock.Style>
@@ -2127,7 +2462,7 @@
 
             <!-- Settings Popover Overlay -->
             <Border Grid.Column="0"
-                    Grid.ColumnSpan="2"
+                    Grid.ColumnSpan="3"
                     Visibility="{Binding IsSettingsOpen, Converter={StaticResource BoolToVis}}"
                     HorizontalAlignment="Right"
                     VerticalAlignment="Top"
@@ -2186,6 +2521,50 @@
                     <ComboBox ItemsSource="{Binding AvailableThemes}"
                               SelectedItem="{Binding SelectedTheme}"
                               Margin="0,0,0,10" />
+
+                    <!-- Apple-style 5-Level Text & UI Size Slider -->
+                    <Grid Margin="0,0,0,2">
+                        <TextBlock Text="Text &amp; UI size"
+                                   FontSize="12"
+                                   Opacity="0.75"
+                                   VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding UiScaleLabel}"
+                                   FontSize="12"
+                                   FontWeight="SemiBold"
+                                   Foreground="#60A5FA"
+                                   HorizontalAlignment="Right"
+                                   VerticalAlignment="Center" />
+                    </Grid>
+                    <Grid Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0"
+                                   Text="A"
+                                   FontSize="10"
+                                   Opacity="0.65"
+                                   VerticalAlignment="Center"
+                                   Margin="2,0,8,0" />
+                        <Slider Grid.Column="1"
+                                Minimum="1"
+                                Maximum="5"
+                                TickFrequency="1"
+                                SmallChange="1"
+                                LargeChange="1"
+                                IsSnapToTickEnabled="True"
+                                TickPlacement="BottomRight"
+                                VerticalAlignment="Center"
+                                Value="{Binding SelectedUiScaleLevel, Mode=TwoWay}" />
+                        <TextBlock Grid.Column="2"
+                                   Text="A"
+                                   FontSize="16"
+                                   FontWeight="SemiBold"
+                                   Opacity="0.85"
+                                   VerticalAlignment="Center"
+                                   Margin="8,0,2,0" />
+                    </Grid>
 
                     <TextBlock Text="Window size (drag any edge or set px)" FontSize="12" Opacity="0.75" Margin="0,0,0,4" />
                     <Grid Margin="0,0,0,6">
@@ -2355,7 +2734,7 @@
 
             <!-- Floating Undo Toast Bar (Bottom Center) -->
             <Border Grid.Column="0"
-                    Grid.ColumnSpan="2"
+                    Grid.ColumnSpan="3"
                     Visibility="{Binding IsUndoBannerVisible, Converter={StaticResource BoolToVis}}"
                     HorizontalAlignment="Center"
                     VerticalAlignment="Bottom"

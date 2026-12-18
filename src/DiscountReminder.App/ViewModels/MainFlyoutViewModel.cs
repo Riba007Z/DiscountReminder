@@ -230,6 +230,37 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
     private int _selectedWidgetHeight = 560;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(UiScaleFactor))]
+    [NotifyPropertyChangedFor(nameof(UiScaleLabel))]
+    private int _selectedUiScaleLevel = 3;
+
+    public double UiScaleFactor => SelectedUiScaleLevel switch
+    {
+        1 => 0.85,
+        2 => 0.93,
+        4 => 1.12,
+        5 => 1.25,
+        _ => 1.0
+    };
+
+    public string UiScaleLabel => SelectedUiScaleLevel switch
+    {
+        1 => "XS (85%)",
+        2 => "Small (93%)",
+        4 => "Large (112%)",
+        5 => "XL (125%)",
+        _ => "Default (100%)"
+    };
+
+    [ObservableProperty]
+    private double _chartHeight = 210;
+
+    [ObservableProperty]
+    private double _sidebarWidth = 240;
+
+    public event Action<double>? SidebarWidthLoaded;
+
+    [ObservableProperty]
     private bool _isExpandedAppMode;
 
     [ObservableProperty]
@@ -381,6 +412,37 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
 
     [ObservableProperty]
     private string _fullListCountLabel = "Total (0)";
+
+    [ObservableProperty]
+    private string _formattedTotalSavings = string.Empty;
+
+    [ObservableProperty]
+    private bool _hasTotalSavings;
+
+    [ObservableProperty]
+    private bool _isMultiSelectMode;
+
+    [ObservableProperty]
+    private int _multiSelectedCount;
+
+    [ObservableProperty]
+    private bool _hasMultiSelectedItems;
+
+    [ObservableProperty]
+    private int _multiSelectVersion;
+
+    private readonly HashSet<long> _multiSelectedIds = [];
+
+    [ObservableProperty]
+    private TrackedItem? _duplicateMatchItem;
+
+    [ObservableProperty]
+    private string? _duplicateCandidateUrl;
+
+    [ObservableProperty]
+    private bool _hasDuplicateBanner;
+
+    public bool IsItemMultiSelected(long itemId) => _multiSelectedIds.Contains(itemId);
 
     [ObservableProperty]
     private PriceStatsSummary? _selectedPriceStats;
@@ -790,6 +852,10 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
             SelectedWidgetHeight = settings.WidgetHeight;
             PermanentFullScreen = settings.PermanentFullScreen;
             SelectedDisplayCurrency = settings.DisplayCurrency;
+            SelectedUiScaleLevel = Math.Clamp(settings.UiScaleLevel, 1, 5);
+            ChartHeight = Math.Clamp(settings.ChartHeight, 140, 680);
+            SidebarWidth = Math.Clamp(settings.SidebarWidth, 190, 460);
+            SidebarWidthLoaded?.Invoke(SidebarWidth);
             SelectedRegion = settings.RegionCode;
             SelectedTheme = settings.Theme;
             HistoricalLowOnly = settings.HistoricalLowOnly;
@@ -835,6 +901,9 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
     {
         IsAddBarOpen = !IsAddBarOpen;
         StatusError = null;
+        HasDuplicateBanner = false;
+        DuplicateMatchItem = null;
+        DuplicateCandidateUrl = null;
         CanOpenBrowserCapture = false;
         SearchResults.Clear();
         HasSearchResults = false;
@@ -851,6 +920,9 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
         }
 
         StatusError = null;
+        HasDuplicateBanner = false;
+        DuplicateMatchItem = null;
+        DuplicateCandidateUrl = null;
         CanOpenBrowserCapture = false;
         SearchResults.Clear();
         UsedSearchResults.Clear();
@@ -992,6 +1064,9 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
         }
 
         StatusError = null;
+        HasDuplicateBanner = false;
+        DuplicateMatchItem = null;
+        DuplicateCandidateUrl = null;
         CanOpenBrowserCapture = false;
         _pendingBrowserCaptureUrl = candidate.Url;
         IsBusy = true;
@@ -1017,10 +1092,17 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
         var result = await _priceCheckService.AddItemAsync(url, SelectedCategory);
         if (result.IsDuplicate && result.Item is not null)
         {
+            DuplicateMatchItem = Items.FirstOrDefault(i => i.Id == result.Item.Id) ?? result.Item;
+            DuplicateCandidateUrl = url;
+            HasDuplicateBanner = true;
             StatusError = result.ErrorMessage;
             SelectedItem = Items.FirstOrDefault(i => i.Id == result.Item.Id) ?? SelectedItem;
             return;
         }
+
+        HasDuplicateBanner = false;
+        DuplicateMatchItem = null;
+        DuplicateCandidateUrl = null;
 
         if (!result.IsSuccess || result.Item is null)
         {
@@ -1801,15 +1883,296 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
         await _repo.SaveWindowSizeAsync(clampedW, clampedH);
     }
 
+    public async Task SaveLayoutSizesAsync(int chartHeight, int sidebarWidth)
+    {
+        var clampedChart = Math.Clamp(chartHeight, 140, 680);
+        var clampedSidebar = Math.Clamp(sidebarWidth, 190, 460);
+        ChartHeight = clampedChart;
+        SidebarWidth = clampedSidebar;
+        await _repo.SaveLayoutSizesAsync(clampedChart, clampedSidebar);
+    }
+
+    public async Task StepUiScaleAsync(int delta)
+    {
+        var next = Math.Clamp(SelectedUiScaleLevel + delta, 1, 5);
+        if (next == SelectedUiScaleLevel) return;
+        SelectedUiScaleLevel = next;
+        await PersistUiScaleOnlyAsync();
+    }
+
+    public async Task ResetUiScaleAsync()
+    {
+        if (SelectedUiScaleLevel == 3) return;
+        SelectedUiScaleLevel = 3;
+        await PersistUiScaleOnlyAsync();
+    }
+
+    private async Task PersistUiScaleOnlyAsync()
+    {
+        var current = await _repo.GetSettingsAsync();
+        await _repo.SaveSettingsAsync(current with { UiScaleLevel = SelectedUiScaleLevel });
+        UndoBannerText = $"Text & UI size: {UiScaleLabel}";
+        IsUndoBannerVisible = true;
+    }
+
+    [RelayCommand]
+    private async Task AddDuplicateToGraphAsync()
+    {
+        if (DuplicateMatchItem is null || string.IsNullOrWhiteSpace(DuplicateCandidateUrl)) return;
+        var targetItem = DuplicateMatchItem;
+        var candidateUrl = DuplicateCandidateUrl;
+        HasDuplicateBanner = false;
+        DuplicateMatchItem = null;
+        DuplicateCandidateUrl = null;
+        StatusError = null;
+
+        IsBusy = true;
+        BusyStatusText = "Adding store to existing price graph...";
+        try
+        {
+            var added = await _priceCheckService.AddItemGraphSourceAsync(targetItem.Id, null, candidateUrl);
+            SelectedItem = Items.FirstOrDefault(i => i.Id == targetItem.Id) ?? targetItem;
+            IsAddBarOpen = false;
+            if (added is not null)
+            {
+                await LoadPriceHistoryAsync(SelectedItem, CancellationToken.None);
+                UndoBannerText = $"Added {added.SourceName} to \"{ShortTitle(targetItem.Title)}\" graph.";
+                IsUndoBannerVisible = true;
+            }
+            else
+            {
+                StatusError = "Could not add that store URL to the existing graph.";
+            }
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    private void OpenDuplicateItem()
+    {
+        if (DuplicateMatchItem is not null)
+        {
+            SelectedItem = Items.FirstOrDefault(i => i.Id == DuplicateMatchItem.Id) ?? DuplicateMatchItem;
+        }
+
+        HasDuplicateBanner = false;
+        DuplicateMatchItem = null;
+        DuplicateCandidateUrl = null;
+        StatusError = null;
+        IsAddBarOpen = false;
+    }
+
+    [RelayCommand]
+    private void DismissDuplicateBanner()
+    {
+        HasDuplicateBanner = false;
+        DuplicateMatchItem = null;
+        DuplicateCandidateUrl = null;
+    }
+
+    [RelayCommand]
+    private void ToggleMultiSelectMode()
+    {
+        IsMultiSelectMode = !IsMultiSelectMode;
+        if (!IsMultiSelectMode)
+        {
+            _multiSelectedIds.Clear();
+            SyncMultiSelectState();
+        }
+    }
+
+    public void ToggleItemMultiSelect(TrackedItem? item)
+    {
+        if (item is null) return;
+        if (!IsMultiSelectMode)
+        {
+            IsMultiSelectMode = true;
+        }
+
+        if (!_multiSelectedIds.Add(item.Id))
+        {
+            _multiSelectedIds.Remove(item.Id);
+        }
+
+        SyncMultiSelectState();
+    }
+
+    [RelayCommand]
+    private void SelectAllVisible()
+    {
+        IsMultiSelectMode = true;
+        foreach (var item in FavoriteItems.Concat(SidebarGroups.SelectMany(g => g.Items)).Concat(UngroupedItems))
+        {
+            _multiSelectedIds.Add(item.Id);
+        }
+
+        SyncMultiSelectState();
+    }
+
+    [RelayCommand]
+    private void ClearMultiSelection()
+    {
+        _multiSelectedIds.Clear();
+        IsMultiSelectMode = false;
+        SyncMultiSelectState();
+    }
+
+    private void SyncMultiSelectState()
+    {
+        MultiSelectedCount = _multiSelectedIds.Count;
+        HasMultiSelectedItems = _multiSelectedIds.Count > 0;
+        MultiSelectVersion++;
+    }
+
+    [RelayCommand]
+    private async Task BulkMoveToGroupAsync(SidebarGroupViewModel? groupVm)
+    {
+        if (groupVm is null || _multiSelectedIds.Count == 0) return;
+        var ids = _multiSelectedIds.ToList();
+        var addedIds = new List<long>();
+
+        foreach (var id in ids)
+        {
+            var already = _cachedGroupMemberships.TryGetValue(id, out var set) && set.Contains(groupVm.GroupId);
+            if (!already)
+            {
+                await _repo.SetItemGroupMembershipAsync(id, groupVm.GroupId, true);
+                addedIds.Add(id);
+            }
+        }
+
+        if (addedIds.Count > 0)
+        {
+            PushUndo($"Added {addedIds.Count} item(s) to {groupVm.Name}", async () =>
+            {
+                foreach (var id in addedIds)
+                {
+                    await _repo.SetItemGroupMembershipAsync(id, groupVm.GroupId, false);
+                }
+                await LoadAsync();
+            });
+        }
+
+        ClearMultiSelection();
+        await LoadAsync();
+    }
+
+    [RelayCommand]
+    private async Task BulkSetPriorityAsync(string? levelText)
+    {
+        if (_multiSelectedIds.Count == 0 || !int.TryParse(levelText, out var level)) return;
+        var clamped = Math.Clamp(level, 0, 5);
+        var snapshot = Items
+            .Where(i => _multiSelectedIds.Contains(i.Id))
+            .Select(i => (i.Id, OldPriority: i.Priority))
+            .ToList();
+
+        foreach (var entry in snapshot)
+        {
+            await _repo.SetItemPriorityAsync(entry.Id, clamped);
+        }
+
+        PushUndo($"Set priority {clamped}/5 on {snapshot.Count} item(s)", async () =>
+        {
+            foreach (var entry in snapshot)
+            {
+                await _repo.SetItemPriorityAsync(entry.Id, entry.OldPriority);
+            }
+            await LoadAsync();
+        });
+
+        ClearMultiSelection();
+        await LoadAsync();
+    }
+
+    [RelayCommand]
+    private async Task BulkToggleMuteAsync()
+    {
+        if (_multiSelectedIds.Count == 0) return;
+        var targets = Items.Where(i => _multiSelectedIds.Contains(i.Id)).ToList();
+        if (targets.Count == 0) return;
+
+        var newMuted = targets.Any(i => !i.IsMuted);
+        var prevStates = targets.Select(i => (i.Id, i.IsMuted)).ToList();
+
+        foreach (var t in targets)
+        {
+            await _repo.SetItemMutedAsync(t.Id, newMuted);
+        }
+
+        PushUndo(
+            newMuted ? $"Muted {targets.Count} item(s)" : $"Unmuted {targets.Count} item(s)",
+            async () =>
+            {
+                foreach (var (id, oldMuted) in prevStates)
+                {
+                    await _repo.SetItemMutedAsync(id, oldMuted);
+                }
+                await LoadAsync();
+            });
+
+        ClearMultiSelection();
+        await LoadAsync();
+    }
+
+    [RelayCommand]
+    private async Task BulkDeleteAsync()
+    {
+        if (_multiSelectedIds.Count == 0) return;
+        var targets = Items.Where(i => _multiSelectedIds.Contains(i.Id)).ToList();
+        if (targets.Count == 0) return;
+
+        var backup = new List<(TrackedItem Item, IReadOnlyList<PricePoint> History, List<long> GroupIds)>();
+        foreach (var item in targets)
+        {
+            var history = await _repo.GetPriceHistoryAsync(item.Id);
+            var gids = _cachedGroupMemberships.TryGetValue(item.Id, out var set) ? set.ToList() : [];
+            backup.Add((item, history, gids));
+            await _repo.DeleteItemAsync(item.Id);
+        }
+
+        PushUndo($"Deleted {targets.Count} item(s)", async () =>
+        {
+            foreach (var (item, history, gids) in backup)
+            {
+                var restoredId = await _repo.InsertItemAsync(item with { Id = 0 });
+                if (item.IsFavorite) await _repo.SetItemFavoriteAsync(restoredId, true);
+                if (item.TargetPriceCents.HasValue) await _repo.SetItemTargetPriceAsync(restoredId, item.TargetPriceCents.Value);
+                if (item.Priority > 0) await _repo.SetItemPriorityAsync(restoredId, item.Priority);
+                if (!string.IsNullOrWhiteSpace(item.Notes)) await _repo.SetItemNotesAsync(restoredId, item.Notes);
+                if (item.IsMuted) await _repo.SetItemMutedAsync(restoredId, true);
+                foreach (var h in history)
+                {
+                    await _repo.UpsertDailyPriceAsync(restoredId, h.RecordedDate, h.PriceCents, h.OriginalPriceCents, h.RecordedUtc);
+                }
+                foreach (var gid in gids)
+                {
+                    await _repo.SetItemGroupMembershipAsync(restoredId, gid, true);
+                }
+            }
+            await LoadAsync();
+        });
+
+        ClearMultiSelection();
+        await LoadAsync();
+    }
+
     [RelayCommand]
     private async Task SaveSettingsAsync()
     {
         var clampedW = Math.Clamp(SelectedWidgetWidth, 680, 1800);
         var clampedH = Math.Clamp(SelectedWidgetHeight, 460, 1200);
+        var clampedScale = Math.Clamp(SelectedUiScaleLevel, 1, 5);
+        var clampedChart = Math.Clamp((int)Math.Round(ChartHeight), 140, 680);
+        var clampedSidebar = Math.Clamp((int)Math.Round(SidebarWidth), 190, 460);
         SelectedWidgetWidth = clampedW;
         SelectedWidgetHeight = clampedH;
+        SelectedUiScaleLevel = clampedScale;
 
-        var updated = new AppSettings(SelectedIntervalHours, SelectedTheme, HistoricalLowOnly, SelectedRegion, ManualBrowserCapture, SelectedMaxResults, SelectedSortOption, SelectedMinDropPercent, clampedW, clampedH, PermanentFullScreen, SelectedDisplayCurrency);
+        var updated = new AppSettings(SelectedIntervalHours, SelectedTheme, HistoricalLowOnly, SelectedRegion, ManualBrowserCapture, SelectedMaxResults, SelectedSortOption, SelectedMinDropPercent, clampedW, clampedH, PermanentFullScreen, SelectedDisplayCurrency, clampedScale, clampedChart, clampedSidebar);
         await _repo.SaveSettingsAsync(updated);
         RebuildSidebarCollections();
         _startupService.SetEnabled(StartWithWindows);
@@ -2152,6 +2515,54 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
         }
     }
 
+    private static readonly string[] GroupColorPalette =
+    [
+        "#60A5FA", // Blue
+        "#10B981", // Green
+        "#F59E0B", // Amber
+        "#A855F7", // Purple
+        "#F43F5E", // Rose
+        "#06B6D4", // Cyan
+        "#94A3B8"  // Slate
+    ];
+
+    [RelayCommand]
+    private async Task CycleGroupColorAsync(SidebarGroupViewModel? groupVm)
+    {
+        if (groupVm is null) return;
+        var oldColor = groupVm.ColorHex;
+        var idx = Array.FindIndex(GroupColorPalette, c => string.Equals(c, oldColor, StringComparison.OrdinalIgnoreCase));
+        var nextColor = GroupColorPalette[(idx + 1) % GroupColorPalette.Length];
+
+        await _repo.SetGroupColorAsync(groupVm.GroupId, nextColor);
+        PushUndo($"Changed color of \"{groupVm.Name}\"", async () =>
+        {
+            await _repo.SetGroupColorAsync(groupVm.GroupId, oldColor);
+            await LoadAsync();
+        });
+
+        await LoadAsync();
+    }
+
+    [RelayCommand]
+    private async Task ToggleGroupExcludeFromTotalAsync(SidebarGroupViewModel? groupVm)
+    {
+        if (groupVm is null) return;
+        var oldVal = groupVm.ExcludeFromTotal;
+        var newVal = !oldVal;
+        await _repo.SetGroupExcludeFromTotalAsync(groupVm.GroupId, newVal);
+
+        PushUndo(
+            newVal ? $"Excluded \"{groupVm.Name}\" from total sum" : $"Included \"{groupVm.Name}\" in total sum",
+            async () =>
+            {
+                await _repo.SetGroupExcludeFromTotalAsync(groupVm.GroupId, oldVal);
+                await LoadAsync();
+            });
+
+        await LoadAsync();
+    }
+
     [RelayCommand]
     private async Task DeleteGroupAsync(SidebarGroupViewModel? groupVm)
     {
@@ -2309,13 +2720,38 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
 
         var sortedAll = SortItems(filtered).ToList();
 
-        // Full deduplicated sum of all unique items currently shown (in user's DisplayCurrency)
+        // Full deduplicated sum of all unique items currently shown (in user's DisplayCurrency),
+        // skipping items whose groups are all marked ExcludeFromTotal.
         var currency = string.IsNullOrWhiteSpace(SelectedDisplayCurrency) ? "EUR" : SelectedDisplayCurrency;
-        var fullSumCents = sortedAll
+        var excludedGroupIds = _cachedGroups
+            .Where(g => g.ExcludeFromTotal)
+            .Select(g => g.Id)
+            .ToHashSet();
+
+        var includedForTotal = sortedAll.Where(i =>
+        {
+            if (!_cachedGroupMemberships.TryGetValue(i.Id, out var memberGroups) || memberGroups.Count == 0)
+            {
+                return true; // Ungrouped items are always included
+            }
+
+            // Include if the item belongs to at least one non-excluded group
+            return memberGroups.Any(gid => !excludedGroupIds.Contains(gid));
+        }).ToList();
+
+        var fullSumCents = includedForTotal
             .Where(i => i.CurrentPriceCents.HasValue && i.CurrentPriceCents.Value > 0)
             .Sum(i => CurrencyFormatter.ConvertCents(i.CurrentPriceCents!.Value, i.Currency, currency));
         FormattedFullListTotal = CurrencyFormatter.FormatCents(fullSumCents, currency);
-        FullListCountLabel = sortedAll.Count == 1 ? "Total (1 item)" : $"Total ({sortedAll.Count} items)";
+        FullListCountLabel = includedForTotal.Count == 1 ? "Total (1 item)" : $"Total ({includedForTotal.Count} items)";
+
+        var totalSavingsCents = includedForTotal
+            .Where(i => i.SavingsCents > 0)
+            .Sum(i => CurrencyFormatter.ConvertCents(i.SavingsCents, i.Currency, currency));
+        HasTotalSavings = totalSavingsCents > 0;
+        FormattedTotalSavings = totalSavingsCents > 0
+            ? $"Saved {CurrencyFormatter.FormatCents(totalSavingsCents, currency)}"
+            : string.Empty;
 
         FavoriteItems.Clear();
         foreach (var fav in sortedAll.Where(i => i.IsFavorite))
@@ -2336,7 +2772,7 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
                 groupedItemIds.Add(gi.Id);
             }
             var expanded = _groupExpandedState.TryGetValue(group.Id, out var isExp) ? isExp : true;
-            SidebarGroups.Add(new SidebarGroupViewModel(group.Id, group.Name, groupItems, expanded, currency));
+            SidebarGroups.Add(new SidebarGroupViewModel(group.Id, group.Name, groupItems, expanded, currency, group.ExcludeFromTotal, group.ColorHex));
         }
         HasGroups = SidebarGroups.Count > 0;
 

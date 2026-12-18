@@ -3,7 +3,9 @@ namespace DiscountReminder.Core.Models;
 public sealed record ItemGroup(
     long Id,
     string Name,
-    DateTimeOffset CreatedUtc);
+    DateTimeOffset CreatedUtc,
+    bool ExcludeFromTotal = false,
+    string ColorHex = "#60A5FA");
 
 public sealed record TrackedItemSource(
     long Id,

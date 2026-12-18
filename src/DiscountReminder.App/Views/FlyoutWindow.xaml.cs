@@ -24,6 +24,11 @@ public partial class FlyoutWindow : FluentWindow
     private System.Windows.Point _dragStartPoint;
     private DragItemPayload? _pendingDragPayload;
     private bool _isDraggingAlertLine;
+    private bool _isPanningChart;
+    private System.Windows.Point _panLastMousePos;
+    private bool _isResizingChart;
+    private double _chartResizeStartY;
+    private double _chartResizeStartHeight;
     private bool _suppressResizeSave;
 
     public FlyoutWindow(MainFlyoutViewModel viewModel)
@@ -47,6 +52,10 @@ public partial class FlyoutWindow : FluentWindow
         _viewModel.ExpandedModeChanged += expanded => Dispatcher.Invoke(() => ApplyExpandedMode(expanded));
         _viewModel.WindowSizeRequested += (w, h) => Dispatcher.Invoke(() => ApplyWindowSize(w, h, repositionWidget: !_viewModel.IsExpandedAppMode));
         _viewModel.PermanentFullScreenRequested += fullScreen => Dispatcher.Invoke(() => ApplyPermanentFullScreen(fullScreen));
+        _viewModel.SidebarWidthLoaded += width => Dispatcher.Invoke(() =>
+        {
+            SidebarColumn.Width = new GridLength(Math.Clamp(width, 190, 460));
+        });
         Deactivated += OnDeactivated;
         PreviewKeyDown += OnPreviewKeyDown;
         SizeChanged += OnWindowSizeChanged;
@@ -249,6 +258,13 @@ public partial class FlyoutWindow : FluentWindow
     {
         if (e.Key == Key.Escape)
         {
+            if (_viewModel.IsMultiSelectMode)
+            {
+                _viewModel.ClearMultiSelectionCommand.Execute(null);
+                e.Handled = true;
+                return;
+            }
+
             if (!_viewModel.CloseOpenPopups())
             {
                 Hide();
@@ -256,6 +272,57 @@ public partial class FlyoutWindow : FluentWindow
 
             e.Handled = true;
             return;
+        }
+
+        if ((Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
+        {
+            if (e.Key == Key.F)
+            {
+                ListFilterTextBox.Focus();
+                ListFilterTextBox.SelectAll();
+                e.Handled = true;
+                return;
+            }
+
+            if (e.Key == Key.N)
+            {
+                _viewModel.IsAddBarOpen = true;
+                Dispatcher.BeginInvoke(() =>
+                {
+                    AddItemUrlTextBox.Focus();
+                    AddItemUrlTextBox.SelectAll();
+                }, DispatcherPriority.Input);
+                e.Handled = true;
+                return;
+            }
+
+            if (e.Key == Key.R && _viewModel.SelectedItem is not null && _viewModel.IsNotBusy)
+            {
+                _viewModel.RefreshSelectedCommand.Execute(null);
+                e.Handled = true;
+                return;
+            }
+
+            if (e.Key is Key.OemPlus or Key.Add)
+            {
+                _ = _viewModel.StepUiScaleAsync(1);
+                e.Handled = true;
+                return;
+            }
+
+            if (e.Key is Key.OemMinus or Key.Subtract)
+            {
+                _ = _viewModel.StepUiScaleAsync(-1);
+                e.Handled = true;
+                return;
+            }
+
+            if (e.Key is Key.D0 or Key.NumPad0)
+            {
+                _ = _viewModel.ResetUiScaleAsync();
+                e.Handled = true;
+                return;
+            }
         }
 
         if (e.Key == Key.Z && (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
@@ -304,6 +371,13 @@ public partial class FlyoutWindow : FluentWindow
 
         if (sender is FrameworkElement fe && fe.DataContext is TrackedItem item)
         {
+            if (_viewModel.IsMultiSelectMode || (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
+            {
+                _viewModel.ToggleItemMultiSelect(item);
+                e.Handled = true;
+                return;
+            }
+
             var sourceGroup = FindAncestorDataContext<SidebarGroupViewModel>(fe);
             _pendingDragPayload = new DragItemPayload(item.Id, sourceGroup?.GroupId);
         }
@@ -406,13 +480,7 @@ public partial class FlyoutWindow : FluentWindow
 
     private void PriceChart_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
-        var shiftHeld = (Keyboard.Modifiers & ModifierKeys.Shift) == ModifierKeys.Shift;
-        if (!_viewModel.IsPlacingAlertOnGraph && !shiftHeld)
-        {
-            return;
-        }
-
-        if (TryGetChartPriceAtMouse(e, out var priceEur))
+        if (TryGetChartDataAtMouse(e, out _, out var priceEur) && priceEur > 0)
         {
             _isDraggingAlertLine = true;
             PriceChart.CaptureMouse();
@@ -421,16 +489,40 @@ public partial class FlyoutWindow : FluentWindow
         }
     }
 
-    private void PriceChart_PreviewMouseMove(object sender, System.Windows.Input.MouseEventArgs e)
+    private void PriceChart_PreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e)
     {
-        if (!_isDraggingAlertLine && !_viewModel.IsPlacingAlertOnGraph)
+        if (e.ClickCount == 2)
         {
+            ResetChartZoomAndPan();
+            e.Handled = true;
             return;
         }
 
-        if (TryGetChartPriceAtMouse(e, out var priceEur))
+        _isPanningChart = true;
+        _panLastMousePos = e.GetPosition(PriceChart);
+        PriceChart.CaptureMouse();
+        PriceChart.Cursor = System.Windows.Input.Cursors.SizeAll;
+        e.Handled = true;
+    }
+
+    private void PriceChart_PreviewMouseMove(object sender, System.Windows.Input.MouseEventArgs e)
+    {
+        if (_isPanningChart && e.RightButton == MouseButtonState.Pressed)
         {
-            _viewModel.PreviewTargetLineOnChart(priceEur);
+            var curPos = e.GetPosition(PriceChart);
+            PanChartByPixels(_panLastMousePos, curPos);
+            _panLastMousePos = curPos;
+            e.Handled = true;
+            return;
+        }
+
+        if (_isDraggingAlertLine && e.LeftButton == MouseButtonState.Pressed)
+        {
+            if (TryGetChartDataAtMouse(e, out _, out var priceEur) && priceEur > 0)
+            {
+                _viewModel.PreviewTargetLineOnChart(priceEur);
+            }
+            e.Handled = true;
         }
     }
 
@@ -444,32 +536,230 @@ public partial class FlyoutWindow : FluentWindow
         _isDraggingAlertLine = false;
         PriceChart.ReleaseMouseCapture();
 
-        if (TryGetChartPriceAtMouse(e, out var priceEur))
+        if (TryGetChartDataAtMouse(e, out _, out var priceEur) && priceEur > 0)
         {
             e.Handled = true;
             await _viewModel.CommitTargetPriceFromChartAsync(priceEur);
         }
     }
 
-    private bool TryGetChartPriceAtMouse(System.Windows.Input.MouseEventArgs e, out double priceEur)
+    private void PriceChart_PreviewMouseRightButtonUp(object sender, MouseButtonEventArgs e)
     {
-        priceEur = 0;
+        if (!_isPanningChart)
+        {
+            return;
+        }
+
+        _isPanningChart = false;
+        PriceChart.ReleaseMouseCapture();
+        PriceChart.Cursor = System.Windows.Input.Cursors.Cross;
+        e.Handled = true;
+    }
+
+    private void PriceChart_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (_viewModel.YAxes.Length == 0 || !TryGetChartDataAtMouse(e, out var anchorX, out var anchorY))
+        {
+            return;
+        }
+
+        var yAxis = _viewModel.YAxes[0];
+        var (yMin, yMax) = GetVisibleAxisRange(yAxis, anchorY, defaultMinSpan: Math.Max(10.0, Math.Abs(anchorY) * 0.4));
+        var zoomFactor = e.Delta > 0 ? 0.82 : 1.25;
+
+        var newYMin = anchorY - (anchorY - yMin) * zoomFactor;
+        var newYMax = anchorY + (yMax - anchorY) * zoomFactor;
+        if (newYMin < 0)
+        {
+            newYMax += -newYMin * 0.5;
+            newYMin = 0;
+        }
+        if (newYMax - newYMin < 1.0)
+        {
+            newYMax = newYMin + 1.0;
+        }
+
+        yAxis.MinLimit = newYMin;
+        yAxis.MaxLimit = newYMax;
+
+        if (_viewModel.XAxes.Length > 0)
+        {
+            var xAxis = _viewModel.XAxes[0];
+            var minDaySpan = TimeSpan.FromDays(2).Ticks;
+            var (xMin, xMax) = GetVisibleAxisRange(xAxis, anchorX, defaultMinSpan: TimeSpan.FromDays(14).Ticks);
+            var newXMin = anchorX - (anchorX - xMin) * zoomFactor;
+            var newXMax = anchorX + (xMax - anchorX) * zoomFactor;
+            if (newXMax - newXMin >= minDaySpan)
+            {
+                xAxis.MinLimit = newXMin;
+                xAxis.MaxLimit = newXMax;
+            }
+        }
+
+        e.Handled = true;
+    }
+
+    private void ResetChartView_Click(object sender, RoutedEventArgs e)
+    {
+        ResetChartZoomAndPan();
+    }
+
+    private void ResetChartZoomAndPan()
+    {
+        if (_viewModel.YAxes.Length > 0)
+        {
+            _viewModel.YAxes[0].MinLimit = null;
+            _viewModel.YAxes[0].MaxLimit = null;
+        }
+
+        if (_viewModel.XAxes.Length > 0)
+        {
+            _viewModel.XAxes[0].MinLimit = null;
+            _viewModel.XAxes[0].MaxLimit = null;
+        }
+    }
+
+    private void PanChartByPixels(System.Windows.Point fromPx, System.Windows.Point toPx)
+    {
+        try
+        {
+            var p1 = PriceChart.ScalePixelsToData(new LvcPointD(fromPx.X, fromPx.Y));
+            var p2 = PriceChart.ScalePixelsToData(new LvcPointD(toPx.X, toPx.Y));
+            if (double.IsNaN(p1.Y) || double.IsNaN(p2.Y)) return;
+
+            var deltaY = p1.Y - p2.Y;
+            var deltaX = p1.X - p2.X;
+
+            if (_viewModel.YAxes.Length > 0)
+            {
+                var yAxis = _viewModel.YAxes[0];
+                var (yMin, yMax) = GetVisibleAxisRange(yAxis, p2.Y, defaultMinSpan: Math.Max(10.0, Math.Abs(p2.Y) * 0.4));
+                var nextMin = yMin + deltaY;
+                var nextMax = yMax + deltaY;
+                if (nextMin < 0)
+                {
+                    nextMax -= nextMin;
+                    nextMin = 0;
+                }
+                yAxis.MinLimit = nextMin;
+                yAxis.MaxLimit = nextMax;
+            }
+
+            if (_viewModel.XAxes.Length > 0 && !double.IsNaN(deltaX))
+            {
+                var xAxis = _viewModel.XAxes[0];
+                var (xMin, xMax) = GetVisibleAxisRange(xAxis, p2.X, defaultMinSpan: TimeSpan.FromDays(14).Ticks);
+                xAxis.MinLimit = xMin + deltaX;
+                xAxis.MaxLimit = xMax + deltaX;
+            }
+        }
+        catch
+        {
+            // Ignore transient scale errors
+        }
+    }
+
+    private static (double Min, double Max) GetVisibleAxisRange(LiveChartsCore.SkiaSharpView.Axis axis, double fallbackCenter, double defaultMinSpan)
+    {
+        var min = axis.MinLimit ?? axis.VisibleDataBounds.Min;
+        var max = axis.MaxLimit ?? axis.VisibleDataBounds.Max;
+
+        if (double.IsNaN(min) || double.IsInfinity(min) || double.IsNaN(max) || double.IsInfinity(max) || max <= min)
+        {
+            min = fallbackCenter - defaultMinSpan / 2.0;
+            max = fallbackCenter + defaultMinSpan / 2.0;
+        }
+        else if (max - min < defaultMinSpan * 0.05)
+        {
+            var center = (min + max) / 2.0;
+            min = center - defaultMinSpan / 2.0;
+            max = center + defaultMinSpan / 2.0;
+        }
+
+        return (min, max);
+    }
+
+    private bool TryGetChartDataAtMouse(System.Windows.Input.MouseEventArgs e, out double dataX, out double dataY)
+    {
+        dataX = 0;
+        dataY = 0;
         try
         {
             var pos = e.GetPosition(PriceChart);
             var scaled = PriceChart.ScalePixelsToData(new LvcPointD(pos.X, pos.Y));
-            if (double.IsNaN(scaled.Y) || double.IsInfinity(scaled.Y) || scaled.Y <= 0)
+            if (double.IsNaN(scaled.X) || double.IsInfinity(scaled.X)
+                || double.IsNaN(scaled.Y) || double.IsInfinity(scaled.Y))
             {
                 return false;
             }
 
-            priceEur = scaled.Y;
+            dataX = scaled.X;
+            dataY = scaled.Y;
             return true;
         }
         catch
         {
             return false;
         }
+    }
+
+    private void ChartResizeGrip_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ClickCount == 2)
+        {
+            _viewModel.ChartHeight = 210;
+            _ = _viewModel.SaveLayoutSizesAsync(210, (int)Math.Round(SidebarColumn.ActualWidth > 0 ? SidebarColumn.ActualWidth : _viewModel.SidebarWidth));
+            e.Handled = true;
+            return;
+        }
+
+        _isResizingChart = true;
+        _chartResizeStartY = e.GetPosition(RootLayoutGrid).Y;
+        _chartResizeStartHeight = _viewModel.ChartHeight;
+        (sender as UIElement)?.CaptureMouse();
+        e.Handled = true;
+    }
+
+    private void ChartResizeGrip_MouseMove(object sender, System.Windows.Input.MouseEventArgs e)
+    {
+        if (!_isResizingChart || e.LeftButton != MouseButtonState.Pressed)
+        {
+            return;
+        }
+
+        var currentY = e.GetPosition(RootLayoutGrid).Y;
+        var deltaY = currentY - _chartResizeStartY;
+        _viewModel.ChartHeight = Math.Clamp(_chartResizeStartHeight + deltaY, 140, 680);
+        e.Handled = true;
+    }
+
+    private void ChartResizeGrip_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (!_isResizingChart)
+        {
+            return;
+        }
+
+        _isResizingChart = false;
+        (sender as UIElement)?.ReleaseMouseCapture();
+        var sidebarW = SidebarColumn.ActualWidth > 0 ? SidebarColumn.ActualWidth : _viewModel.SidebarWidth;
+        _ = _viewModel.SaveLayoutSizesAsync((int)Math.Round(_viewModel.ChartHeight), (int)Math.Round(sidebarW));
+        e.Handled = true;
+    }
+
+    private void SidebarSplitter_DragCompleted(object sender, System.Windows.Controls.Primitives.DragCompletedEventArgs e)
+    {
+        var width = Math.Clamp(SidebarColumn.ActualWidth, 190, 460);
+        _viewModel.SidebarWidth = width;
+        _ = _viewModel.SaveLayoutSizesAsync((int)Math.Round(_viewModel.ChartHeight), (int)Math.Round(width));
+    }
+
+    private void SidebarSplitter_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        SidebarColumn.Width = new GridLength(240);
+        _viewModel.SidebarWidth = 240;
+        _ = _viewModel.SaveLayoutSizesAsync((int)Math.Round(_viewModel.ChartHeight), 240);
+        e.Handled = true;
     }
 
     private static T? FindAncestorDataContext<T>(DependencyObject? current) where T : class

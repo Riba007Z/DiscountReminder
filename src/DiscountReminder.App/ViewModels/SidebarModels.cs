@@ -31,12 +31,16 @@ public sealed partial class SidebarGroupViewModel : ObservableObject
         string name,
         IEnumerable<TrackedItem> items,
         bool isExpanded = true,
-        string displayCurrency = "EUR")
+        string displayCurrency = "EUR",
+        bool excludeFromTotal = false,
+        string colorHex = "#60A5FA")
     {
         GroupId = groupId;
         Name = name;
         IsExpanded = isExpanded;
         DisplayCurrency = string.IsNullOrWhiteSpace(displayCurrency) ? "EUR" : displayCurrency;
+        ExcludeFromTotal = excludeFromTotal;
+        ColorHex = string.IsNullOrWhiteSpace(colorHex) ? "#60A5FA" : colorHex;
         var sumCents = 0;
         foreach (var item in items)
         {
@@ -52,6 +56,8 @@ public sealed partial class SidebarGroupViewModel : ObservableObject
     public long GroupId { get; }
     public string Name { get; }
     public string DisplayCurrency { get; }
+    public bool ExcludeFromTotal { get; }
+    public string ColorHex { get; }
     public ObservableCollection<TrackedItem> Items { get; } = [];
     public int ItemCount => Items.Count;
     public int TotalPriceCents { get; }

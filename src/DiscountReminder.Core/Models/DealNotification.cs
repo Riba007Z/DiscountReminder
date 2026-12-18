@@ -4,7 +4,8 @@ public enum NotificationKind
 {
     PriceDrop,
     HistoricalLow,
-    TargetPriceReached
+    TargetPriceReached,
+    BackInStock
 }
 
 public sealed record DealNotification(

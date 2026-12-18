@@ -23,8 +23,11 @@ public sealed record TrackedItem(
     int Priority = 0,
     string? Notes = null,
     string? Ean = null,
-    bool IsMuted = false)
+    bool IsMuted = false,
+    bool IsInStock = true)
 {
+    public bool IsOutOfStock => !IsInStock;
+
     public bool IsAtHistoricalLow =>
         CurrentPriceCents.HasValue &&
         LowestPriceCents.HasValue &&
@@ -35,7 +38,51 @@ public sealed record TrackedItem(
         CurrentPriceCents.HasValue &&
         OriginalPriceCents.Value > CurrentPriceCents.Value;
 
+    public int SavingsCents =>
+        IsDiscounted ? OriginalPriceCents!.Value - CurrentPriceCents!.Value : 0;
+
     public bool HasTargetPrice => TargetPriceCents.HasValue && TargetPriceCents.Value > 0;
+    public bool IsTargetHit => HasTargetPrice && CurrentPriceCents.HasValue && CurrentPriceCents.Value <= TargetPriceCents!.Value;
+
+    public double TargetProgressPercent
+    {
+        get
+        {
+            if (!HasTargetPrice || !CurrentPriceCents.HasValue || CurrentPriceCents.Value <= 0)
+            {
+                return 0;
+            }
+
+            if (CurrentPriceCents.Value <= TargetPriceCents!.Value)
+            {
+                return 100;
+            }
+
+            // Ratio of target/current clamped cleanly for a visual progress bar
+            var ratio = (double)TargetPriceCents.Value / CurrentPriceCents.Value * 100.0;
+            return Math.Clamp(Math.Round(ratio, 1), 5, 99);
+        }
+    }
+
+    public string TargetProgressText
+    {
+        get
+        {
+            if (!HasTargetPrice || !CurrentPriceCents.HasValue)
+            {
+                return string.Empty;
+            }
+
+            var diff = CurrentPriceCents.Value - TargetPriceCents!.Value;
+            if (diff <= 0)
+            {
+                return "🎯 Target hit!";
+            }
+
+            return $"{CurrencyFormatter.FormatCents(diff, Currency)} above target";
+        }
+    }
+
     public bool HasPriority => Priority is >= 1 and <= 5;
     public bool HasNotes => !string.IsNullOrWhiteSpace(Notes);
     public bool HasEan => !string.IsNullOrWhiteSpace(Ean);

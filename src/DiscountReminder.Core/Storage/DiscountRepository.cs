@@ -46,6 +46,18 @@ public sealed class DiscountRepository
         return await reader.ReadAsync(ct) ? ReadTrackedItem(reader) : null;
     }
 
+    public async Task<TrackedItem?> GetItemByEanAsync(string ean, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(ean)) return null;
+        await using var conn = await OpenConnectionAsync(ct);
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT * FROM tracked_items WHERE ean = $ean LIMIT 1;";
+        cmd.Parameters.AddWithValue("$ean", ean.Trim());
+
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        return await reader.ReadAsync(ct) ? ReadTrackedItem(reader) : null;
+    }
+
     public async Task<IReadOnlyList<TrackedItem>> GetAllItemsAsync(CancellationToken ct = default)
     {
         await using var conn = await OpenConnectionAsync(ct);
@@ -371,8 +383,17 @@ public sealed class DiscountRepository
         var displayCurrency = dict.TryGetValue("display_currency", out var dc) && !string.IsNullOrWhiteSpace(dc)
             ? dc.Trim().ToUpperInvariant()
             : "EUR";
+        var uiScaleLevel = dict.TryGetValue("ui_scale_level", out var usl) && int.TryParse(usl, out var parsedUsl)
+            ? Math.Clamp(parsedUsl, 1, 5)
+            : 3;
+        var chartHeight = dict.TryGetValue("chart_height", out var ch) && int.TryParse(ch, out var parsedCh)
+            ? Math.Clamp(parsedCh, 140, 680)
+            : 210;
+        var sidebarWidth = dict.TryGetValue("sidebar_width", out var sw) && int.TryParse(sw, out var parsedSw)
+            ? Math.Clamp(parsedSw, 190, 460)
+            : 240;
 
-        return new AppSettings(interval, theme, historicalLowOnly, regionCode, manualBrowser, maxResults, sortOption, minDrop, widgetWidth, widgetHeight, permanentFullScreen, displayCurrency);
+        return new AppSettings(interval, theme, historicalLowOnly, regionCode, manualBrowser, maxResults, sortOption, minDrop, widgetWidth, widgetHeight, permanentFullScreen, displayCurrency, uiScaleLevel, chartHeight, sidebarWidth);
     }
 
     public async Task SaveWindowSizeAsync(int width, int height, CancellationToken ct = default)
@@ -381,6 +402,15 @@ public sealed class DiscountRepository
         await using var tx = await conn.BeginTransactionAsync(ct);
         await UpsertSettingAsync(conn, tx, "widget_width", Math.Clamp(width, 680, 1800).ToString(CultureInfo.InvariantCulture), ct);
         await UpsertSettingAsync(conn, tx, "widget_height", Math.Clamp(height, 460, 1200).ToString(CultureInfo.InvariantCulture), ct);
+        await tx.CommitAsync(ct);
+    }
+
+    public async Task SaveLayoutSizesAsync(int chartHeight, int sidebarWidth, CancellationToken ct = default)
+    {
+        await using var conn = await OpenConnectionAsync(ct);
+        await using var tx = await conn.BeginTransactionAsync(ct);
+        await UpsertSettingAsync(conn, tx, "chart_height", Math.Clamp(chartHeight, 140, 680).ToString(CultureInfo.InvariantCulture), ct);
+        await UpsertSettingAsync(conn, tx, "sidebar_width", Math.Clamp(sidebarWidth, 190, 460).ToString(CultureInfo.InvariantCulture), ct);
         await tx.CommitAsync(ct);
     }
 
@@ -413,6 +443,9 @@ public sealed class DiscountRepository
         await UpsertSettingAsync(conn, tx, "widget_height", Math.Clamp(settings.WidgetHeight, 460, 1200).ToString(CultureInfo.InvariantCulture), ct);
         await UpsertSettingAsync(conn, tx, "permanent_fullscreen", settings.PermanentFullScreen ? "true" : "false", ct);
         await UpsertSettingAsync(conn, tx, "display_currency", string.IsNullOrWhiteSpace(settings.DisplayCurrency) ? "EUR" : settings.DisplayCurrency.Trim().ToUpperInvariant(), ct);
+        await UpsertSettingAsync(conn, tx, "ui_scale_level", Math.Clamp(settings.UiScaleLevel, 1, 5).ToString(CultureInfo.InvariantCulture), ct);
+        await UpsertSettingAsync(conn, tx, "chart_height", Math.Clamp(settings.ChartHeight, 140, 680).ToString(CultureInfo.InvariantCulture), ct);
+        await UpsertSettingAsync(conn, tx, "sidebar_width", Math.Clamp(settings.SidebarWidth, 190, 460).ToString(CultureInfo.InvariantCulture), ct);
 
         await tx.CommitAsync(ct);
     }
@@ -495,6 +528,16 @@ public sealed class DiscountRepository
         await using var cmd = conn.CreateCommand();
         cmd.CommandText = "UPDATE tracked_items SET is_muted = $muted WHERE id = $id;";
         cmd.Parameters.AddWithValue("$muted", isMuted ? 1 : 0);
+        cmd.Parameters.AddWithValue("$id", itemId);
+        await cmd.ExecuteNonQueryAsync(ct);
+    }
+
+    public async Task SetItemStockStateAsync(long itemId, bool isInStock, CancellationToken ct = default)
+    {
+        await using var conn = await OpenConnectionAsync(ct);
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = "UPDATE tracked_items SET is_in_stock = $stock WHERE id = $id;";
+        cmd.Parameters.AddWithValue("$stock", isInStock ? 1 : 0);
         cmd.Parameters.AddWithValue("$id", itemId);
         await cmd.ExecuteNonQueryAsync(ct);
     }
@@ -612,19 +655,45 @@ public sealed class DiscountRepository
     {
         await using var conn = await OpenConnectionAsync(ct);
         await using var cmd = conn.CreateCommand();
-        cmd.CommandText = "SELECT id, name, created_utc FROM item_groups ORDER BY name COLLATE NOCASE ASC;";
+        cmd.CommandText = "SELECT id, name, created_utc, exclude_from_total, color_hex FROM item_groups ORDER BY name COLLATE NOCASE ASC;";
 
         var list = new List<ItemGroup>();
         await using var reader = await cmd.ExecuteReaderAsync(ct);
         while (await reader.ReadAsync(ct))
         {
+            var color = reader.FieldCount > 4 && !reader.IsDBNull(4) && !string.IsNullOrWhiteSpace(reader.GetString(4))
+                ? reader.GetString(4)
+                : "#60A5FA";
             list.Add(new ItemGroup(
                 reader.GetInt64(0),
                 reader.GetString(1),
-                DateTimeOffset.Parse(reader.GetString(2), CultureInfo.InvariantCulture)));
+                DateTimeOffset.Parse(reader.GetString(2), CultureInfo.InvariantCulture),
+                reader.FieldCount > 3 && !reader.IsDBNull(3) && reader.GetInt32(3) != 0,
+                color));
         }
 
         return list;
+    }
+
+    public async Task SetGroupExcludeFromTotalAsync(long groupId, bool excludeFromTotal, CancellationToken ct = default)
+    {
+        await using var conn = await OpenConnectionAsync(ct);
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = "UPDATE item_groups SET exclude_from_total = $ex WHERE id = $id;";
+        cmd.Parameters.AddWithValue("$ex", excludeFromTotal ? 1 : 0);
+        cmd.Parameters.AddWithValue("$id", groupId);
+        await cmd.ExecuteNonQueryAsync(ct);
+    }
+
+    public async Task SetGroupColorAsync(long groupId, string colorHex, CancellationToken ct = default)
+    {
+        var safeColor = string.IsNullOrWhiteSpace(colorHex) ? "#60A5FA" : colorHex.Trim();
+        await using var conn = await OpenConnectionAsync(ct);
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = "UPDATE item_groups SET color_hex = $color WHERE id = $id;";
+        cmd.Parameters.AddWithValue("$color", safeColor);
+        cmd.Parameters.AddWithValue("$id", groupId);
+        await cmd.ExecuteNonQueryAsync(ct);
     }
 
     public async Task<ItemGroup> CreateGroupAsync(string name, CancellationToken ct = default)
@@ -828,6 +897,7 @@ public sealed class DiscountRepository
         string? notes = null;
         string? ean = null;
         var isMuted = false;
+        var isInStock = true;
 
         for (var i = 15; i < reader.FieldCount; i++)
         {
@@ -860,6 +930,10 @@ public sealed class DiscountRepository
             {
                 isMuted = reader.GetInt32(i) != 0;
             }
+            else if (string.Equals(col, "is_in_stock", StringComparison.OrdinalIgnoreCase) && !reader.IsDBNull(i))
+            {
+                isInStock = reader.GetInt32(i) != 0;
+            }
         }
 
         return new TrackedItem(
@@ -887,6 +961,7 @@ public sealed class DiscountRepository
             Priority: priority,
             Notes: notes,
             Ean: ean,
-            IsMuted: isMuted);
+            IsMuted: isMuted,
+            IsInStock: isInStock);
     }
 }

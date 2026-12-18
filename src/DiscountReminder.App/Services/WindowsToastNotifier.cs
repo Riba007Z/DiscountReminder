@@ -24,6 +24,7 @@ public sealed class WindowsToastNotifier : IToastNotifier
 
             var headline = kind switch
             {
+                NotificationKind.BackInStock => $"📦 Back in Stock! {item.Title}",
                 NotificationKind.TargetPriceReached => $"🎯 Target Price Hit! {item.Title}",
                 NotificationKind.HistoricalLow => $"★ Historical Low! {item.Title}",
                 _ => $"Price Drop! {item.Title}"
@@ -31,6 +32,7 @@ public sealed class WindowsToastNotifier : IToastNotifier
 
             var body = kind switch
             {
+                NotificationKind.BackInStock => $"Available again at {newText}{discountSuffix}!",
                 NotificationKind.TargetPriceReached => $"Dropped to {newText}{discountSuffix} (at or below your {oldText} target!)",
                 NotificationKind.HistoricalLow => $"New lowest recorded price: {newText}{discountSuffix} (previous low {oldText})",
                 _ => $"Now {newText}{discountSuffix} (was {oldText})"

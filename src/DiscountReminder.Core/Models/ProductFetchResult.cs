@@ -20,7 +20,8 @@ public sealed record ProductFetchResult(
     string Currency,
     FetchErrorKind ErrorKind,
     string? ErrorMessage,
-    string? Ean = null)
+    string? Ean = null,
+    bool IsInStock = true)
 {
     public static ProductFetchResult Success(
         string title,
@@ -29,9 +30,10 @@ public sealed record ProductFetchResult(
         int? originalPriceCents = null,
         int? discountPercent = null,
         string currency = "EUR",
-        string? ean = null) =>
-        new(true, title, imageUrl, currentPriceCents, originalPriceCents, discountPercent, currency, FetchErrorKind.None, null, ean);
+        string? ean = null,
+        bool isInStock = true) =>
+        new(true, title, imageUrl, currentPriceCents, originalPriceCents, discountPercent, currency, FetchErrorKind.None, null, ean, isInStock);
 
     public static ProductFetchResult Failure(FetchErrorKind errorKind, string errorMessage) =>
-        new(false, null, null, null, null, null, "EUR", errorKind, errorMessage, null);
+        new(false, null, null, null, null, null, "EUR", errorKind, errorMessage, null, errorKind != FetchErrorKind.Unavailable);
 }

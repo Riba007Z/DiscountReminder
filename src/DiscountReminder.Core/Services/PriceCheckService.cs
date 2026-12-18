@@ -97,6 +97,16 @@ public sealed class PriceCheckService
             return new AddItemResult(false, false, null, fetched.ErrorMessage ?? "Could not fetch product details.");
         }
 
+        // Smart duplicate check across different stores via EAN/GTIN
+        if (!string.IsNullOrWhiteSpace(fetched.Ean))
+        {
+            var eanMatch = await _repo.GetItemByEanAsync(fetched.Ean, ct);
+            if (eanMatch is not null)
+            {
+                return new AddItemResult(false, true, eanMatch, $"Already tracking this product from {eanMatch.ShopId}. You can add this store to its price graph.");
+            }
+        }
+
         var nowUtc = _timeProvider.GetUtcNow();
         var localDate = DateOnly.FromDateTime(_timeProvider.GetLocalNow().DateTime);
 
@@ -494,9 +504,20 @@ public sealed class PriceCheckService
 
         if (!fetched.IsSuccess || !fetched.CurrentPriceCents.HasValue)
         {
+            if (fetched.ErrorKind == FetchErrorKind.Unavailable)
+            {
+                await _repo.SetItemStockStateAsync(itemId, isInStock: false, ct);
+            }
+
             await _repo.RecordCheckErrorAsync(itemId, nowUtc, fetched.ErrorMessage ?? "Check failed.", ct);
             StateChanged?.Invoke();
             return false;
+        }
+
+        var wasOutOfStock = !item.IsInStock;
+        if (fetched.IsInStock != item.IsInStock)
+        {
+            await _repo.SetItemStockStateAsync(itemId, fetched.IsInStock, ct);
         }
 
         var newPrice = fetched.CurrentPriceCents.Value;
@@ -508,7 +529,12 @@ public sealed class PriceCheckService
         NotificationKind? alertKind = null;
         int alertOldPrice = 0;
 
-        if (item.TargetPriceCents.HasValue
+        if (wasOutOfStock && fetched.IsInStock)
+        {
+            alertKind = NotificationKind.BackInStock;
+            alertOldPrice = previousPrice ?? newPrice;
+        }
+        else if (item.TargetPriceCents.HasValue
             && item.TargetPriceCents.Value > 0
             && newPrice <= item.TargetPriceCents.Value
             && newPrice != lastNotifiedPrice)
