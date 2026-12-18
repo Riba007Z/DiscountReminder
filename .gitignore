@@ -1,11 +1,30 @@
-bin/
-obj/
-publish/
-installer/output/
-.vs/
-*.user
-*.suo
+# SwiftPM & Xcode
+.build/
+.swiftpm/
+DerivedData/
+*.xcodeproj
+*.xcworkspace
+*.xcuserstate
+xcuserdata/
+*.swiftmodule
+*.swiftdoc
+
+# Packaging & build output
+dist/
+*.app
+*.dmg
+*.zip
+*.dSYM.zip
+*.dSYM
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+
+# Local databases & logs
 *.db
 *.db-shm
 *.db-wal
-.superpowers/
+*.log
