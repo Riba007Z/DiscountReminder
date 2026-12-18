@@ -37,6 +37,7 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
     private readonly SemaphoreSlim _loadGate = new(1, 1);
     private readonly List<(string Seller, int PriceCents, string Currency, string Url)> _rawComparisonOffers = [];
     private UpdateCheckResult? _latestUpdate;
+    private string? _pendingBrowserCaptureUrl;
     private sealed record UndoEntry(string Description, Func<Task> RestoreAsync);
 
     private readonly Stack<UndoEntry> _undoStack = new();
@@ -76,6 +77,8 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
     public event Action<int>? UnreadCountChanged;
     public event Action<AppThemePreference>? ThemeChanged;
     public event Action? RequestShowFlyout;
+    public event Action<bool>? ExpandedModeChanged;
+    public event Action<int, int>? WindowSizeRequested;
 
     public ObservableCollection<TrackedItem> Items { get; } = [];
     public ObservableCollection<DealNotification> Notifications { get; } = [];
@@ -208,6 +211,15 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
 
     [ObservableProperty]
     private int _selectedMinDropPercent;
+
+    [ObservableProperty]
+    private int _selectedWidgetWidth = 820;
+
+    [ObservableProperty]
+    private int _selectedWidgetHeight = 560;
+
+    [ObservableProperty]
+    private bool _isExpandedAppMode;
 
     [ObservableProperty]
     private string _selectedRegion = "Auto";
@@ -650,6 +662,8 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
             SelectedIntervalHours = settings.CheckIntervalHours;
             SelectedMaxResults = settings.MaxResultsCount;
             SelectedMinDropPercent = settings.MinDropPercent;
+            SelectedWidgetWidth = settings.WidgetWidth;
+            SelectedWidgetHeight = settings.WidgetHeight;
             SelectedRegion = settings.RegionCode;
             SelectedTheme = settings.Theme;
             HistoricalLowOnly = settings.HistoricalLowOnly;
@@ -848,6 +862,7 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
 
         StatusError = null;
         CanOpenBrowserCapture = false;
+        _pendingBrowserCaptureUrl = candidate.Url;
         IsBusy = true;
         BusyStatusText = "Adding selected product...";
         try
@@ -856,8 +871,8 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
             UsedSearchResults.Clear();
             UsedMarketplaceLinks.Clear();
             HasSearchResults = false;
-            UrlInput = candidate.Url;
-            await TrackUrlCoreAsync(candidate.Url);
+            // Keep the user's searched product name intact in UrlInput
+            await TrackUrlCoreAsync(candidate.Url, clearUrlInputOnSuccess: false);
         }
         finally
         {
@@ -865,8 +880,9 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
         }
     }
 
-    private async Task TrackUrlCoreAsync(string url)
+    private async Task TrackUrlCoreAsync(string url, bool clearUrlInputOnSuccess = true)
     {
+        _pendingBrowserCaptureUrl = url;
         var result = await _priceCheckService.AddItemAsync(url, SelectedCategory);
         if (result.IsDuplicate && result.Item is not null)
         {
@@ -882,7 +898,11 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
             return;
         }
 
-        UrlInput = string.Empty;
+        _pendingBrowserCaptureUrl = null;
+        if (clearUrlInputOnSuccess)
+        {
+            UrlInput = string.Empty;
+        }
         IsAddBarOpen = false;
         await LoadAsync();
         SelectedItem = Items.FirstOrDefault(i => i.Id == result.Item.Id) ?? SelectedItem;
@@ -891,7 +911,9 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
     [RelayCommand]
     private async Task OpenBrowserCaptureAsync(string? explicitUrl)
     {
-        var targetUrl = string.IsNullOrWhiteSpace(explicitUrl) ? UrlInput : explicitUrl;
+        var targetUrl = !string.IsNullOrWhiteSpace(explicitUrl)
+            ? explicitUrl
+            : (!string.IsNullOrWhiteSpace(_pendingBrowserCaptureUrl) ? _pendingBrowserCaptureUrl : UrlInput);
         if (string.IsNullOrWhiteSpace(targetUrl))
         {
             return;
@@ -1558,12 +1580,58 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
     }
 
     [RelayCommand]
+    private void ToggleExpandedAppMode()
+    {
+        IsExpandedAppMode = !IsExpandedAppMode;
+        ExpandedModeChanged?.Invoke(IsExpandedAppMode);
+    }
+
+    [RelayCommand]
+    private void ApplyWindowSizePreset(string? preset)
+    {
+        switch (preset)
+        {
+            case "Compact":
+                SelectedWidgetWidth = 820;
+                SelectedWidgetHeight = 560;
+                break;
+            case "Wide":
+                SelectedWidgetWidth = 1040;
+                SelectedWidgetHeight = 660;
+                break;
+            case "Large":
+                SelectedWidgetWidth = 1220;
+                SelectedWidgetHeight = 760;
+                break;
+            default:
+                return;
+        }
+
+        WindowSizeRequested?.Invoke(SelectedWidgetWidth, SelectedWidgetHeight);
+    }
+
+    public async Task SaveMouseResizedDimensionsAsync(int width, int height)
+    {
+        var clampedW = Math.Clamp(width, 680, 1800);
+        var clampedH = Math.Clamp(height, 460, 1200);
+        SelectedWidgetWidth = clampedW;
+        SelectedWidgetHeight = clampedH;
+        await _repo.SaveWindowSizeAsync(clampedW, clampedH);
+    }
+
+    [RelayCommand]
     private async Task SaveSettingsAsync()
     {
-        var updated = new AppSettings(SelectedIntervalHours, SelectedTheme, HistoricalLowOnly, SelectedRegion, ManualBrowserCapture, SelectedMaxResults, SelectedSortOption, SelectedMinDropPercent);
+        var clampedW = Math.Clamp(SelectedWidgetWidth, 680, 1800);
+        var clampedH = Math.Clamp(SelectedWidgetHeight, 460, 1200);
+        SelectedWidgetWidth = clampedW;
+        SelectedWidgetHeight = clampedH;
+
+        var updated = new AppSettings(SelectedIntervalHours, SelectedTheme, HistoricalLowOnly, SelectedRegion, ManualBrowserCapture, SelectedMaxResults, SelectedSortOption, SelectedMinDropPercent, clampedW, clampedH);
         await _repo.SaveSettingsAsync(updated);
         _startupService.SetEnabled(StartWithWindows);
         ThemeChanged?.Invoke(SelectedTheme);
+        WindowSizeRequested?.Invoke(clampedW, clampedH);
         _scheduler.Reschedule();
         IsSettingsOpen = false;
     }

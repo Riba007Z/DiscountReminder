@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 using DiscountReminder.App.Services;
 using DiscountReminder.App.ViewModels;
 using DiscountReminder.Core.Models;
@@ -18,10 +19,12 @@ public partial class FlyoutWindow : FluentWindow
     private sealed record DragItemPayload(long ItemId, long? SourceGroupId);
 
     private readonly MainFlyoutViewModel _viewModel;
+    private readonly DispatcherTimer _resizeSaveTimer;
     private DateTime _lastDeactivatedUtc = DateTime.MinValue;
     private System.Windows.Point _dragStartPoint;
     private DragItemPayload? _pendingDragPayload;
     private bool _isDraggingAlertLine;
+    private bool _suppressResizeSave;
 
     public FlyoutWindow(MainFlyoutViewModel viewModel)
     {
@@ -29,14 +32,36 @@ public partial class FlyoutWindow : FluentWindow
         DataContext = _viewModel;
 
         InitializeComponent();
+
+        _resizeSaveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
+        _resizeSaveTimer.Tick += async (_, _) =>
+        {
+            _resizeSaveTimer.Stop();
+            if (!_suppressResizeSave && WindowState == WindowState.Normal && ActualWidth >= 680 && ActualHeight >= 460)
+            {
+                await _viewModel.SaveMouseResizedDimensionsAsync((int)Math.Round(ActualWidth), (int)Math.Round(ActualHeight));
+            }
+        };
+
         _viewModel.RequestShowFlyout += () => Dispatcher.Invoke(ShowFlyout);
+        _viewModel.ExpandedModeChanged += expanded => Dispatcher.Invoke(() => ApplyExpandedMode(expanded));
+        _viewModel.WindowSizeRequested += (w, h) => Dispatcher.Invoke(() => ApplyWindowSize(w, h, repositionWidget: !_viewModel.IsExpandedAppMode));
         Deactivated += OnDeactivated;
         PreviewKeyDown += OnPreviewKeyDown;
+        SizeChanged += OnWindowSizeChanged;
     }
 
     public void ShowFlyout()
     {
-        FlyoutPositioner.PositionAboveTaskbar(this);
+        if (!_viewModel.IsExpandedAppMode)
+        {
+            ApplyWindowSize(_viewModel.SelectedWidgetWidth, _viewModel.SelectedWidgetHeight, repositionWidget: true);
+        }
+        else if (WindowState == WindowState.Minimized)
+        {
+            WindowState = WindowState.Normal;
+        }
+
         Show();
         Activate();
         _ = _viewModel.LoadAsync();
@@ -46,6 +71,16 @@ public partial class FlyoutWindow : FluentWindow
     {
         if (IsVisible)
         {
+            if (_viewModel.IsExpandedAppMode)
+            {
+                if (WindowState == WindowState.Minimized)
+                {
+                    WindowState = WindowState.Normal;
+                }
+                Activate();
+                return;
+            }
+
             Hide();
             return;
         }
@@ -59,6 +94,102 @@ public partial class FlyoutWindow : FluentWindow
         ShowFlyout();
     }
 
+    private void ApplyWindowSize(int width, int height, bool repositionWidget)
+    {
+        var workArea = SystemParameters.WorkArea;
+        var targetW = Math.Clamp(width, 680, Math.Max(680, (int)workArea.Width - 24));
+        var targetH = Math.Clamp(height, 460, Math.Max(460, (int)workArea.Height - 24));
+
+        _suppressResizeSave = true;
+        try
+        {
+            Width = targetW;
+            Height = targetH;
+            if (repositionWidget && !_viewModel.IsExpandedAppMode)
+            {
+                FlyoutPositioner.PositionAboveTaskbar(this);
+            }
+        }
+        finally
+        {
+            _suppressResizeSave = false;
+        }
+    }
+
+    private void ApplyExpandedMode(bool expanded)
+    {
+        var workArea = SystemParameters.WorkArea;
+        _suppressResizeSave = true;
+        try
+        {
+            if (expanded)
+            {
+                Topmost = false;
+                ShowInTaskbar = true;
+                WindowState = WindowState.Normal;
+
+                var appW = Math.Clamp(Math.Max(_viewModel.SelectedWidgetWidth, 1080), 820, (int)workArea.Width - 40);
+                var appH = Math.Clamp(Math.Max(_viewModel.SelectedWidgetHeight, 680), 540, (int)workArea.Height - 40);
+                Width = appW;
+                Height = appH;
+                Left = workArea.Left + (workArea.Width - Width) / 2.0;
+                Top = workArea.Top + (workArea.Height - Height) / 2.0;
+            }
+            else
+            {
+                WindowState = WindowState.Normal;
+                Topmost = true;
+                ShowInTaskbar = false;
+                Width = Math.Clamp(_viewModel.SelectedWidgetWidth, 680, Math.Max(680, (int)workArea.Width - 24));
+                Height = Math.Clamp(_viewModel.SelectedWidgetHeight, 460, Math.Max(460, (int)workArea.Height - 24));
+                FlyoutPositioner.PositionAboveTaskbar(this);
+            }
+        }
+        finally
+        {
+            _suppressResizeSave = false;
+        }
+
+        Activate();
+    }
+
+    private void OnWindowSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (_suppressResizeSave || !IsLoaded || !IsVisible || WindowState != WindowState.Normal)
+        {
+            return;
+        }
+
+        _resizeSaveTimer.Stop();
+        _resizeSaveTimer.Start();
+    }
+
+    private void HeaderBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (!_viewModel.IsExpandedAppMode) return;
+
+        if (e.ClickCount == 2)
+        {
+            WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+            return;
+        }
+
+        if (e.LeftButton == MouseButtonState.Pressed)
+        {
+            try { DragMove(); } catch { }
+        }
+    }
+
+    private void MinimizeWindow_Click(object sender, RoutedEventArgs e)
+    {
+        WindowState = WindowState.Minimized;
+    }
+
+    private void CloseToTray_Click(object sender, RoutedEventArgs e)
+    {
+        Hide();
+    }
+
     protected override void OnClosing(CancelEventArgs e)
     {
         e.Cancel = true;
@@ -67,6 +198,11 @@ public partial class FlyoutWindow : FluentWindow
 
     private void OnDeactivated(object? sender, EventArgs e)
     {
+        if (_viewModel.IsExpandedAppMode)
+        {
+            return;
+        }
+
         _lastDeactivatedUtc = DateTime.UtcNow;
         _viewModel.CloseOpenPopups();
         Hide();

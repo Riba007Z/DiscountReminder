@@ -8,13 +8,19 @@
                  Icon="pack://application:,,,/Assets/app.ico"
                  Width="820"
                  Height="560"
-                 ResizeMode="NoResize"
+                 MinWidth="680"
+                 MinHeight="460"
+                 ResizeMode="CanResizeWithGrip"
                  ShowInTaskbar="False"
                  Topmost="True"
                  WindowStyle="None"
                  WindowBackdropType="Mica"
                  WindowCornerPreference="Round"
                  ExtendsContentIntoTitleBar="True">
+
+    <WindowChrome.WindowChrome>
+        <WindowChrome ResizeBorderThickness="6" CaptionHeight="0" CornerRadius="8" GlassFrameThickness="0" />
+    </WindowChrome.WindowChrome>
 
     <ui:FluentWindow.Resources>
         <conv:CentsToEurConverter x:Key="CentsToEur" />
@@ -153,6 +159,8 @@
         <!-- Header Bar -->
         <Border Grid.Row="0"
                 Padding="16,0,12,0"
+                Background="Transparent"
+                MouseLeftButtonDown="HeaderBar_MouseLeftButtonDown"
                 BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
                 BorderThickness="0,0,0,1">
             <Grid>
@@ -247,8 +255,56 @@
                     <ui:Button Command="{Binding ToggleSettingsCommand}"
                                ToolTip="Settings"
                                Appearance="Transparent"
-                               Padding="8,6">
+                               Padding="8,6"
+                               Margin="0,0,2,0">
                         <ui:SymbolIcon Symbol="Settings24" FontSize="16" />
+                    </ui:Button>
+
+                    <!-- Expand Widget into Full App Window / Collapse back to Tray Widget -->
+                    <ui:Button Command="{Binding ToggleExpandedAppModeCommand}"
+                               Appearance="Transparent"
+                               Padding="8,6"
+                               Margin="0,0,2,0">
+                        <ui:Button.Style>
+                            <Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
+                                <Setter Property="ToolTip" Value="Expand into full app window" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsExpandedAppMode}" Value="True">
+                                        <Setter Property="ToolTip" Value="Collapse back to tray widget" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </ui:Button.Style>
+                        <ui:SymbolIcon FontSize="15">
+                            <ui:SymbolIcon.Style>
+                                <Style TargetType="ui:SymbolIcon">
+                                    <Setter Property="Symbol" Value="FullScreenMaximize24" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsExpandedAppMode}" Value="True">
+                                            <Setter Property="Symbol" Value="FullScreenMinimize24" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </ui:SymbolIcon.Style>
+                        </ui:SymbolIcon>
+                    </ui:Button>
+
+                    <!-- Minimize & Close-to-Tray (shown in Expanded App Mode) -->
+                    <ui:Button Click="MinimizeWindow_Click"
+                               ToolTip="Minimize"
+                               Appearance="Transparent"
+                               Padding="7,6"
+                               Margin="0,0,2,0"
+                               Visibility="{Binding IsExpandedAppMode, Converter={StaticResource BoolToVis}}">
+                        <ui:SymbolIcon Symbol="Subtract24" FontSize="14" />
+                    </ui:Button>
+
+                    <ui:Button Click="CloseToTray_Click"
+                               ToolTip="Hide to system tray"
+                               Appearance="Transparent"
+                               Padding="7,6"
+                               Visibility="{Binding IsExpandedAppMode, Converter={StaticResource BoolToVis}}">
+                        <ui:SymbolIcon Symbol="Dismiss24" FontSize="14" />
                     </ui:Button>
                 </StackPanel>
             </Grid>
@@ -1969,7 +2025,32 @@
                     <TextBlock Text="Theme" FontSize="12" Opacity="0.75" Margin="0,0,0,4" />
                     <ComboBox ItemsSource="{Binding AvailableThemes}"
                               SelectedItem="{Binding SelectedTheme}"
-                              Margin="0,0,0,12" />
+                              Margin="0,0,0,10" />
+
+                    <TextBlock Text="Window size (drag any edge or set px)" FontSize="12" Opacity="0.75" Margin="0,0,0,4" />
+                    <Grid Margin="0,0,0,6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <ui:TextBox Grid.Column="0"
+                                    Text="{Binding SelectedWidgetWidth, UpdateSourceTrigger=PropertyChanged}"
+                                    PlaceholderText="Width"
+                                    FontSize="12"
+                                    Padding="6,4" />
+                        <TextBlock Grid.Column="1" Text="×" Opacity="0.6" VerticalAlignment="Center" Margin="6,0" />
+                        <ui:TextBox Grid.Column="2"
+                                    Text="{Binding SelectedWidgetHeight, UpdateSourceTrigger=PropertyChanged}"
+                                    PlaceholderText="Height"
+                                    FontSize="12"
+                                    Padding="6,4" />
+                    </Grid>
+                    <WrapPanel Orientation="Horizontal" Margin="0,0,0,12">
+                        <ui:Button Content="Compact" Command="{Binding ApplyWindowSizePresetCommand}" CommandParameter="Compact" Appearance="Secondary" FontSize="10.5" Padding="7,3" Margin="0,0,5,4" />
+                        <ui:Button Content="Wide" Command="{Binding ApplyWindowSizePresetCommand}" CommandParameter="Wide" Appearance="Secondary" FontSize="10.5" Padding="7,3" Margin="0,0,5,4" />
+                        <ui:Button Content="Large" Command="{Binding ApplyWindowSizePresetCommand}" CommandParameter="Large" Appearance="Secondary" FontSize="10.5" Padding="7,3" Margin="0,0,0,4" />
+                    </WrapPanel>
 
                     <ui:ToggleSwitch Content="Start with Windows"
                                      IsChecked="{Binding StartWithWindows}"

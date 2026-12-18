@@ -15,7 +15,9 @@ public sealed record AppSettings(
     bool ManualBrowserCapture = false,
     int MaxResultsCount = 5,
     WishlistSortOption SortOption = WishlistSortOption.RecentlyAdded,
-    int MinDropPercent = 0)
+    int MinDropPercent = 0,
+    int WidgetWidth = 820,
+    int WidgetHeight = 560)
 {
-    public static AppSettings Default => new(24, AppThemePreference.System, false, "Auto", false, 5, WishlistSortOption.RecentlyAdded, 0);
+    public static AppSettings Default => new(24, AppThemePreference.System, false, "Auto", false, 5, WishlistSortOption.RecentlyAdded, 0, 820, 560);
 }

@@ -361,8 +361,23 @@ public sealed class DiscountRepository
         var minDrop = dict.TryGetValue("min_drop_percent", out var mdv) && int.TryParse(mdv, CultureInfo.InvariantCulture, out var parsedMd) && parsedMd is >= 0 and <= 90
             ? parsedMd
             : 0;
+        var widgetWidth = dict.TryGetValue("widget_width", out var ww) && int.TryParse(ww, CultureInfo.InvariantCulture, out var parsedW) && parsedW is >= 680 and <= 1800
+            ? parsedW
+            : 820;
+        var widgetHeight = dict.TryGetValue("widget_height", out var wh) && int.TryParse(wh, CultureInfo.InvariantCulture, out var parsedH) && parsedH is >= 460 and <= 1200
+            ? parsedH
+            : 560;
 
-        return new AppSettings(interval, theme, historicalLowOnly, regionCode, manualBrowser, maxResults, sortOption, minDrop);
+        return new AppSettings(interval, theme, historicalLowOnly, regionCode, manualBrowser, maxResults, sortOption, minDrop, widgetWidth, widgetHeight);
+    }
+
+    public async Task SaveWindowSizeAsync(int width, int height, CancellationToken ct = default)
+    {
+        await using var conn = await OpenConnectionAsync(ct);
+        await using var tx = await conn.BeginTransactionAsync(ct);
+        await UpsertSettingAsync(conn, tx, "widget_width", Math.Clamp(width, 680, 1800).ToString(CultureInfo.InvariantCulture), ct);
+        await UpsertSettingAsync(conn, tx, "widget_height", Math.Clamp(height, 460, 1200).ToString(CultureInfo.InvariantCulture), ct);
+        await tx.CommitAsync(ct);
     }
 
     public async Task SaveSortOptionAsync(WishlistSortOption sortOption, CancellationToken ct = default)
@@ -390,6 +405,8 @@ public sealed class DiscountRepository
         await UpsertSettingAsync(conn, tx, "max_results_count", Math.Clamp(settings.MaxResultsCount, 5, 100).ToString(CultureInfo.InvariantCulture), ct);
         await UpsertSettingAsync(conn, tx, "sort_option", settings.SortOption.ToString(), ct);
         await UpsertSettingAsync(conn, tx, "min_drop_percent", Math.Clamp(settings.MinDropPercent, 0, 90).ToString(CultureInfo.InvariantCulture), ct);
+        await UpsertSettingAsync(conn, tx, "widget_width", Math.Clamp(settings.WidgetWidth, 680, 1800).ToString(CultureInfo.InvariantCulture), ct);
+        await UpsertSettingAsync(conn, tx, "widget_height", Math.Clamp(settings.WidgetHeight, 460, 1200).ToString(CultureInfo.InvariantCulture), ct);
 
         await tx.CommitAsync(ct);
     }
