@@ -337,6 +337,15 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
     private string? _updateStatusText;
 
     [ObservableProperty]
+    private bool _isDownloadingUpdate;
+
+    [ObservableProperty]
+    private double _updateDownloadProgress;
+
+    [ObservableProperty]
+    private string _updateProgressText = "0%";
+
+    [ObservableProperty]
     private string? _backupStatusText;
 
     [ObservableProperty]
@@ -1485,7 +1494,7 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
     [RelayCommand]
     private async Task InstallUpdateAsync()
     {
-        if (_latestUpdate is null || !_latestUpdate.IsUpdateAvailable)
+        if (_latestUpdate is null || !_latestUpdate.IsUpdateAvailable || IsDownloadingUpdate)
         {
             return;
         }
@@ -1496,14 +1505,25 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
             return;
         }
 
-        IsBusy = true;
-        BusyStatusText = $"Downloading {_latestUpdate.LatestTag} installer...";
+        IsDownloadingUpdate = true;
+        UpdateDownloadProgress = 0;
+        UpdateProgressText = "0%";
         UpdateStatusText = $"Downloading {_latestUpdate.LatestTag}...";
         try
         {
+            var progress = new Progress<double>(pct =>
+            {
+                UpdateDownloadProgress = pct;
+                UpdateProgressText = $"{(int)Math.Round(pct)}%";
+                UpdateStatusText = pct >= 100
+                    ? $"Installing {_latestUpdate.LatestTag} silently..."
+                    : $"Downloading {_latestUpdate.LatestTag}... {(int)Math.Round(pct)}%";
+            });
+
             var path = await _updateService.DownloadInstallerAsync(
                 _latestUpdate.InstallerDownloadUrl,
-                _latestUpdate.InstallerFileName ?? $"DiscountReminder-Setup-{_latestUpdate.LatestTag}.exe");
+                _latestUpdate.InstallerFileName ?? $"DiscountReminder-Setup-{_latestUpdate.LatestTag}.exe",
+                progress);
 
             if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
             {
@@ -1512,12 +1532,23 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
                 return;
             }
 
-            Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+            UpdateDownloadProgress = 100;
+            UpdateProgressText = "Installing...";
+            UpdateStatusText = $"Installing {_latestUpdate.LatestTag} and restarting...";
+
+            // Run Inno Setup silently with no wizard prompts; it will close this app, upgrade in place, and relaunch.
+            Process.Start(new ProcessStartInfo(path)
+            {
+                Arguments = "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /FORCECLOSEAPPLICATIONS",
+                UseShellExecute = true
+            });
+
+            await Task.Delay(400);
             System.Windows.Application.Current?.Shutdown();
         }
         finally
         {
-            IsBusy = false;
+            IsDownloadingUpdate = false;
         }
     }
 

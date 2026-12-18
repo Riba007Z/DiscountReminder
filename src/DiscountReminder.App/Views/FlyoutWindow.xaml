@@ -185,7 +185,7 @@
                 <!-- Header Actions -->
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                     <ui:Button Command="{Binding InstallUpdateCommand}"
-                               ToolTip="Download and install the latest version from GitHub"
+                               ToolTip="Download and silently install the latest version"
                                Appearance="Success"
                                Padding="8,5"
                                Margin="0,0,6,0"
@@ -195,6 +195,26 @@
                             <TextBlock Text="{Binding AvailableUpdateTag, StringFormat=Update {0}}" FontSize="11.5" FontWeight="SemiBold" />
                         </StackPanel>
                     </ui:Button>
+
+                    <!-- Inline Update Progress Bar (right of Update vX.Y.Z) -->
+                    <StackPanel Orientation="Horizontal"
+                                VerticalAlignment="Center"
+                                Margin="0,0,6,0"
+                                Visibility="{Binding IsDownloadingUpdate, Converter={StaticResource BoolToVis}}">
+                        <ProgressBar Value="{Binding UpdateDownloadProgress}"
+                                     Minimum="0"
+                                     Maximum="100"
+                                     Width="68"
+                                     Height="6"
+                                     Foreground="#10B981"
+                                     VerticalAlignment="Center"
+                                     Margin="0,0,5,0" />
+                        <TextBlock Text="{Binding UpdateProgressText}"
+                                   FontSize="10.5"
+                                   FontWeight="SemiBold"
+                                   Foreground="#10B981"
+                                   VerticalAlignment="Center" />
+                    </StackPanel>
 
                     <ui:Button Command="{Binding UndoCommand}"
                                ToolTip="Undo last action (Ctrl+Z)"
@@ -2177,6 +2197,28 @@
                                                Margin="0,0,0,5"
                                                Visibility="{Binding IsUpdateAvailable, Converter={StaticResource BoolToVis}}" />
                                 </WrapPanel>
+                                <!-- Update Progress Bar (below Update controls in Settings) -->
+                                <Grid Margin="0,6,0,2"
+                                      Visibility="{Binding IsDownloadingUpdate, Converter={StaticResource BoolToVis}}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <ProgressBar Grid.Column="0"
+                                                 Value="{Binding UpdateDownloadProgress}"
+                                                 Minimum="0"
+                                                 Maximum="100"
+                                                 Height="6"
+                                                 Foreground="#10B981"
+                                                 VerticalAlignment="Center"
+                                                 Margin="0,0,8,0" />
+                                    <TextBlock Grid.Column="1"
+                                               Text="{Binding UpdateProgressText}"
+                                               FontSize="10.5"
+                                               FontWeight="SemiBold"
+                                               Foreground="#10B981"
+                                               VerticalAlignment="Center" />
+                                </Grid>
                                 <TextBlock Text="{Binding UpdateStatusText}"
                                            FontSize="11"
                                            Opacity="0.7"

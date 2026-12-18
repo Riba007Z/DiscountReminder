@@ -109,7 +109,11 @@ public sealed class GitHubUpdateService
         }
     }
 
-    public async Task<string?> DownloadInstallerAsync(string downloadUrl, string fileName, CancellationToken ct = default)
+    public async Task<string?> DownloadInstallerAsync(
+        string downloadUrl,
+        string fileName,
+        IProgress<double>? progress = null,
+        CancellationToken ct = default)
     {
         try
         {
@@ -126,9 +130,24 @@ public sealed class GitHubUpdateService
                 return null;
             }
 
+            var totalBytes = resp.Content.Headers.ContentLength;
             await using var stream = await resp.Content.ReadAsStreamAsync(ct);
             await using var file = File.Create(destPath);
-            await stream.CopyToAsync(file, ct);
+
+            var buffer = new byte[81920];
+            long totalRead = 0;
+            int read;
+            while ((read = await stream.ReadAsync(buffer, ct)) > 0)
+            {
+                await file.WriteAsync(buffer.AsMemory(0, read), ct);
+                totalRead += read;
+                if (totalBytes.HasValue && totalBytes.Value > 0)
+                {
+                    progress?.Report(Math.Clamp(totalRead * 100.0 / totalBytes.Value, 0, 100));
+                }
+            }
+
+            progress?.Report(100);
             return destPath;
         }
         catch
