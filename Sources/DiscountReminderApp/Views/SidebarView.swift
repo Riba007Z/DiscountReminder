@@ -271,7 +271,7 @@ public struct SidebarView: View {
             .overlay(
                 Capsule().strokeBorder(isActive ? LiquidGlass.appleBlue.opacity(0.6) : Color.white.opacity(0.10), lineWidth: 0.75)
             )
-            .foregroundStyle(isActive ? .white : .primary)
+            .foregroundStyle(isActive ? Color.white : Color.primary)
         }
         .buttonStyle(.plain)
     }
@@ -284,7 +284,7 @@ public struct SidebarView: View {
             if viewModel.isMultiSelectMode {
                 Image(systemName: isBulkChecked ? "checkmark.circle.fill" : "circle")
                     .font(.system(size: 15))
-                    .foregroundStyle(isBulkChecked ? LiquidGlass.appleBlue : .secondary)
+                    .foregroundStyle(isBulkChecked ? LiquidGlass.appleBlue : Color.secondary)
             }
 
             // Thumbnail
@@ -327,7 +327,7 @@ public struct SidebarView: View {
                 HStack(spacing: 5) {
                     Text(item.formattedCurrentPrice)
                         .font(.system(size: 12, weight: .bold, design: .rounded))
-                        .foregroundStyle(item.isOutOfStock ? .secondary : .primary)
+                        .foregroundStyle(item.isOutOfStock ? Color.secondary : Color.primary)
 
                     if let pct = item.discountPercent, pct > 0 {
                         Text("-\(pct)%")

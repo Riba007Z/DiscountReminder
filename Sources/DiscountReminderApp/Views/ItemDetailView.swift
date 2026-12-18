@@ -236,7 +236,7 @@ public struct ItemDetailView: View {
                     viewModel.toggleFavorite(item)
                 } label: {
                     Image(systemName: item.isFavorite ? "star.fill" : "star")
-                        .foregroundStyle(item.isFavorite ? LiquidGlass.appleAmber : .primary)
+                        .foregroundStyle(item.isFavorite ? LiquidGlass.appleAmber : Color.primary)
                 }
                 .buttonStyle(AppleGlassButtonStyle(isActive: item.isFavorite))
                 .help("Toggle favorite")
@@ -404,7 +404,7 @@ public struct ItemDetailView: View {
                 if item.hasTargetPrice {
                     Text(item.targetProgressText)
                         .font(.system(size: 11.5, weight: .semibold))
-                        .foregroundStyle(item.isTargetHit ? LiquidGlass.appleGreen : .secondary)
+                        .foregroundStyle(item.isTargetHit ? LiquidGlass.appleGreen : Color.secondary)
                 }
             }
 

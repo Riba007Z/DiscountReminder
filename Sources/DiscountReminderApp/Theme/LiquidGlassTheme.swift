@@ -203,7 +203,7 @@ public struct AppleGlassButtonStyle: ButtonStyle {
                         lineWidth: 0.75
                     )
             )
-            .foregroundStyle(isActive ? LiquidGlass.appleBlue : .primary)
+            .foregroundStyle(isActive ? LiquidGlass.appleBlue : Color.primary)
             .scaleEffect(configuration.isPressed ? 0.97 : 1.0)
             .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
     }

@@ -172,7 +172,7 @@ public final class AmazonShopProvider: ShopProvider, @unchecked Sendable {
     }
 
     public func fetchProduct(url: URL) async -> ProductFetchResult {
-        guard canHandle(url) else {
+        guard canHandle(url: url) else {
             return .failure(.invalidUrl, "Please enter a valid Amazon product URL.")
         }
         let domain = getStoreId(for: url)
@@ -361,7 +361,7 @@ public final class UniversalShopProvider: ShopProvider, @unchecked Sendable {
     }
 
     public func fetchProduct(url: URL) async -> ProductFetchResult {
-        guard canHandle(url) else {
+        guard canHandle(url: url) else {
             return .failure(.invalidUrl, "Please enter a valid http/https product URL.")
         }
         let host = getStoreId(for: url)

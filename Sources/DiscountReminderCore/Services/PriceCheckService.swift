@@ -313,7 +313,7 @@ public final class PriceCheckService: @unchecked Sendable {
                 } else {
                     discountPct = fetched.discountPercent
                 }
-                try? repo.insertNotification(
+                _ = try? repo.insertNotification(
                     itemId: item.id,
                     kind: alertKind,
                     oldPriceCents: alertOldPrice,

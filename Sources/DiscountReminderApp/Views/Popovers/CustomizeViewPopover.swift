@@ -74,9 +74,9 @@ public struct CustomizeViewPopover: View {
                 .padding(.vertical, 5)
                 .background(
                     RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .fill(isSelected ? LiquidGlass.appleBlue : .clear)
+                        .fill(isSelected ? LiquidGlass.appleBlue : Color.clear)
                 )
-                .foregroundStyle(isSelected ? .white : .primary)
+                .foregroundStyle(isSelected ? Color.white : Color.primary)
         }
         .buttonStyle(.plain)
     }

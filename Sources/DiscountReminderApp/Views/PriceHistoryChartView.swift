@@ -97,9 +97,9 @@ public struct PriceHistoryChartView: View {
                                 .padding(.horizontal, 8)
                                 .padding(.vertical, 3)
                                 .background(
-                                    Capsule().fill(viewModel.chartRange == range ? LiquidGlass.appleBlue : .clear)
+                                    Capsule().fill(viewModel.chartRange == range ? LiquidGlass.appleBlue : Color.clear)
                                 )
-                                .foregroundStyle(viewModel.chartRange == range ? .white : .secondary)
+                                .foregroundStyle(viewModel.chartRange == range ? Color.white : Color.secondary)
                         }
                         .buttonStyle(.plain)
                     }
@@ -249,11 +249,15 @@ public struct PriceHistoryChartView: View {
                         }
                     }
                     .chartXAxis {
-                        AxisMarks { _ in
+                        AxisMarks { value in
                             AxisGridLine().foregroundStyle(Color.white.opacity(0.05))
-                            AxisValueLabel(format: .dateTime.month(.abbreviated).day())
-                                .font(.system(size: 10))
-                                .foregroundStyle(.secondary)
+                            AxisValueLabel {
+                                if let d = value.as(Date.self) {
+                                    Text(d, format: .dateTime.month(.abbreviated).day())
+                                        .font(.system(size: 10))
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
                         }
                     }
                     .chartOverlay { proxy in
