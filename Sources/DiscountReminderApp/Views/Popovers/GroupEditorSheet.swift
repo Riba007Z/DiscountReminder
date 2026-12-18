@@ -1,13 +1,17 @@
 import DiscountReminderCore
 import SwiftUI
 
+private final class GroupEditorState: ObservableObject {
+    @Published var newName = ""
+    @Published var newColorHex = ItemGroup.paletteHexes[0]
+    @Published var newExcludeFromTotal = false
+}
+
 public struct GroupEditorSheet: View {
     @ObservedObject var viewModel: DashboardViewModel
     @Environment(\.dismiss) private var dismiss
 
-    @State private var newName = ""
-    @State private var newColorHex = ItemGroup.paletteHexes[0]
-    @State private var newExcludeFromTotal = false
+    @StateObject private var state = GroupEditorState()
 
     public init(viewModel: DashboardViewModel) {
         self.viewModel = viewModel
@@ -30,12 +34,12 @@ public struct GroupEditorSheet: View {
                     .foregroundStyle(.secondary)
 
                 HStack(spacing: 8) {
-                    TextField("Group name (e.g. Ski Gear, Gift Ideas)", text: $newName)
+                    TextField("Group name (e.g. Ski Gear, Gift Ideas)", text: $state.newName)
                         .textFieldStyle(.roundedBorder)
                         .onSubmit(createGroup)
                     Button("Create", action: createGroup)
                         .buttonStyle(ApplePrimaryPillButtonStyle())
-                        .disabled(newName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        .disabled(state.newName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
 
                 HStack(spacing: 10) {
@@ -46,13 +50,13 @@ public struct GroupEditorSheet: View {
                                 .frame(width: 18, height: 18)
                                 .overlay(
                                     Circle()
-                                        .strokeBorder(.white, lineWidth: newColorHex == hex ? 2 : 0)
+                                        .strokeBorder(.white, lineWidth: state.newColorHex == hex ? 2 : 0)
                                 )
-                                .onTapGesture { newColorHex = hex }
+                                .onTapGesture { state.newColorHex = hex }
                         }
                     }
                     Spacer()
-                    Toggle("Exclude from total", isOn: $newExcludeFromTotal)
+                    Toggle("Exclude from total", isOn: $state.newExcludeFromTotal)
                         .toggleStyle(.switch)
                         .controlSize(.small)
                         .font(.system(size: 11.5))
@@ -128,10 +132,10 @@ public struct GroupEditorSheet: View {
     }
 
     private func createGroup() {
-        let trimmed = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = state.newName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
-        viewModel.createGroup(name: trimmed, colorHex: newColorHex, excludeFromTotal: newExcludeFromTotal)
-        newName = ""
-        newExcludeFromTotal = false
+        viewModel.createGroup(name: trimmed, colorHex: state.newColorHex, excludeFromTotal: state.newExcludeFromTotal)
+        state.newName = ""
+        state.newExcludeFromTotal = false
     }
 }

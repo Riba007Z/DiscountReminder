@@ -1,13 +1,17 @@
 import DiscountReminderCore
 import SwiftUI
 
+private final class ItemDetailDraftState: ObservableObject {
+    @Published var isEditingTitle = false
+    @Published var titleDraft = ""
+    @Published var targetDraft = ""
+    @Published var notesDraft = ""
+}
+
 public struct ItemDetailView: View {
     @ObservedObject var viewModel: DashboardViewModel
 
-    @State private var isEditingTitle = false
-    @State private var titleDraft = ""
-    @State private var targetDraft = ""
-    @State private var notesDraft = ""
+    @StateObject private var drafts = ItemDetailDraftState()
 
     public init(viewModel: DashboardViewModel) {
         self.viewModel = viewModel
@@ -51,10 +55,10 @@ public struct ItemDetailView: View {
     }
 
     private func syncDrafts(for item: TrackedItem) {
-        isEditingTitle = false
-        titleDraft = item.title
-        targetDraft = item.targetPriceCents.map { String(format: "%.2f", Double($0) / 100.0) } ?? ""
-        notesDraft = item.notes ?? ""
+        drafts.isEditingTitle = false
+        drafts.titleDraft = item.title
+        drafts.targetDraft = item.targetPriceCents.map { String(format: "%.2f", Double($0) / 100.0) } ?? ""
+        drafts.notesDraft = item.notes ?? ""
     }
 
     // MARK: - Empty State
@@ -122,22 +126,22 @@ public struct ItemDetailView: View {
                 )
 
                 VStack(alignment: .leading, spacing: 6) {
-                    if isEditingTitle {
+                    if drafts.isEditingTitle {
                         HStack(spacing: 6) {
-                            TextField("Product title", text: $titleDraft)
+                            TextField("Product title", text: $drafts.titleDraft)
                                 .textFieldStyle(.roundedBorder)
                                 .onSubmit {
-                                    viewModel.updateTitle(item, newTitle: titleDraft)
-                                    isEditingTitle = false
+                                    viewModel.updateTitle(item, newTitle: drafts.titleDraft)
+                                    drafts.isEditingTitle = false
                                 }
                             Button("Save") {
-                                viewModel.updateTitle(item, newTitle: titleDraft)
-                                isEditingTitle = false
+                                viewModel.updateTitle(item, newTitle: drafts.titleDraft)
+                                drafts.isEditingTitle = false
                             }
                             .buttonStyle(ApplePrimaryPillButtonStyle())
                             Button("Cancel") {
-                                titleDraft = item.title
-                                isEditingTitle = false
+                                drafts.titleDraft = item.title
+                                drafts.isEditingTitle = false
                             }
                             .buttonStyle(AppleGlassButtonStyle())
                         }
@@ -146,8 +150,8 @@ public struct ItemDetailView: View {
                             .font(.system(size: 17, weight: .bold))
                             .lineLimit(2)
                             .onTapGesture {
-                                titleDraft = item.title
-                                isEditingTitle = true
+                                drafts.titleDraft = item.title
+                                drafts.isEditingTitle = true
                             }
                             .help("Click to rename")
                     }
@@ -379,21 +383,21 @@ public struct ItemDetailView: View {
                 Text("Target Price Alert")
                     .font(.system(size: 12.5, weight: .semibold))
 
-                TextField("e.g. 199.99", text: $targetDraft)
+                TextField("e.g. 199.99", text: $drafts.targetDraft)
                     .textFieldStyle(.roundedBorder)
                     .frame(width: 110)
                     .onSubmit {
-                        viewModel.updateTargetPrice(item, rawInput: targetDraft)
+                        viewModel.updateTargetPrice(item, rawInput: drafts.targetDraft)
                     }
 
                 Button("Set") {
-                    viewModel.updateTargetPrice(item, rawInput: targetDraft)
+                    viewModel.updateTargetPrice(item, rawInput: drafts.targetDraft)
                 }
                 .buttonStyle(ApplePrimaryPillButtonStyle())
 
                 if item.hasTargetPrice {
                     Button("Clear") {
-                        targetDraft = ""
+                        drafts.targetDraft = ""
                         viewModel.updateTargetPrice(item, rawInput: "")
                     }
                     .buttonStyle(AppleGlassButtonStyle())
@@ -538,12 +542,12 @@ public struct ItemDetailView: View {
                     .font(.system(size: 12.5, weight: .semibold))
                 Spacer()
                 Button("Save Notes") {
-                    viewModel.updateNotes(item, notes: notesDraft)
+                    viewModel.updateNotes(item, notes: drafts.notesDraft)
                     viewModel.showStatus("Notes saved")
                 }
                 .buttonStyle(AppleGlassButtonStyle())
             }
-            TextEditor(text: $notesDraft)
+            TextEditor(text: $drafts.notesDraft)
                 .font(.system(size: 12.5))
                 .scrollContentBackground(.hidden)
                 .frame(minHeight: 68, maxHeight: 140)

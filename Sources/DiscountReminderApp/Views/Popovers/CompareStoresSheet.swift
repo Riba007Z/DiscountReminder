@@ -1,14 +1,18 @@
 import DiscountReminderCore
 import SwiftUI
 
+private final class CompareStoresState: ObservableObject {
+    @Published var sourceURL = ""
+    @Published var sourceName = ""
+    @Published var isAddingSource = false
+}
+
 public struct CompareStoresSheet: View {
     @ObservedObject var viewModel: DashboardViewModel
     let item: TrackedItem
     @Environment(\.dismiss) private var dismiss
 
-    @State private var sourceURL = ""
-    @State private var sourceName = ""
-    @State private var isAddingSource = false
+    @StateObject private var state = CompareStoresState()
 
     public init(viewModel: DashboardViewModel, item: TrackedItem) {
         self.viewModel = viewModel
@@ -97,24 +101,24 @@ public struct CompareStoresSheet: View {
                     .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(.secondary)
 
-                TextField("Paste competing product URL…", text: $sourceURL)
+                TextField("Paste competing product URL…", text: $state.sourceURL)
                     .textFieldStyle(.roundedBorder)
 
                 HStack(spacing: 8) {
-                    TextField("Optional label (e.g. Mimovrste)", text: $sourceName)
+                    TextField("Optional label (e.g. Mimovrste)", text: $state.sourceName)
                         .textFieldStyle(.roundedBorder)
 
                     Button {
                         addSource()
                     } label: {
-                        if isAddingSource {
+                        if state.isAddingSource {
                             ProgressView().scaleEffect(0.6).frame(width: 48, height: 14)
                         } else {
                             Text("Add Source")
                         }
                     }
                     .buttonStyle(ApplePrimaryPillButtonStyle())
-                    .disabled(isAddingSource || sourceURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .disabled(state.isAddingSource || state.sourceURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
             .glassCard(cornerRadius: 12, padding: 12)
@@ -124,15 +128,15 @@ public struct CompareStoresSheet: View {
     }
 
     private func addSource() {
-        let url = sourceURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        let url = state.sourceURL.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !url.isEmpty else { return }
-        isAddingSource = true
-        let label = sourceName.trimmingCharacters(in: .whitespacesAndNewlines)
+        state.isAddingSource = true
+        let label = state.sourceName.trimmingCharacters(in: .whitespacesAndNewlines)
         Task {
             await viewModel.addComparisonSource(url: url, customName: label.isEmpty ? nil : label)
-            isAddingSource = false
-            sourceURL = ""
-            sourceName = ""
+            state.isAddingSource = false
+            state.sourceURL = ""
+            state.sourceName = ""
         }
     }
 }

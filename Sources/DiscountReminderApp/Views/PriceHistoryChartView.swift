@@ -2,12 +2,16 @@ import Charts
 import DiscountReminderCore
 import SwiftUI
 
+private final class ChartInteractionState: ObservableObject {
+    @Published var selectedDate: Date?
+    @Published var zoomFactor: Double = 1.0
+}
+
 public struct PriceHistoryChartView: View {
     @ObservedObject var viewModel: DashboardViewModel
     let item: TrackedItem
 
-    @State private var selectedDate: Date?
-    @State private var zoomFactor: Double = 1.0
+    @StateObject private var interaction = ChartInteractionState()
 
     public init(viewModel: DashboardViewModel, item: TrackedItem) {
         self.viewModel = viewModel
@@ -64,7 +68,7 @@ public struct PriceHistoryChartView: View {
             return 0...100
         }
         let span = max(maxP - minP, maxP * 0.08, 1.0)
-        let zoomedSpan = span / zoomFactor
+        let zoomedSpan = span / interaction.zoomFactor
         let mid = (minP + maxP) / 2.0
         let low = max(0, mid - zoomedSpan * 0.65)
         let high = mid + zoomedSpan * 0.65
@@ -72,7 +76,7 @@ public struct PriceHistoryChartView: View {
     }
 
     private var hoveredPoint: ChartSeriesPoint? {
-        guard let selectedDate else { return nil }
+        guard let selectedDate = interaction.selectedDate else { return nil }
         return primaryPoints.min(by: {
             abs($0.date.timeIntervalSince(selectedDate)) < abs($1.date.timeIntervalSince(selectedDate))
         })
@@ -110,25 +114,25 @@ public struct PriceHistoryChartView: View {
                 // Zoom Controls
                 HStack(spacing: 4) {
                     Button {
-                        zoomFactor = max(1.0, zoomFactor - 0.5)
+                        interaction.zoomFactor = max(1.0, interaction.zoomFactor - 0.5)
                     } label: {
                         Image(systemName: "minus.magnifyingglass")
                             .font(.system(size: 11))
                     }
                     .buttonStyle(.plain)
-                    .disabled(zoomFactor <= 1.0)
+                    .disabled(interaction.zoomFactor <= 1.0)
 
                     Button {
-                        zoomFactor = min(4.0, zoomFactor + 0.5)
+                        interaction.zoomFactor = min(4.0, interaction.zoomFactor + 0.5)
                     } label: {
                         Image(systemName: "plus.magnifyingglass")
                             .font(.system(size: 11))
                     }
                     .buttonStyle(.plain)
-                    .disabled(zoomFactor >= 4.0)
+                    .disabled(interaction.zoomFactor >= 4.0)
 
-                    if zoomFactor > 1.0 {
-                        Button("Reset") { zoomFactor = 1.0 }
+                    if interaction.zoomFactor > 1.0 {
+                        Button("Reset") { interaction.zoomFactor = 1.0 }
                             .font(.system(size: 10.5))
                             .buttonStyle(.plain)
                             .foregroundStyle(LiquidGlass.appleBlue)
@@ -272,10 +276,10 @@ public struct PriceHistoryChartView: View {
                                         let frame = geo[plotFrame]
                                         let x = location.x - frame.origin.x
                                         if let date: Date = proxy.value(atX: x) {
-                                            selectedDate = date
+                                            interaction.selectedDate = date
                                         }
                                     case .ended:
-                                        selectedDate = nil
+                                        interaction.selectedDate = nil
                                     }
                                 }
                         }

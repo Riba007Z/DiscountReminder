@@ -21,6 +21,11 @@ public enum SidebarFilterMode: Hashable {
     case group(Int64)
 }
 
+private final class WeakDashboardBox: @unchecked Sendable {
+    weak var value: DashboardViewModel?
+    init(_ value: DashboardViewModel) { self.value = value }
+}
+
 @MainActor
 public final class DashboardViewModel: ObservableObject {
     public static let appVersion = "0.8.0"
@@ -111,10 +116,11 @@ public final class DashboardViewModel: ObservableObject {
         self.priceCheckService = PriceCheckService(repo: database, shops: shops, notifier: notificationManager)
 
         let checkSvc = self.priceCheckService
-        self.scheduler = DailyCheckScheduler { [weak self] in
+        let weakBox = WeakDashboardBox(self)
+        self.scheduler = DailyCheckScheduler {
             _ = await checkSvc.refreshAll()
             await MainActor.run {
-                self?.reloadAll()
+                weakBox.value?.reloadAll()
             }
         }
 
@@ -419,18 +425,20 @@ public final class DashboardViewModel: ObservableObject {
         refreshTotal = allItems.count
         refreshCurrentTitle = "Starting…"
 
+        let checkSvc = priceCheckService
+        let weakBox = WeakDashboardBox(self)
         refreshTask = Task {
-            let stats = await priceCheckService.refreshAll { [weak self] progress in
+            let stats = await checkSvc.refreshAll { progress in
                 Task { @MainActor in
-                    self?.refreshCompleted = progress.completed
-                    self?.refreshTotal = progress.total
-                    self?.refreshCurrentTitle = progress.currentTitle
+                    weakBox.value?.refreshCompleted = progress.completed
+                    weakBox.value?.refreshTotal = progress.total
+                    weakBox.value?.refreshCurrentTitle = progress.currentTitle
                 }
             }
-            self.isRefreshingAll = false
-            self.refreshTask = nil
-            self.reloadAll()
-            self.showStatus("Checked \(stats.succeeded) item(s)\(stats.failed > 0 ? ", \(stats.failed) failed" : "")")
+            weakBox.value?.isRefreshingAll = false
+            weakBox.value?.refreshTask = nil
+            weakBox.value?.reloadAll()
+            weakBox.value?.showStatus("Checked \(stats.succeeded) item(s)\(stats.failed > 0 ? ", \(stats.failed) failed" : "")")
         }
     }
 
