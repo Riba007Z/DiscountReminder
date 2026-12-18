@@ -29,12 +29,21 @@ public static class CurrencyFormatter
         };
     }
 
+    private static double _eurToUsd = 1.08;
+    private static double _eurToGbp = 0.85;
+
+    public static void UpdateLiveRates(double eurToUsd, double eurToGbp)
+    {
+        if (eurToUsd is > 0.5 and < 2.5) _eurToUsd = eurToUsd;
+        if (eurToGbp is > 0.4 and < 2.0) _eurToGbp = eurToGbp;
+    }
+
     public static int ToApproxEurCents(int cents, string? currency)
     {
         var factor = (currency?.Trim().ToUpperInvariant()) switch
         {
-            "USD" => 0.92,
-            "GBP" => 1.17,
+            "USD" => 1.0 / _eurToUsd,
+            "GBP" => 1.0 / _eurToGbp,
             "CAD" => 0.68,
             "AUD" => 0.61,
             "PLN" => 0.23,
@@ -44,5 +53,23 @@ public static class CurrencyFormatter
         };
 
         return (int)Math.Round(cents * factor, 0, MidpointRounding.AwayFromZero);
+    }
+
+    public static int ConvertCents(int cents, string? fromCurrency, string? toCurrency)
+    {
+        var from = string.IsNullOrWhiteSpace(fromCurrency) ? "EUR" : fromCurrency.Trim().ToUpperInvariant();
+        var to = string.IsNullOrWhiteSpace(toCurrency) ? "EUR" : toCurrency.Trim().ToUpperInvariant();
+        if (string.Equals(from, to, StringComparison.OrdinalIgnoreCase))
+        {
+            return cents;
+        }
+
+        var eurCents = ToApproxEurCents(cents, from);
+        return to switch
+        {
+            "USD" => (int)Math.Round(eurCents * _eurToUsd, 0, MidpointRounding.AwayFromZero),
+            "GBP" => (int)Math.Round(eurCents * _eurToGbp, 0, MidpointRounding.AwayFromZero),
+            _ => eurCents
+        };
     }
 }

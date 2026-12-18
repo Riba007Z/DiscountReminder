@@ -8,6 +8,7 @@ using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using DiscountReminder.App.Services;
+using DiscountReminder.Core.Integrations;
 using DiscountReminder.Core.Models;
 using DiscountReminder.Core.Scraping;
 using DiscountReminder.Core.Services;
@@ -34,10 +35,14 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
     private readonly AmazonDeShopProvider _amazonProvider;
     private readonly UniversalShopProvider _universalProvider;
     private readonly GitHubUpdateService _updateService;
+    private readonly AffiliateLinkService _affiliateLinks;
     private readonly SemaphoreSlim _loadGate = new(1, 1);
     private readonly List<(string Seller, int PriceCents, string Currency, string Url)> _rawComparisonOffers = [];
     private UpdateCheckResult? _latestUpdate;
     private string? _pendingBrowserCaptureUrl;
+    private CancellationTokenSource? _filterDebounceCts;
+    private CancellationTokenSource? _refreshAllCts;
+    private IReadOnlyList<PricePoint> _lastLoadedPrimaryHistory = [];
     private sealed record UndoEntry(string Description, Func<Task> RestoreAsync);
 
     private readonly Stack<UndoEntry> _undoStack = new();
@@ -59,7 +64,8 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
         StartupRegistrationService startupService,
         AmazonDeShopProvider amazonProvider,
         UniversalShopProvider universalProvider,
-        GitHubUpdateService updateService)
+        GitHubUpdateService updateService,
+        AffiliateLinkService affiliateLinks)
     {
         _repo = repo;
         _priceCheckService = priceCheckService;
@@ -70,6 +76,7 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
         _amazonProvider = amazonProvider;
         _universalProvider = universalProvider;
         _updateService = updateService;
+        _affiliateLinks = affiliateLinks;
 
         _priceCheckService.StateChanged += OnServiceStateChanged;
     }
@@ -93,6 +100,9 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
     public ObservableCollection<TrackedItem> UngroupedItems { get; } = [];
     public ObservableCollection<GroupMembershipToggle> SelectedItemGroupToggles { get; } = [];
     public ObservableCollection<GraphLegendEntry> GraphLegendEntries { get; } = [];
+    public ObservableCollection<HistoryTableRow> HistoryTableRows { get; } = [];
+
+    public IReadOnlyList<string> AvailableDisplayCurrencies { get; } = ["EUR", "USD", "GBP"];
 
     public IReadOnlyList<SortOptionChoice> AvailableSortOptions { get; } =
     [
@@ -227,6 +237,18 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
 
     [ObservableProperty]
     private bool _permanentFullScreen;
+
+    [ObservableProperty]
+    private string _selectedDisplayCurrency = "EUR";
+
+    [ObservableProperty]
+    private bool _isRefreshingAll;
+
+    [ObservableProperty]
+    private string? _refreshProgressText;
+
+    [ObservableProperty]
+    private bool _isHistoryTableExpanded;
 
     [ObservableProperty]
     private string _selectedRegion = "Auto";
@@ -419,7 +441,91 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
 
     partial void OnListFilterTextChanged(string value)
     {
-        RebuildSidebarCollections();
+        _filterDebounceCts?.Cancel();
+        _filterDebounceCts?.Dispose();
+        var cts = new CancellationTokenSource();
+        _filterDebounceCts = cts;
+        _ = DebouncedRebuildSidebarAsync(cts.Token);
+    }
+
+    private async Task DebouncedRebuildSidebarAsync(CancellationToken ct)
+    {
+        try
+        {
+            await Task.Delay(120, ct);
+            if (!ct.IsCancellationRequested)
+            {
+                RebuildSidebarCollections();
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Superseded by newer keystroke
+        }
+    }
+
+    [RelayCommand]
+    private void ToggleHistoryTable()
+    {
+        IsHistoryTableExpanded = !IsHistoryTableExpanded;
+    }
+
+    [RelayCommand]
+    private async Task ExportSelectedHistoryCsvAsync()
+    {
+        if (SelectedItem is null || _lastLoadedPrimaryHistory.Count == 0) return;
+
+        var safeTitle = string.Join('_', SelectedItem.Title.Split(Path.GetInvalidFileNameChars(), StringSplitOptions.RemoveEmptyEntries));
+        if (safeTitle.Length > 40) safeTitle = safeTitle[..40];
+
+        var dlg = new Microsoft.Win32.SaveFileDialog
+        {
+            Title = "Export Item Price History (CSV)",
+            Filter = "CSV File (*.csv)|*.csv",
+            FileName = $"PriceHistory-{safeTitle}.csv"
+        };
+
+        if (dlg.ShowDialog() != true) return;
+
+        var sb = new StringBuilder();
+        sb.AppendLine("Date,Price,OriginalPrice,Currency");
+        foreach (var pt in _lastLoadedPrimaryHistory)
+        {
+            var price = (pt.PriceCents / 100.0m).ToString("0.00", CultureInfo.InvariantCulture);
+            var orig = pt.OriginalPriceCents.HasValue ? (pt.OriginalPriceCents.Value / 100.0m).ToString("0.00", CultureInfo.InvariantCulture) : string.Empty;
+            sb.AppendLine($"{pt.RecordedDate:yyyy-MM-dd},{price},{orig},{SelectedItem.Currency}");
+        }
+
+        await File.WriteAllTextAsync(dlg.FileName, sb.ToString(), new UTF8Encoding(true));
+        UndoBannerText = $"Exported {_lastLoadedPrimaryHistory.Count} price points to CSV.";
+        IsUndoBannerVisible = true;
+    }
+
+    [RelayCommand]
+    private async Task ToggleMuteItemAsync(TrackedItem? item)
+    {
+        var target = item ?? SelectedItem;
+        if (target is null) return;
+
+        var oldMuted = target.IsMuted;
+        var newMuted = !oldMuted;
+        await _repo.SetItemMutedAsync(target.Id, newMuted);
+
+        PushUndo(
+            newMuted ? $"Muted alerts on \"{ShortTitle(target.Title)}\"" : $"Unmuted alerts on \"{ShortTitle(target.Title)}\"",
+            async () =>
+            {
+                await _repo.SetItemMutedAsync(target.Id, oldMuted);
+                await LoadAsync();
+            });
+
+        await LoadAsync();
+    }
+
+    [RelayCommand]
+    private void CancelRefreshAll()
+    {
+        _refreshAllCts?.Cancel();
     }
 
     partial void OnFilterOnSaleOnlyChanged(bool value)
@@ -566,7 +672,8 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
     private void OpenItemInBrowser(TrackedItem? item)
     {
         if (item is null || !Uri.TryCreate(item.Url, UriKind.Absolute, out _)) return;
-        Process.Start(new ProcessStartInfo(item.Url) { UseShellExecute = true });
+        var target = _affiliateLinks.DecorateOutboundUrl(item.Url);
+        Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
     }
 
     [RelayCommand]
@@ -666,10 +773,11 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
     {
         var previousSelectedId = SelectedItem?.Id;
 
-        var items = await _repo.GetAllItemsAsync();
-        var groups = await _repo.GetAllGroupsAsync();
-        var memberships = await _repo.GetAllGroupMembershipsAsync();
-        var settings = await _repo.GetSettingsAsync();
+        var snapshot = await _repo.GetDashboardSnapshotAsync();
+        var items = snapshot.Items;
+        var groups = snapshot.Groups;
+        var memberships = snapshot.Memberships;
+        var settings = snapshot.Settings;
         _cachedGroups = groups;
         _cachedGroupMemberships = memberships;
 
@@ -681,6 +789,7 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
             SelectedWidgetWidth = settings.WidgetWidth;
             SelectedWidgetHeight = settings.WidgetHeight;
             PermanentFullScreen = settings.PermanentFullScreen;
+            SelectedDisplayCurrency = settings.DisplayCurrency;
             SelectedRegion = settings.RegionCode;
             SelectedTheme = settings.Theme;
             HistoricalLowOnly = settings.HistoricalLowOnly;
@@ -713,7 +822,12 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
             RebuildSelectedItemGroupToggles(SelectedItem);
         }
 
-        await ReloadNotificationsAsync();
+        Notifications.Clear();
+        foreach (var n in snapshot.Notifications)
+        {
+            Notifications.Add(n);
+        }
+        UnreadCount = snapshot.UnreadCount;
     }
 
     [RelayCommand]
@@ -1000,21 +1114,39 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
     [RelayCommand]
     private async Task RefreshAllAsync()
     {
-        if (IsBusy || Items.Count == 0)
+        if (IsBusy || IsRefreshingAll || Items.Count == 0)
         {
             return;
         }
 
         StatusError = null;
-        IsBusy = true;
+        IsRefreshingAll = true;
+        RefreshProgressText = $"Checking 0/{Items.Count}...";
+        _refreshAllCts?.Dispose();
+        _refreshAllCts = new CancellationTokenSource();
+
+        var progress = new Progress<RefreshProgress>(p =>
+        {
+            RefreshProgressText = $"Checking {p.Completed}/{p.Total}...";
+        });
+
         try
         {
-            await _priceCheckService.CheckDueItemsAsync(forceAll: true, delayBetweenItems: TimeSpan.FromSeconds(2));
+            await _priceCheckService.CheckDueItemsAsync(
+                forceAll: true,
+                delayBetweenItems: TimeSpan.FromSeconds(1.5),
+                ct: _refreshAllCts.Token,
+                progress: progress);
+            await LoadAsync();
+        }
+        catch (OperationCanceledException)
+        {
             await LoadAsync();
         }
         finally
         {
-            IsBusy = false;
+            IsRefreshingAll = false;
+            RefreshProgressText = null;
         }
     }
 
@@ -1109,7 +1241,8 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
             return;
         }
 
-        Process.Start(new ProcessStartInfo(SelectedItem.Url) { UseShellExecute = true });
+        var target = _affiliateLinks.DecorateOutboundUrl(SelectedItem.Url);
+        Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
     }
 
     [RelayCommand]
@@ -1284,7 +1417,8 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
             && Uri.TryCreate(target, UriKind.Absolute, out var uri)
             && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps))
         {
-            Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true });
+            var finalUrl = _affiliateLinks.DecorateOutboundUrl(uri.AbsoluteUri);
+            Process.Start(new ProcessStartInfo(finalUrl) { UseShellExecute = true });
         }
     }
 
@@ -1675,8 +1809,9 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
         SelectedWidgetWidth = clampedW;
         SelectedWidgetHeight = clampedH;
 
-        var updated = new AppSettings(SelectedIntervalHours, SelectedTheme, HistoricalLowOnly, SelectedRegion, ManualBrowserCapture, SelectedMaxResults, SelectedSortOption, SelectedMinDropPercent, clampedW, clampedH, PermanentFullScreen);
+        var updated = new AppSettings(SelectedIntervalHours, SelectedTheme, HistoricalLowOnly, SelectedRegion, ManualBrowserCapture, SelectedMaxResults, SelectedSortOption, SelectedMinDropPercent, clampedW, clampedH, PermanentFullScreen, SelectedDisplayCurrency);
         await _repo.SaveSettingsAsync(updated);
+        RebuildSidebarCollections();
         _startupService.SetEnabled(StartWithWindows);
         ThemeChanged?.Invoke(SelectedTheme);
         if (PermanentFullScreen)
@@ -2174,11 +2309,12 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
 
         var sortedAll = SortItems(filtered).ToList();
 
-        // Full deduplicated sum of all unique items currently shown (never double-counts items in multiple groups/favourites)
-        var fullSumEurCents = sortedAll
+        // Full deduplicated sum of all unique items currently shown (in user's DisplayCurrency)
+        var currency = string.IsNullOrWhiteSpace(SelectedDisplayCurrency) ? "EUR" : SelectedDisplayCurrency;
+        var fullSumCents = sortedAll
             .Where(i => i.CurrentPriceCents.HasValue && i.CurrentPriceCents.Value > 0)
-            .Sum(i => CurrencyFormatter.ToApproxEurCents(i.CurrentPriceCents!.Value, i.Currency));
-        FormattedFullListTotal = CurrencyFormatter.FormatCents(fullSumEurCents, "EUR");
+            .Sum(i => CurrencyFormatter.ConvertCents(i.CurrentPriceCents!.Value, i.Currency, currency));
+        FormattedFullListTotal = CurrencyFormatter.FormatCents(fullSumCents, currency);
         FullListCountLabel = sortedAll.Count == 1 ? "Total (1 item)" : $"Total ({sortedAll.Count} items)";
 
         FavoriteItems.Clear();
@@ -2200,7 +2336,7 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
                 groupedItemIds.Add(gi.Id);
             }
             var expanded = _groupExpandedState.TryGetValue(group.Id, out var isExp) ? isExp : true;
-            SidebarGroups.Add(new SidebarGroupViewModel(group.Id, group.Name, groupItems, expanded));
+            SidebarGroups.Add(new SidebarGroupViewModel(group.Id, group.Name, groupItems, expanded, currency));
         }
         HasGroups = SidebarGroups.Count > 0;
 
@@ -2366,6 +2502,39 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
         PriceSeries = allSeries.ToArray();
         ChartSections = BuildTargetPriceSections(item.TargetPriceCents, item.Currency);
         SelectedPriceStats = PriceStatsCalculator.Compute(item, points);
+
+        _lastLoadedPrimaryHistory = points;
+        HistoryTableRows.Clear();
+        for (var i = points.Count - 1; i >= 0; i--)
+        {
+            var pt = points[i];
+            var changeText = "—";
+            var changeColor = "#9CA3AF";
+            if (i > 0)
+            {
+                var diff = pt.PriceCents - points[i - 1].PriceCents;
+                if (diff < 0)
+                {
+                    changeText = $"-{CurrencyFormatter.FormatCents(Math.Abs(diff), item.Currency)}";
+                    changeColor = "#10B981";
+                }
+                else if (diff > 0)
+                {
+                    changeText = $"+{CurrencyFormatter.FormatCents(diff, item.Currency)}";
+                    changeColor = "#F87171";
+                }
+                else
+                {
+                    changeText = "0";
+                }
+            }
+
+            HistoryTableRows.Add(new HistoryTableRow(
+                pt.RecordedDate.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture),
+                CurrencyFormatter.FormatCents(pt.PriceCents, item.Currency),
+                changeText,
+                changeColor));
+        }
 
         var labelPaint = new SolidColorPaint(new SKColor(156, 163, 175));
         var gridPaint = new SolidColorPaint(new SKColor(128, 128, 128, 40), 1);

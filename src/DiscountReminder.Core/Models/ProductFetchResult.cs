@@ -19,7 +19,8 @@ public sealed record ProductFetchResult(
     int? DiscountPercent,
     string Currency,
     FetchErrorKind ErrorKind,
-    string? ErrorMessage)
+    string? ErrorMessage,
+    string? Ean = null)
 {
     public static ProductFetchResult Success(
         string title,
@@ -27,9 +28,10 @@ public sealed record ProductFetchResult(
         int currentPriceCents,
         int? originalPriceCents = null,
         int? discountPercent = null,
-        string currency = "EUR") =>
-        new(true, title, imageUrl, currentPriceCents, originalPriceCents, discountPercent, currency, FetchErrorKind.None, null);
+        string currency = "EUR",
+        string? ean = null) =>
+        new(true, title, imageUrl, currentPriceCents, originalPriceCents, discountPercent, currency, FetchErrorKind.None, null, ean);
 
     public static ProductFetchResult Failure(FetchErrorKind errorKind, string errorMessage) =>
-        new(false, null, null, null, null, null, "EUR", errorKind, errorMessage);
+        new(false, null, null, null, null, null, "EUR", errorKind, errorMessage, null);
 }

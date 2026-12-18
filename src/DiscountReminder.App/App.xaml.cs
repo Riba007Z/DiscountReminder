@@ -7,6 +7,7 @@ using System.Windows;
 using DiscountReminder.App.Services;
 using DiscountReminder.App.ViewModels;
 using DiscountReminder.App.Views;
+using DiscountReminder.Core.Integrations;
 using DiscountReminder.Core.Models;
 using DiscountReminder.Core.Scraping;
 using DiscountReminder.Core.Services;
@@ -130,6 +131,16 @@ public partial class App : Application
         services.AddSingleton<StartupRegistrationService>();
         services.AddSingleton<GitHubUpdateService>();
         services.AddSingleton<LocalExtensionBridge>();
+        services.AddSingleton(_ =>
+        {
+            var cfgDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DiscountReminder");
+            return AffiliateLinkService.LoadFromFileOrDefault(Path.Combine(cfgDir, "affiliates.json"));
+        });
+        services.AddSingleton(sp =>
+        {
+            var cfgDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DiscountReminder");
+            return ProductFeedService.LoadFromFileOrDefault(sp.GetRequiredService<HttpClient>(), Path.Combine(cfgDir, "integrations.json"));
+        });
         services.AddSingleton<MainFlyoutViewModel>();
         services.AddSingleton<FlyoutWindow>();
     }

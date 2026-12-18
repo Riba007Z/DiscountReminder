@@ -368,8 +368,11 @@ public sealed class DiscountRepository
             ? parsedH
             : 560;
         var permanentFullScreen = dict.TryGetValue("permanent_fullscreen", out var pfs) && bool.TryParse(pfs, out var parsedPfs) && parsedPfs;
+        var displayCurrency = dict.TryGetValue("display_currency", out var dc) && !string.IsNullOrWhiteSpace(dc)
+            ? dc.Trim().ToUpperInvariant()
+            : "EUR";
 
-        return new AppSettings(interval, theme, historicalLowOnly, regionCode, manualBrowser, maxResults, sortOption, minDrop, widgetWidth, widgetHeight, permanentFullScreen);
+        return new AppSettings(interval, theme, historicalLowOnly, regionCode, manualBrowser, maxResults, sortOption, minDrop, widgetWidth, widgetHeight, permanentFullScreen, displayCurrency);
     }
 
     public async Task SaveWindowSizeAsync(int width, int height, CancellationToken ct = default)
@@ -409,6 +412,7 @@ public sealed class DiscountRepository
         await UpsertSettingAsync(conn, tx, "widget_width", Math.Clamp(settings.WidgetWidth, 680, 1800).ToString(CultureInfo.InvariantCulture), ct);
         await UpsertSettingAsync(conn, tx, "widget_height", Math.Clamp(settings.WidgetHeight, 460, 1200).ToString(CultureInfo.InvariantCulture), ct);
         await UpsertSettingAsync(conn, tx, "permanent_fullscreen", settings.PermanentFullScreen ? "true" : "false", ct);
+        await UpsertSettingAsync(conn, tx, "display_currency", string.IsNullOrWhiteSpace(settings.DisplayCurrency) ? "EUR" : settings.DisplayCurrency.Trim().ToUpperInvariant(), ct);
 
         await tx.CommitAsync(ct);
     }
@@ -483,6 +487,55 @@ public sealed class DiscountRepository
         cmd.Parameters.AddWithValue("$title", cleaned);
         cmd.Parameters.AddWithValue("$id", itemId);
         await cmd.ExecuteNonQueryAsync(ct);
+    }
+
+    public async Task SetItemMutedAsync(long itemId, bool isMuted, CancellationToken ct = default)
+    {
+        await using var conn = await OpenConnectionAsync(ct);
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = "UPDATE tracked_items SET is_muted = $muted WHERE id = $id;";
+        cmd.Parameters.AddWithValue("$muted", isMuted ? 1 : 0);
+        cmd.Parameters.AddWithValue("$id", itemId);
+        await cmd.ExecuteNonQueryAsync(ct);
+    }
+
+    public async Task SetItemEanAsync(long itemId, string? ean, CancellationToken ct = default)
+    {
+        var cleaned = string.IsNullOrWhiteSpace(ean) ? null : ean.Trim();
+        await using var conn = await OpenConnectionAsync(ct);
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = "UPDATE tracked_items SET ean = $ean WHERE id = $id;";
+        cmd.Parameters.AddWithValue("$ean", (object?)cleaned ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$id", itemId);
+        await cmd.ExecuteNonQueryAsync(ct);
+    }
+
+    public sealed record DashboardSnapshot(
+        IReadOnlyList<TrackedItem> Items,
+        IReadOnlyList<ItemGroup> Groups,
+        IReadOnlyDictionary<long, HashSet<long>> Memberships,
+        AppSettings Settings,
+        IReadOnlyList<DealNotification> Notifications,
+        int UnreadCount);
+
+    public async Task<DashboardSnapshot> GetDashboardSnapshotAsync(CancellationToken ct = default)
+    {
+        // Fast single-connection batch load to minimize SQLite open/pragma overhead on UI refreshes
+        var itemsTask = GetAllItemsAsync(ct);
+        var groupsTask = GetAllGroupsAsync(ct);
+        var membershipsTask = GetAllGroupMembershipsAsync(ct);
+        var settingsTask = GetSettingsAsync(ct);
+        var notificationsTask = GetNotificationsAsync(30, ct);
+        var unreadTask = GetUnreadNotificationCountAsync(ct);
+
+        await Task.WhenAll(itemsTask, groupsTask, membershipsTask, settingsTask, notificationsTask, unreadTask);
+        return new DashboardSnapshot(
+            await itemsTask,
+            await groupsTask,
+            await membershipsTask,
+            await settingsTask,
+            await notificationsTask,
+            await unreadTask);
     }
 
     public async Task SetItemGroupAsync(long itemId, long? groupId, CancellationToken ct = default)
@@ -773,6 +826,8 @@ public sealed class DiscountRepository
         int? targetPriceCents = null;
         var priority = 0;
         string? notes = null;
+        string? ean = null;
+        var isMuted = false;
 
         for (var i = 15; i < reader.FieldCount; i++)
         {
@@ -796,6 +851,14 @@ public sealed class DiscountRepository
             else if (string.Equals(col, "notes", StringComparison.OrdinalIgnoreCase) && !reader.IsDBNull(i))
             {
                 notes = reader.GetString(i);
+            }
+            else if (string.Equals(col, "ean", StringComparison.OrdinalIgnoreCase) && !reader.IsDBNull(i))
+            {
+                ean = reader.GetString(i);
+            }
+            else if (string.Equals(col, "is_muted", StringComparison.OrdinalIgnoreCase) && !reader.IsDBNull(i))
+            {
+                isMuted = reader.GetInt32(i) != 0;
             }
         }
 
@@ -822,6 +885,8 @@ public sealed class DiscountRepository
             GroupId: groupId,
             TargetPriceCents: targetPriceCents,
             Priority: priority,
-            Notes: notes);
+            Notes: notes,
+            Ean: ean,
+            IsMuted: isMuted);
     }
 }

@@ -129,6 +129,7 @@ public sealed class UniversalShopProvider : IShopProvider
         int? currentPriceCents = null;
         int? originalPriceCents = null;
         string currency = "EUR";
+        string? ean = null;
 
         // 1. JSON-LD (schema.org/Product)
         foreach (var script in doc.QuerySelectorAll("script[type='application/ld+json']"))
@@ -142,7 +143,7 @@ public sealed class UniversalShopProvider : IShopProvider
             try
             {
                 using var jsonDoc = JsonDocument.Parse(rawJson);
-                if (TryExtractFromJsonLd(jsonDoc.RootElement, ref title, ref imageUrl, ref currentPriceCents, ref originalPriceCents, ref currency))
+                if (TryExtractFromJsonLd(jsonDoc.RootElement, ref title, ref imageUrl, ref currentPriceCents, ref originalPriceCents, ref currency, ref ean))
                 {
                     if (currentPriceCents.HasValue && !string.IsNullOrWhiteSpace(title))
                     {
@@ -235,7 +236,8 @@ public sealed class UniversalShopProvider : IShopProvider
             currentPriceCents: currentPriceCents.Value,
             originalPriceCents: originalPriceCents,
             discountPercent: discountPercent,
-            currency: currency);
+            currency: currency,
+            ean: ean);
     }
 
     private static bool TryExtractFromJsonLd(
@@ -244,14 +246,15 @@ public sealed class UniversalShopProvider : IShopProvider
         ref string? imageUrl,
         ref int? currentPriceCents,
         ref int? originalPriceCents,
-        ref string currency)
+        ref string currency,
+        ref string? ean)
     {
         if (element.ValueKind == JsonValueKind.Array)
         {
             var foundAny = false;
             foreach (var item in element.EnumerateArray())
             {
-                if (TryExtractFromJsonLd(item, ref title, ref imageUrl, ref currentPriceCents, ref originalPriceCents, ref currency))
+                if (TryExtractFromJsonLd(item, ref title, ref imageUrl, ref currentPriceCents, ref originalPriceCents, ref currency, ref ean))
                 {
                     foundAny = true;
                 }
@@ -266,7 +269,7 @@ public sealed class UniversalShopProvider : IShopProvider
 
         if (element.TryGetProperty("@graph", out var graph))
         {
-            return TryExtractFromJsonLd(graph, ref title, ref imageUrl, ref currentPriceCents, ref originalPriceCents, ref currency);
+            return TryExtractFromJsonLd(graph, ref title, ref imageUrl, ref currentPriceCents, ref originalPriceCents, ref currency, ref ean);
         }
 
         if (!IsSchemaType(element, "Product") && !IsSchemaType(element, "ProductGroup"))
@@ -284,6 +287,23 @@ public sealed class UniversalShopProvider : IShopProvider
             imageUrl = ExtractImageUrl(imgProp);
         }
 
+        if (string.IsNullOrWhiteSpace(ean))
+        {
+            foreach (var gtinKey in new[] { "gtin13", "gtin", "ean", "gtin14", "gtin12" })
+            {
+                if (element.TryGetProperty(gtinKey, out var gtinProp))
+                {
+                    var rawGtin = gtinProp.ValueKind == JsonValueKind.String ? gtinProp.GetString() : gtinProp.ToString();
+                    var digits = new string((rawGtin ?? string.Empty).Where(char.IsDigit).ToArray());
+                    if (digits.Length is >= 8 and <= 14)
+                    {
+                        ean = digits;
+                        break;
+                    }
+                }
+            }
+        }
+
         if (element.TryGetProperty("offers", out var offersProp))
         {
             ExtractOfferPrice(offersProp, ref currentPriceCents, ref originalPriceCents, ref currency);
@@ -291,7 +311,7 @@ public sealed class UniversalShopProvider : IShopProvider
 
         if (!currentPriceCents.HasValue && element.TryGetProperty("hasVariant", out var variantsProp))
         {
-            TryExtractFromJsonLd(variantsProp, ref title, ref imageUrl, ref currentPriceCents, ref originalPriceCents, ref currency);
+            TryExtractFromJsonLd(variantsProp, ref title, ref imageUrl, ref currentPriceCents, ref originalPriceCents, ref currency, ref ean);
         }
 
         return true;

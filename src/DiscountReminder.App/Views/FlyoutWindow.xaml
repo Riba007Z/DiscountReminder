@@ -25,6 +25,7 @@
     <ui:FluentWindow.Resources>
         <conv:CentsToEurConverter x:Key="CentsToEur" />
         <conv:BoolToVisibilityConverter x:Key="BoolToVis" />
+        <conv:ThumbnailImageConverter x:Key="ThumbImg" />
 
         <DataTemplate x:Key="WishlistItemCardTemplate">
             <Button Command="{Binding DataContext.SelectItemCommand, RelativeSource={RelativeSource AncestorType=Window}}"
@@ -49,6 +50,9 @@
                                   CommandParameter="{Binding}" />
                         <MenuItem Header="Favourite / Unfavourite"
                                   Command="{Binding PlacementTarget.Tag.ToggleFavoriteCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                  CommandParameter="{Binding}" />
+                        <MenuItem Header="Mute / Unmute Alerts"
+                                  Command="{Binding PlacementTarget.Tag.ToggleMuteItemCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                   CommandParameter="{Binding}" />
                         <MenuItem Header="Refresh Price Now"
                                   Command="{Binding PlacementTarget.Tag.RefreshItemCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
@@ -78,7 +82,7 @@
                                 Background="White"
                                 Padding="2"
                                 VerticalAlignment="Center">
-                            <Image Source="{Binding ImageUrl}" Stretch="Uniform" />
+                            <Image Source="{Binding ImageUrl, Converter={StaticResource ThumbImg}, ConverterParameter=96}" Stretch="Uniform" />
                         </Border>
 
                         <StackPanel Grid.Column="1" Margin="7,0,4,0" VerticalAlignment="Center">
@@ -224,6 +228,29 @@
                                Visibility="{Binding CanUndo, Converter={StaticResource BoolToVis}}">
                         <ui:SymbolIcon Symbol="ArrowUndo24" FontSize="16" />
                     </ui:Button>
+
+                    <!-- Live Refresh-All Progress + Cancel -->
+                    <Border Visibility="{Binding IsRefreshingAll, Converter={StaticResource BoolToVis}}"
+                            Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                            BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                            BorderThickness="1"
+                            CornerRadius="8"
+                            Padding="8,3"
+                            Margin="0,0,6,0"
+                            VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <ui:ProgressRing Width="13" Height="13" IsIndeterminate="True" Margin="0,0,6,0" />
+                            <TextBlock Text="{Binding RefreshProgressText}" FontSize="11" VerticalAlignment="Center" Margin="0,0,6,0" />
+                            <Button Command="{Binding CancelRefreshAllCommand}"
+                                    ToolTip="Cancel refresh"
+                                    Background="Transparent"
+                                    BorderThickness="0"
+                                    Padding="2,0"
+                                    Cursor="Hand">
+                                <TextBlock Text="×" FontSize="12" Opacity="0.7" />
+                            </Button>
+                        </StackPanel>
+                    </Border>
 
                     <ui:Button Command="{Binding RefreshAllCommand}"
                                ToolTip="Refresh all tracked items"
@@ -903,7 +930,7 @@
                                                                     </Grid.ColumnDefinitions>
 
                                                                     <Border Grid.Column="0" Width="32" Height="32" CornerRadius="5" Background="White" Padding="2">
-                                                                        <Image Source="{Binding ImageUrl}" Stretch="Uniform" />
+                                                                        <Image Source="{Binding ImageUrl, Converter={StaticResource ThumbImg}, ConverterParameter=96}" Stretch="Uniform" />
                                                                     </Border>
 
                                                                     <StackPanel Grid.Column="1" Margin="8,0,8,0" VerticalAlignment="Center">
@@ -1048,7 +1075,7 @@
                                                                         </Grid.ColumnDefinitions>
 
                                                                         <Border Grid.Column="0" Width="32" Height="32" CornerRadius="5" Background="White" Padding="2">
-                                                                            <Image Source="{Binding ImageUrl}" Stretch="Uniform" />
+                                                                            <Image Source="{Binding ImageUrl, Converter={StaticResource ThumbImg}, ConverterParameter=96}" Stretch="Uniform" />
                                                                         </Border>
 
                                                                         <StackPanel Grid.Column="1" Margin="8,0,8,0" VerticalAlignment="Center">
@@ -1143,7 +1170,7 @@
                                             Background="White"
                                             Padding="4"
                                             VerticalAlignment="Top">
-                                        <Image Source="{Binding SelectedItem.ImageUrl}" Stretch="Uniform" />
+                                        <Image Source="{Binding SelectedItem.ImageUrl, Converter={StaticResource ThumbImg}, ConverterParameter=180}" Stretch="Uniform" />
                                     </Border>
 
                                     <StackPanel Grid.Column="1" Margin="12,0,0,0">
@@ -1386,6 +1413,26 @@
                                             <ui:SymbolIcon Symbol="Folder24" FontSize="13" Margin="0,0,4,0" />
                                             <TextBlock Text="Groups" FontSize="11.5" />
                                         </StackPanel>
+                                    </ui:Button>
+
+                                    <ui:Button Command="{Binding ToggleMuteItemCommand}"
+                                               Appearance="Secondary"
+                                               Padding="9,5"
+                                               Margin="0,0,6,4"
+                                               ToolTip="Mute / unmute price-drop alerts for this item">
+                                        <ui:SymbolIcon FontSize="13">
+                                            <ui:SymbolIcon.Style>
+                                                <Style TargetType="ui:SymbolIcon">
+                                                    <Setter Property="Symbol" Value="Alert24" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding SelectedItem.IsMuted}" Value="True">
+                                                            <Setter Property="Symbol" Value="AlertOff24" />
+                                                            <Setter Property="Foreground" Value="#F97316" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </ui:SymbolIcon.Style>
+                                        </ui:SymbolIcon>
                                     </ui:Button>
 
                                     <ui:Button Command="{Binding RemoveSelectedCommand}"
@@ -1639,6 +1686,7 @@
                                                     Sections="{Binding ChartSections}"
                                                     XAxes="{Binding XAxes}"
                                                     YAxes="{Binding YAxes}"
+                                                    AnimationsSpeed="00:00:00.200"
                                                     PreviewMouseLeftButtonDown="PriceChart_PreviewMouseLeftButtonDown"
                                                     PreviewMouseMove="PriceChart_PreviewMouseMove"
                                                     PreviewMouseLeftButtonUp="PriceChart_PreviewMouseLeftButtonUp"
@@ -1695,6 +1743,64 @@
                                            Opacity="0.6"
                                            Margin="0,4,0,0"
                                            Visibility="{Binding HasMultipleHistoryPoints, Converter={StaticResource BoolToVis}, ConverterParameter=Invert}" />
+
+                                <!-- Collapsible Daily Price History Table + CSV Export -->
+                                <Grid Margin="0,8,0,0">
+                                    <Button Command="{Binding ToggleHistoryTableCommand}"
+                                            HorizontalAlignment="Left"
+                                            Background="Transparent"
+                                            BorderThickness="0"
+                                            Padding="0,2"
+                                            Cursor="Hand">
+                                        <TextBlock FontSize="11.5" Opacity="0.7" FontWeight="SemiBold">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Text" Value="▸ Show Daily History Log" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsHistoryTableExpanded}" Value="True">
+                                                            <Setter Property="Text" Value="▾ Hide Daily History Log" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </Button>
+
+                                    <ui:Button Content="Export History CSV"
+                                               Command="{Binding ExportSelectedHistoryCsvCommand}"
+                                               HorizontalAlignment="Right"
+                                               Appearance="Transparent"
+                                               FontSize="11"
+                                               Padding="6,2"
+                                               Visibility="{Binding IsHistoryTableExpanded, Converter={StaticResource BoolToVis}}" />
+                                </Grid>
+
+                                <Border Margin="0,6,0,0"
+                                        CornerRadius="8"
+                                        Padding="8,6"
+                                        Background="{DynamicResource ApplicationBackgroundBrush}"
+                                        BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                                        BorderThickness="1"
+                                        Visibility="{Binding IsHistoryTableExpanded, Converter={StaticResource BoolToVis}}">
+                                    <ScrollViewer MaxHeight="145" VerticalScrollBarVisibility="Auto">
+                                        <ItemsControl ItemsSource="{Binding HistoryTableRows}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Grid Margin="0,2">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="95" />
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="Auto" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <TextBlock Grid.Column="0" Text="{Binding DateText}" FontSize="11" Opacity="0.65" />
+                                                        <TextBlock Grid.Column="1" Text="{Binding PriceText}" FontSize="11.5" FontWeight="SemiBold" />
+                                                        <TextBlock Grid.Column="2" Text="{Binding ChangeText}" FontSize="11" FontWeight="SemiBold" Foreground="{Binding ChangeColorHex}" />
+                                                    </Grid>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </ScrollViewer>
+                                </Border>
                             </StackPanel>
                         </Border>
                     </StackPanel>
@@ -2071,6 +2177,11 @@
                               SelectedItem="{Binding SelectedRegion}"
                               Margin="0,0,0,10" />
 
+                    <TextBlock Text="Display currency (totals &amp; sums)" FontSize="12" Opacity="0.75" Margin="0,0,0,4" />
+                    <ComboBox ItemsSource="{Binding AvailableDisplayCurrencies}"
+                              SelectedItem="{Binding SelectedDisplayCurrency}"
+                              Margin="0,0,0,10" />
+
                     <TextBlock Text="Theme" FontSize="12" Opacity="0.75" Margin="0,0,0,4" />
                     <ComboBox ItemsSource="{Binding AvailableThemes}"
                               SelectedItem="{Binding SelectedTheme}"
@@ -2226,6 +2337,17 @@
                                            Margin="0,5,0,0"
                                            Visibility="{Binding UpdateStatusText, Converter={StaticResource BoolToVis}}" />
                             </StackPanel>
+                        </Border>
+
+                        <!-- About & Affiliate Disclosure -->
+                        <Border BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
+                                BorderThickness="0,1,0,0"
+                                Margin="0,10,0,0"
+                                Padding="0,8,0,0">
+                            <TextBlock Text="DiscountReminder stores all data locally on your PC. Some outbound store links may use partner affiliate tags at no extra cost to you."
+                                       FontSize="10.5"
+                                       Opacity="0.55"
+                                       TextWrapping="Wrap" />
                         </Border>
                     </StackPanel>
                 </ScrollViewer>

@@ -18,32 +18,45 @@ public sealed record GraphLegendEntry(
     string LatestPriceText,
     bool IsRemovable);
 
+public sealed record HistoryTableRow(
+    string DateText,
+    string PriceText,
+    string ChangeText,
+    string ChangeColorHex);
+
 public sealed partial class SidebarGroupViewModel : ObservableObject
 {
-    public SidebarGroupViewModel(long groupId, string name, IEnumerable<TrackedItem> items, bool isExpanded = true)
+    public SidebarGroupViewModel(
+        long groupId,
+        string name,
+        IEnumerable<TrackedItem> items,
+        bool isExpanded = true,
+        string displayCurrency = "EUR")
     {
         GroupId = groupId;
         Name = name;
         IsExpanded = isExpanded;
-        var sumEurCents = 0;
+        DisplayCurrency = string.IsNullOrWhiteSpace(displayCurrency) ? "EUR" : displayCurrency;
+        var sumCents = 0;
         foreach (var item in items)
         {
             Items.Add(item);
             if (item.CurrentPriceCents.HasValue && item.CurrentPriceCents.Value > 0)
             {
-                sumEurCents += CurrencyFormatter.ToApproxEurCents(item.CurrentPriceCents.Value, item.Currency);
+                sumCents += CurrencyFormatter.ConvertCents(item.CurrentPriceCents.Value, item.Currency, DisplayCurrency);
             }
         }
-        TotalPriceEurCents = sumEurCents;
+        TotalPriceCents = sumCents;
     }
 
     public long GroupId { get; }
     public string Name { get; }
+    public string DisplayCurrency { get; }
     public ObservableCollection<TrackedItem> Items { get; } = [];
     public int ItemCount => Items.Count;
-    public int TotalPriceEurCents { get; }
-    public bool HasTotalPrice => TotalPriceEurCents > 0;
-    public string FormattedTotalPrice => CurrencyFormatter.FormatCents(TotalPriceEurCents, "EUR");
+    public int TotalPriceCents { get; }
+    public bool HasTotalPrice => TotalPriceCents > 0;
+    public string FormattedTotalPrice => CurrencyFormatter.FormatCents(TotalPriceCents, DisplayCurrency);
 
     [ObservableProperty]
     private bool _isExpanded;

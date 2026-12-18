@@ -122,6 +122,8 @@ public static class DatabaseInitializer
         EnsureColumnExists(connection, "tracked_items", "target_price_cents", "INTEGER NULL");
         EnsureColumnExists(connection, "tracked_items", "priority", "INTEGER NOT NULL DEFAULT 0");
         EnsureColumnExists(connection, "tracked_items", "notes", "TEXT NULL");
+        EnsureColumnExists(connection, "tracked_items", "ean", "TEXT NULL");
+        EnsureColumnExists(connection, "tracked_items", "is_muted", "INTEGER NOT NULL DEFAULT 0");
 
         // Migrate any legacy single group_id assignments into many-to-many item_group_memberships
         using var migrate = connection.CreateCommand();

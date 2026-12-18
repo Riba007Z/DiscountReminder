@@ -10,6 +10,8 @@ public sealed record AddItemResult(
     TrackedItem? Item,
     string? ErrorMessage);
 
+public sealed record RefreshProgress(int Completed, int Total, string CurrentTitle);
+
 public sealed class PriceCheckService
 {
     private readonly DiscountRepository _repo;
@@ -117,9 +119,13 @@ public sealed class PriceCheckService
             Category: category);
 
         var id = await _repo.InsertItemAsync(newItem, ct);
+        if (!string.IsNullOrWhiteSpace(fetched.Ean))
+        {
+            await _repo.SetItemEanAsync(id, fetched.Ean, ct);
+        }
         await _repo.UpsertDailyPriceAsync(id, localDate, fetched.CurrentPriceCents.Value, fetched.OriginalPriceCents, nowUtc, ct);
 
-        var saved = newItem with { Id = id };
+        var saved = newItem with { Id = id, Ean = fetched.Ean };
         StateChanged?.Invoke();
         return new AddItemResult(true, false, saved, null);
     }
@@ -270,7 +276,7 @@ public sealed class PriceCheckService
 
         await _repo.UpsertDailyPriceAsync(item.Id, localDate, newPrice, fetched.OriginalPriceCents, nowUtc, ct);
 
-        if (alertKind.HasValue)
+        if (alertKind.HasValue && !item.IsMuted)
         {
             await _repo.InsertNotificationAsync(
                 item.Id,
@@ -556,7 +562,7 @@ public sealed class PriceCheckService
         await _repo.UpsertDailyPriceAsync(item.Id, localDate, newPrice, fetched.OriginalPriceCents, nowUtc, ct);
         await RefreshItemSourcesAsync(item.Id, nowUtc, localDate, ct);
 
-        if (alertKind.HasValue)
+        if (alertKind.HasValue && !item.IsMuted)
         {
             await _repo.InsertNotificationAsync(
                 item.Id,
@@ -587,7 +593,11 @@ public sealed class PriceCheckService
         return true;
     }
 
-    public async Task CheckDueItemsAsync(bool forceAll, TimeSpan? delayBetweenItems = null, CancellationToken ct = default)
+    public async Task CheckDueItemsAsync(
+        bool forceAll,
+        TimeSpan? delayBetweenItems = null,
+        CancellationToken ct = default,
+        IProgress<RefreshProgress>? progress = null)
     {
         var items = await _repo.GetAllItemsAsync(ct);
         if (items.Count == 0)
@@ -603,20 +613,50 @@ public sealed class PriceCheckService
             ? items
             : items.Where(i => !i.LastCheckedUtc.HasValue || (nowUtc - i.LastCheckedUtc.Value) >= interval).ToList();
 
-        for (var i = 0; i < dueItems.Count; i++)
-        {
-            ct.ThrowIfCancellationRequested();
-            await CheckItemAsync(dueItems[i].Id, ct);
+        if (dueItems.Count == 0) return;
 
-            if (i < dueItems.Count - 1)
+        var total = dueItems.Count;
+        var completed = 0;
+
+        // Group by store host so different shops refresh in parallel (up to 3x faster),
+        // while keeping polite spacing between requests to the same shop.
+        var hostGroups = dueItems
+            .GroupBy(i => i.ShopId, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        using var concurrency = new SemaphoreSlim(3, 3);
+        var groupTasks = hostGroups.Select(async group =>
+        {
+            await concurrency.WaitAsync(ct);
+            try
             {
-                var delay = delayBetweenItems ?? TimeSpan.FromSeconds(Random.Shared.Next(3, 7));
-                if (delay > TimeSpan.Zero)
+                var list = group.ToList();
+                for (var i = 0; i < list.Count; i++)
                 {
-                    await Task.Delay(delay, ct);
+                    ct.ThrowIfCancellationRequested();
+                    var current = list[i];
+                    progress?.Report(new RefreshProgress(Volatile.Read(ref completed), total, current.Title));
+                    await CheckItemAsync(current.Id, ct);
+                    var done = Interlocked.Increment(ref completed);
+                    progress?.Report(new RefreshProgress(done, total, current.Title));
+
+                    if (i < list.Count - 1)
+                    {
+                        var delay = delayBetweenItems ?? TimeSpan.FromSeconds(Random.Shared.Next(2, 5));
+                        if (delay > TimeSpan.Zero)
+                        {
+                            await Task.Delay(delay, ct);
+                        }
+                    }
                 }
             }
-        }
+            finally
+            {
+                concurrency.Release();
+            }
+        });
+
+        await Task.WhenAll(groupTasks);
     }
 
     public static bool MeetsMinDropThreshold(int previousPriceCents, int newPriceCents, int minDropPercent)

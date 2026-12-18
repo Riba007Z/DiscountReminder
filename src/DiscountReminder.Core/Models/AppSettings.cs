@@ -18,7 +18,8 @@ public sealed record AppSettings(
     int MinDropPercent = 0,
     int WidgetWidth = 820,
     int WidgetHeight = 560,
-    bool PermanentFullScreen = false)
+    bool PermanentFullScreen = false,
+    string DisplayCurrency = "EUR")
 {
-    public static AppSettings Default => new(24, AppThemePreference.System, false, "Auto", false, 5, WishlistSortOption.RecentlyAdded, 0, 820, 560, false);
+    public static AppSettings Default => new(24, AppThemePreference.System, false, "Auto", false, 5, WishlistSortOption.RecentlyAdded, 0, 820, 560, false, "EUR");
 }
