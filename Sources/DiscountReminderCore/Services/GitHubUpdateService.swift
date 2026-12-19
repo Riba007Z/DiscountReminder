@@ -6,32 +6,69 @@ public struct UpdateCheckResult: Sendable {
     public let releaseURL: String
     public let downloadURL: String?
     public let assetFileName: String?
+    public let publishedAt: Date?
 
     public init(
         isUpdateAvailable: Bool,
         latestTag: String,
         releaseURL: String,
         downloadURL: String? = nil,
-        assetFileName: String? = nil
+        assetFileName: String? = nil,
+        publishedAt: Date? = nil
     ) {
         self.isUpdateAvailable = isUpdateAvailable
         self.latestTag = latestTag
         self.releaseURL = releaseURL
         self.downloadURL = downloadURL
         self.assetFileName = assetFileName
+        self.publishedAt = publishedAt
     }
 }
 
 public final class GitHubUpdateService: @unchecked Sendable {
-    private static let latestReleaseAPI = URL(string: "https://api.github.com/repos/Riba007Z/DiscountReminder/releases/latest")!
-    private let session: URLSession
+    private static let defaultReleaseAPIs: [URL] = [
+        URL(string: "https://api.github.com/repos/po6431/DiscountReminder/releases/latest")!,
+        URL(string: "https://api.github.com/repos/Riba007Z/DiscountReminder/releases/latest")!
+    ]
 
-    public init(session: URLSession = .shared) {
+    private let session: URLSession
+    private let releaseAPIs: [URL]
+
+    public init(session: URLSession = .shared, releaseAPIs: [URL]? = nil) {
         self.session = session
+        self.releaseAPIs = releaseAPIs ?? Self.defaultReleaseAPIs
     }
 
     public func checkForUpdate(currentVersion: String) async -> UpdateCheckResult? {
-        var req = URLRequest(url: Self.latestReleaseAPI, timeoutInterval: 8)
+        for apiURL in releaseAPIs {
+            var req = URLRequest(url: apiURL, timeoutInterval: 8)
+            req.setValue("DiscountReminder-macOS", forHTTPHeaderField: "User-Agent")
+            req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+
+            do {
+                let (data, response) = try await session.data(for: req)
+                if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
+                    continue
+                }
+                if let parsed = Self.parseLatestReleaseJSON(data, currentVersion: currentVersion) {
+                    return parsed
+                }
+            } catch {
+                continue
+            }
+        }
+        return nil
+    }
+
+    /// Checks whether a newer commit exists on the fork's `apple` branch compared to `localCommit`.
+    public func checkLatestBranchCommit(
+        repo: String = "po6431/DiscountReminder",
+        branch: String = "apple"
+    ) async -> (sha: String, message: String, htmlURL: String)? {
+        guard let url = URL(string: "https://api.github.com/repos/\(repo)/commits/\(branch)") else {
+            return nil
+        }
+        var req = URLRequest(url: url, timeoutInterval: 8)
         req.setValue("DiscountReminder-macOS", forHTTPHeaderField: "User-Agent")
         req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
 
@@ -40,36 +77,121 @@ public final class GitHubUpdateService: @unchecked Sendable {
             if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
                 return nil
             }
-            return Self.parseLatestReleaseJSON(data, currentVersion: currentVersion)
+            guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let sha = root["sha"] as? String,
+                  let htmlURL = root["html_url"] as? String else {
+                return nil
+            }
+            let commitDict = root["commit"] as? [String: Any]
+            let fullMsg = (commitDict?["message"] as? String) ?? ""
+            let firstLine = fullMsg.split(separator: "\n", maxSplits: 1).first.map(String.init) ?? ""
+            return (sha: sha, message: firstLine, htmlURL: htmlURL)
         } catch {
             return nil
         }
+    }
+
+    /// Downloads a release asset (.zip or .dmg) to a temporary file URL with progress callbacks (0.0...1.0).
+    public func downloadAsset(
+        from urlString: String,
+        suggestedFileName: String?,
+        onProgress: @escaping @Sendable (Double) -> Void
+    ) async throws -> URL {
+        guard let url = URL(string: urlString) else {
+            throw NSError(domain: "GitHubUpdateService", code: 1, userInfo: [NSLocalizedDescriptionKey: "Invalid download URL."])
+        }
+
+        var req = URLRequest(url: url, timeoutInterval: 180)
+        req.setValue("DiscountReminder-macOS", forHTTPHeaderField: "User-Agent")
+
+        let (bytes, response) = try await session.bytes(for: req)
+        if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
+            throw NSError(
+                domain: "GitHubUpdateService",
+                code: http.statusCode,
+                userInfo: [NSLocalizedDescriptionKey: "Download failed with HTTP \(http.statusCode)."]
+            )
+        }
+
+        let expectedLength = response.expectedContentLength
+        let fileName = (suggestedFileName?.isEmpty == false) ? suggestedFileName! : url.lastPathComponent
+        let destDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("DiscountReminderUpdate-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: destDir, withIntermediateDirectories: true)
+        let destURL = destDir.appendingPathComponent(fileName.isEmpty ? "DiscountReminder-macOS.zip" : fileName)
+
+        FileManager.default.createFile(atPath: destURL.path, contents: nil)
+        let handle = try FileHandle(forWritingTo: destURL)
+        defer { try? handle.close() }
+
+        var buffer = Data()
+        buffer.reserveCapacity(65536)
+        var received: Int64 = 0
+        var lastReported: Double = -1
+
+        for try await byte in bytes {
+            buffer.append(byte)
+            received += 1
+            if buffer.count >= 65536 {
+                try handle.write(contentsOf: buffer)
+                buffer.removeAll(keepingCapacity: true)
+                if expectedLength > 0 {
+                    let progress = min(1.0, Double(received) / Double(expectedLength))
+                    if progress - lastReported >= 0.02 {
+                        lastReported = progress
+                        onProgress(progress)
+                    }
+                }
+            }
+        }
+        if !buffer.isEmpty {
+            try handle.write(contentsOf: buffer)
+        }
+        onProgress(1.0)
+        return destURL
     }
 
     public static func parseLatestReleaseJSON(_ data: Data, currentVersion: String) -> UpdateCheckResult? {
         guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let tag = (root["tag_name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
               let htmlURL = (root["html_url"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !tag.isEmpty, !htmlURL.isEmpty,
-              let latest = parseVersionTuple(tag),
-              let current = parseVersionTuple(currentVersion) else {
+              !tag.isEmpty, !htmlURL.isEmpty else {
             return nil
         }
 
-        let isNewer = latest > current
+        var isNewer = false
+        if let latest = parseVersionTuple(tag), let current = parseVersionTuple(currentVersion) {
+            isNewer = latest > current
+        }
+
         var downloadURL: String?
         var assetName: String?
         if let assets = root["assets"] as? [[String: Any]] {
+            // Prefer .zip for fastest extraction & replacement, fallback to .dmg
+            var dmgFallback: (name: String, dl: String)?
             for asset in assets {
                 guard let name = asset["name"] as? String,
                       let dl = asset["browser_download_url"] as? String else { continue }
                 let lower = name.lowercased()
-                if lower.hasSuffix(".dmg") || (lower.contains("macos") && lower.hasSuffix(".zip")) {
+                if lower.contains("macos") && lower.hasSuffix(".zip") {
                     downloadURL = dl
                     assetName = name
                     break
+                } else if lower.hasSuffix(".dmg") && dmgFallback == nil {
+                    dmgFallback = (name, dl)
                 }
             }
+            if downloadURL == nil, let fallback = dmgFallback {
+                downloadURL = fallback.dl
+                assetName = fallback.name
+            }
+        }
+
+        let publishedAt: Date?
+        if let pubStr = root["published_at"] as? String {
+            publishedAt = DateFormatting.date(fromISO8601: pubStr)
+        } else {
+            publishedAt = nil
         }
 
         return UpdateCheckResult(
@@ -77,7 +199,8 @@ public final class GitHubUpdateService: @unchecked Sendable {
             latestTag: tag,
             releaseURL: htmlURL,
             downloadURL: downloadURL,
-            assetFileName: assetName
+            assetFileName: assetName,
+            publishedAt: publishedAt
         )
     }
 

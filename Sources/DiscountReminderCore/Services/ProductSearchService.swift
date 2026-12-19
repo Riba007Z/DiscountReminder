@@ -1014,7 +1014,8 @@ public final class ProductSearchService: @unchecked Sendable {
                 ?? extractAttribute("title", from: attrs).map { HtmlEntityDecoder.decode($0).trimmingCharacters(in: .whitespacesAndNewlines) }
                 ?? HtmlEntityDecoder.stripTags(String(cardHtml[innerRange]))
 
-            guard let title = titleCandidate, title.count >= 4 else { continue }
+            let title = titleCandidate
+            guard title.count >= 4 else { continue }
 
             let plainText = HtmlEntityDecoder.stripTags(cardHtml)
             guard let priceCents = extractEmbeddedPriceCents(in: plainText) else { continue }

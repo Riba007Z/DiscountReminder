@@ -121,6 +121,9 @@ public final class DashboardViewModel: ObservableObject {
     @Published public var statusMessage: String?
     @Published public var statusIsError: Bool = false
     @Published public var updateInfo: UpdateCheckResult?
+    @Published public var isDownloadingUpdate: Bool = false
+    @Published public var updateDownloadProgress: Double = 0
+    @Published public var updateStatusText: String?
     @Published public var lastDeletedItem: TrackedItem?
     @Published public var lastDeletedHistory: [PricePoint] = []
     @Published public var lastDeletedGroups: Set<Int64> = []
@@ -1167,15 +1170,89 @@ public final class DashboardViewModel: ObservableObject {
         showStatus(label)
     }
 
+    private static let lastReleaseDateKey = "dr_last_installed_release_ts"
+
     public func checkForUpdates(silent: Bool = false) async {
-        let info = await updateService.checkForUpdate(currentVersion: Self.appVersion)
-        if let info, info.isUpdateAvailable {
-            updateInfo = info
-            if !silent {
-                showStatus("Update available: \(info.latestTag)")
+        if !silent {
+            updateStatusText = "Checking GitHub Releases…"
+        }
+
+        if let info = await updateService.checkForUpdate(currentVersion: Self.appVersion) {
+            let storedTs = UserDefaults.standard.double(forKey: Self.lastReleaseDateKey)
+            let isRollingNewer: Bool
+            if info.latestTag == "macos-latest", let pub = info.publishedAt {
+                let bundleDate = (try? FileManager.default.attributesOfItem(atPath: Bundle.main.bundleURL.path)[.modificationDate] as? Date) ?? .distantPast
+                let baseline = storedTs > 0 ? Date(timeIntervalSince1970: storedTs) : bundleDate
+                isRollingNewer = pub.timeIntervalSince(baseline) > 30
+            } else {
+                isRollingNewer = false
             }
-        } else if !silent {
-            showStatus("You're on the latest version (v\(Self.appVersion))")
+
+            if info.isUpdateAvailable || isRollingNewer {
+                let effective = UpdateCheckResult(
+                    isUpdateAvailable: true,
+                    latestTag: info.latestTag,
+                    releaseURL: info.releaseURL,
+                    downloadURL: info.downloadURL,
+                    assetFileName: info.assetFileName,
+                    publishedAt: info.publishedAt
+                )
+                updateInfo = effective
+                updateStatusText = "Update ready: \(info.latestTag)"
+                if !silent {
+                    showStatus("Update available: \(info.latestTag)")
+                }
+                return
+            } else {
+                updateStatusText = "Up to date (v\(Self.appVersion))"
+                if !silent {
+                    showStatus("You're on the latest version (v\(Self.appVersion))")
+                }
+                return
+            }
+        }
+
+        if !silent {
+            if let latest = await updateService.checkLatestBranchCommit() {
+                updateStatusText = "Latest commit: \(String(latest.sha.prefix(7))) — \(latest.message)"
+                showStatus("No prebuilt release yet. Latest commit: \(String(latest.sha.prefix(7)))")
+            } else {
+                updateStatusText = "Could not reach GitHub Releases."
+                showStatus("Could not check for updates right now.", isError: true)
+            }
+        }
+    }
+
+    public func installAvailableUpdate(_ info: UpdateCheckResult) {
+        guard !isDownloadingUpdate, let downloadURL = info.downloadURL else { return }
+        isDownloadingUpdate = true
+        updateDownloadProgress = 0
+        updateStatusText = "Downloading \(info.latestTag)…"
+        AppLogger.info("Starting update download from \(downloadURL)")
+
+        let updater = updateService
+        let weakBox = WeakDashboardBox(self)
+        Task {
+            do {
+                let archiveURL = try await updater.downloadAsset(
+                    from: downloadURL,
+                    suggestedFileName: info.assetFileName
+                ) { progress in
+                    Task { @MainActor in
+                        weakBox.value?.updateDownloadProgress = progress
+                    }
+                }
+                if let pub = info.publishedAt {
+                    UserDefaults.standard.set(pub.timeIntervalSince1970, forKey: Self.lastReleaseDateKey)
+                }
+                weakBox.value?.updateStatusText = "Installing and relaunching…"
+                try MacAutoUpdater.installArchiveAndRelaunch(archiveURL: archiveURL)
+            } catch {
+                AppLogger.error("Update failed: \(error.localizedDescription)")
+                weakBox.value?.isDownloadingUpdate = false
+                weakBox.value?.updateStatusText = "Update failed: \(error.localizedDescription)"
+                weakBox.value?.showStatus("Update failed: \(error.localizedDescription)", isError: true)
+            }
         }
     }
 

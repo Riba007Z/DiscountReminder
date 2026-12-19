@@ -223,15 +223,43 @@ public struct SettingsPopoverView: View {
 
                 Divider().overlay(Color.white.opacity(0.08))
 
-                HStack {
-                    Text("DiscountReminder v\(DashboardViewModel.appVersion)")
-                        .font(.system(size: 11))
-                        .foregroundStyle(Color.secondary)
-                    Spacer()
-                    Button("Check Updates") {
-                        Task { await viewModel.checkForUpdates(silent: false) }
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Text("DiscountReminder v\(DashboardViewModel.appVersion)")
+                            .font(.system(size: 11))
+                            .foregroundStyle(Color.secondary)
+                        Spacer()
+                        if let info = viewModel.updateInfo, info.isUpdateAvailable, !viewModel.isDownloadingUpdate {
+                            if info.downloadURL != nil && MacAutoUpdater.isRunningFromAppBundle {
+                                Button("Update & Relaunch") {
+                                    viewModel.installAvailableUpdate(info)
+                                }
+                                .buttonStyle(ApplePrimaryPillButtonStyle())
+                            } else {
+                                Button("Download") {
+                                    viewModel.openInBrowser(info.downloadURL ?? info.releaseURL)
+                                }
+                                .buttonStyle(ApplePrimaryPillButtonStyle())
+                            }
+                        } else {
+                            Button("Check Updates") {
+                                Task { await viewModel.checkForUpdates(silent: false) }
+                            }
+                            .buttonStyle(AppleGlassButtonStyle())
+                            .disabled(viewModel.isDownloadingUpdate)
+                        }
                     }
-                    .buttonStyle(AppleGlassButtonStyle())
+
+                    if viewModel.isDownloadingUpdate {
+                        ProgressView(value: viewModel.updateDownloadProgress, total: 1.0)
+                            .tint(LiquidGlass.appleBlue)
+                    }
+                    if let status = viewModel.updateStatusText {
+                        Text(status)
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(Color.secondary)
+                            .lineLimit(2)
+                    }
                 }
 
                 HStack {

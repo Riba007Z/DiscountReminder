@@ -402,21 +402,42 @@ public struct MainDashboardView: View {
         HStack(spacing: 10) {
             Image(systemName: "arrow.down.circle.fill")
                 .foregroundStyle(LiquidGlass.appleBlue)
-            Text("DiscountReminder \(info.latestTag) is available")
-                .font(.system(size: 12, weight: .semibold))
+
+            if viewModel.isDownloadingUpdate {
+                ProgressView(value: viewModel.updateDownloadProgress, total: 1.0)
+                    .tint(LiquidGlass.appleBlue)
+                    .frame(width: 140)
+                Text("Downloading \(info.latestTag)… \(Int((viewModel.updateDownloadProgress * 100).rounded()))%")
+                    .font(.system(size: 12, weight: .semibold))
+            } else {
+                Text("DiscountReminder \(info.latestTag) is available")
+                    .font(.system(size: 12, weight: .semibold))
+            }
+
             Spacer()
-            Button("Download") {
-                viewModel.openInBrowser(info.downloadURL ?? info.releaseURL)
+
+            if !viewModel.isDownloadingUpdate {
+                if info.downloadURL != nil && MacAutoUpdater.isRunningFromAppBundle {
+                    Button("Update & Relaunch") {
+                        viewModel.installAvailableUpdate(info)
+                    }
+                    .buttonStyle(ApplePrimaryPillButtonStyle())
+                } else {
+                    Button("Download") {
+                        viewModel.openInBrowser(info.downloadURL ?? info.releaseURL)
+                    }
+                    .buttonStyle(ApplePrimaryPillButtonStyle())
+                }
+
+                Button {
+                    viewModel.updateInfo = nil
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 10, weight: .bold))
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(Color.secondary)
             }
-            .buttonStyle(ApplePrimaryPillButtonStyle())
-            Button {
-                viewModel.updateInfo = nil
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 10, weight: .bold))
-            }
-            .buttonStyle(.plain)
-            .foregroundStyle(Color.secondary)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 7)

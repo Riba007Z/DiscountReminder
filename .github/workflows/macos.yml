@@ -7,10 +7,15 @@ on:
   pull_request:
     branches:
       - apple
+  workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build-and-test:
-    runs-on: macos-15
+    runs-on: macos-15-intel
+    timeout-minutes: 30
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -21,17 +26,33 @@ jobs:
       - name: Run unit tests
         run: swift test
 
-      - name: Build release binary
-        run: swift build -c release
-
-      - name: Package .app bundle
+      - name: Package .app bundle and .dmg
         run: |
           chmod +x scripts/build-app.sh
-          ./scripts/build-app.sh
+          ./scripts/build-app.sh --universal --dmg
           cd dist && zip -r DiscountReminder-macOS.zip DiscountReminder.app
 
       - name: Upload macOS app artifact
         uses: actions/upload-artifact@v4
         with:
           name: DiscountReminder-macOS
-          path: dist/DiscountReminder-macOS.zip
+          path: |
+            dist/DiscountReminder-macOS.zip
+            dist/DiscountReminder-macOS.dmg
+
+      - name: Publish rolling release on push to apple
+        if: github.event_name == 'push' && github.ref == 'refs/heads/apple'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="macos-latest"
+          NOTES="Automated macOS build from commit ${GITHUB_SHA:0:7}. Download DiscountReminder-macOS.zip or use Check Updates inside the app."
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/DiscountReminder-macOS.zip dist/DiscountReminder-macOS.dmg --clobber
+            gh release edit "$TAG" --notes "$NOTES" --latest
+          else
+            gh release create "$TAG" dist/DiscountReminder-macOS.zip dist/DiscountReminder-macOS.dmg \
+              --title "DiscountReminder for macOS (Latest)" \
+              --notes "$NOTES" \
+              --latest
+          fi
