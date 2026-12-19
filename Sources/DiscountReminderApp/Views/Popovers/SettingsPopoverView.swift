@@ -19,16 +19,31 @@ public struct SettingsPopoverView: View {
 
                 // Monitoring & Search
                 sectionHeader("MONITORING & SEARCH")
-                labeledPicker(
-                    "Check interval",
-                    selection: Binding(
-                        get: { viewModel.settings.checkIntervalHours },
-                        set: { val in viewModel.updateSettings { $0.checkIntervalHours = val } }
-                    )
-                ) {
-                    Text("Every 6 hours").tag(6)
-                    Text("Every 12 hours").tag(12)
-                    Text("Once daily (24h)").tag(24)
+                HStack(spacing: 6) {
+                    Text("Check interval")
+                        .font(.system(size: 12))
+                        .lineLimit(1)
+                    Spacer()
+                    Picker(
+                        "",
+                        selection: Binding(
+                            get: { viewModel.settings.checkIntervalHours },
+                            set: { val in viewModel.updateSettings { $0.checkIntervalHours = val } }
+                        )
+                    ) {
+                        Text("Every 6h").tag(6)
+                        Text("Every 12h").tag(12)
+                        Text("Daily (24h)").tag(24)
+                    }
+                    .labelsHidden()
+                    .frame(width: 112)
+
+                    Button("Check Now") {
+                        viewModel.refreshAll()
+                    }
+                    .buttonStyle(AppleGlassButtonStyle())
+                    .disabled(viewModel.isRefreshingAll || viewModel.allItems.isEmpty)
+                    .help("Check all tracked items now")
                 }
 
                 labeledPicker(
@@ -177,6 +192,28 @@ public struct SettingsPopoverView: View {
                     .frame(width: 130)
                 }
 
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack {
+                        Text("Window size")
+                            .font(.system(size: 12))
+                        Spacer()
+                        Text("\(viewModel.settings.widgetWidth)×\(viewModel.settings.widgetHeight)")
+                            .font(.system(size: 10.5, weight: .medium))
+                            .foregroundStyle(Color.secondary)
+                    }
+                    HStack(spacing: 6) {
+                        ForEach(["Compact", "Standard", "Wide"], id: \.self) { preset in
+                            Button {
+                                viewModel.applyWindowSizePreset(preset)
+                            } label: {
+                                Text(preset)
+                                    .frame(maxWidth: .infinity)
+                            }
+                            .buttonStyle(AppleGlassButtonStyle(isActive: isCurrentWindowPreset(preset)))
+                        }
+                    }
+                }
+
                 Toggle(
                     "Permanent full screen",
                     isOn: Binding(
@@ -281,6 +318,19 @@ public struct SettingsPopoverView: View {
         Text(text)
             .font(.system(size: 10, weight: .semibold))
             .foregroundStyle(Color.secondary)
+    }
+
+    private func isCurrentWindowPreset(_ preset: String) -> Bool {
+        switch preset {
+        case "Compact":
+            return viewModel.settings.widgetWidth == 780 && viewModel.settings.widgetHeight == 520
+        case "Standard":
+            return viewModel.settings.widgetWidth == 960 && viewModel.settings.widgetHeight == 640
+        case "Wide":
+            return viewModel.settings.widgetWidth == 1240 && viewModel.settings.widgetHeight == 760
+        default:
+            return false
+        }
     }
 
     private func labeledPicker<T: Hashable, Content: View>(

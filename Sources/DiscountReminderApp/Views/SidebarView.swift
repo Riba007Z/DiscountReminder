@@ -1,12 +1,68 @@
+import AppKit
 import DiscountReminderCore
 import SwiftUI
 
+private final class SidebarUIState: ObservableObject {
+    @Published var viewModeOverride: Bool? = nil
+    @Published var isFavoritesExpanded: Bool = true
+    @Published var collapsedGroupIds: Set<Int64> = []
+    @Published var isFavoritesDropTargeted: Bool = false
+    @Published var targetedGroupId: Int64? = nil
+
+    @Published var isCreatingGroup: Bool = false
+    @Published var newGroupName: String = ""
+    @Published var newGroupColorHex: String = ItemGroup.paletteHexes[0]
+    @Published var newGroupExcludeFromTotal: Bool = false
+
+    @Published var renamingGroupId: Int64? = nil
+    @Published var renameGroupDraft: String = ""
+
+    func isGroupExpanded(_ groupId: Int64) -> Bool {
+        !collapsedGroupIds.contains(groupId)
+    }
+
+    func toggleGroupExpanded(_ groupId: Int64) {
+        if collapsedGroupIds.contains(groupId) {
+            collapsedGroupIds.remove(groupId)
+        } else {
+            collapsedGroupIds.insert(groupId)
+        }
+    }
+
+    func resetNewGroupDraft() {
+        newGroupName = ""
+        newGroupColorHex = ItemGroup.paletteHexes[0]
+        newGroupExcludeFromTotal = false
+        isCreatingGroup = false
+    }
+
+    func cancelRename() {
+        renamingGroupId = nil
+        renameGroupDraft = ""
+    }
+}
+
 public struct SidebarView: View {
     @ObservedObject var viewModel: DashboardViewModel
+    @StateObject private var uiState = SidebarUIState()
     @FocusState private var isSearchFocused: Bool
+    @FocusState private var isNewGroupNameFocused: Bool
+    @FocusState private var focusedRenameGroupId: Int64?
 
     public init(viewModel: DashboardViewModel) {
         self.viewModel = viewModel
+    }
+
+    private var isGroupedViewEnabled: Bool {
+        uiState.viewModeOverride ?? !viewModel.groups.isEmpty
+    }
+
+    private var isSearching: Bool {
+        !viewModel.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private var shouldRenderFolders: Bool {
+        isGroupedViewEnabled && viewModel.filterMode == .all
     }
 
     public var body: some View {
@@ -16,7 +72,7 @@ public struct SidebarView: View {
                 HStack(spacing: 6) {
                     Image(systemName: "magnifyingglass")
                         .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.secondary)
                     TextField("Search wishlist…", text: $viewModel.searchQuery)
                         .textFieldStyle(.plain)
                         .font(.system(size: 12.5))
@@ -27,7 +83,7 @@ public struct SidebarView: View {
                         } label: {
                             Image(systemName: "xmark.circle.fill")
                                 .font(.system(size: 11))
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Color.secondary)
                         }
                         .buttonStyle(.plain)
                     }
@@ -43,8 +99,8 @@ public struct SidebarView: View {
                         .strokeBorder(Color.white.opacity(0.12), lineWidth: 0.75)
                 )
 
-                // Sort + Select + Group Editor Row
-                HStack(spacing: 6) {
+                // Sort + Select + View Toggle + Groups Row
+                HStack(spacing: 5) {
                     Menu {
                         ForEach(WishlistSortOption.allCases) { opt in
                             Button {
@@ -73,7 +129,7 @@ public struct SidebarView: View {
                     Button {
                         viewModel.isMultiSelectMode.toggle()
                         if !viewModel.isMultiSelectMode {
-                            viewModel.selectedBulkIds.removeAll()
+                            viewModel.clearBulkSelection()
                         }
                     } label: {
                         Image(systemName: viewModel.isMultiSelectMode ? "checklist.checked" : "checklist")
@@ -87,23 +143,100 @@ public struct SidebarView: View {
                                         : Color.primary.opacity(0.08)
                                 )
                             )
+                            .foregroundStyle(viewModel.isMultiSelectMode ? LiquidGlass.appleBlue : Color.primary)
                     }
                     .buttonStyle(.plain)
                     .help("Multi-select bulk actions")
 
-                    Spacer()
+                    Spacer(minLength: 4)
+
+                    // Folder / List view switch
+                    HStack(spacing: 2) {
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.16)) {
+                                uiState.viewModeOverride = true
+                            }
+                        } label: {
+                            Image(systemName: "folder.fill")
+                                .font(.system(size: 10.5))
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 3)
+                                .background(
+                                    Capsule().fill(
+                                        isGroupedViewEnabled
+                                            ? LiquidGlass.appleBlue.opacity(0.28)
+                                            : Color.clear
+                                    )
+                                )
+                                .foregroundStyle(isGroupedViewEnabled ? Color.white : Color.secondary)
+                        }
+                        .buttonStyle(.plain)
+                        .help("Grouped folder view")
+
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.16)) {
+                                uiState.viewModeOverride = false
+                            }
+                        } label: {
+                            Image(systemName: "list.bullet")
+                                .font(.system(size: 10.5))
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 3)
+                                .background(
+                                    Capsule().fill(
+                                        !isGroupedViewEnabled
+                                            ? LiquidGlass.appleBlue.opacity(0.28)
+                                            : Color.clear
+                                    )
+                                )
+                                .foregroundStyle(!isGroupedViewEnabled ? Color.white : Color.secondary)
+                        }
+                        .buttonStyle(.plain)
+                        .help("Flat list view")
+                    }
+                    .padding(2)
+                    .background(Capsule().fill(Color.primary.opacity(0.08)))
+
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.18)) {
+                            uiState.isCreatingGroup.toggle()
+                        }
+                        if uiState.isCreatingGroup {
+                            isNewGroupNameFocused = true
+                        }
+                    } label: {
+                        Image(systemName: "folder.badge.plus")
+                            .font(.system(size: 11.5))
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 4)
+                            .background(
+                                Capsule().fill(
+                                    uiState.isCreatingGroup
+                                        ? LiquidGlass.appleBlue.opacity(0.25)
+                                        : Color.primary.opacity(0.08)
+                                )
+                            )
+                            .foregroundStyle(uiState.isCreatingGroup ? LiquidGlass.appleBlue : Color.primary)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Quick-create new group")
 
                     Button {
                         viewModel.isGroupEditorOpen = true
                     } label: {
                         Image(systemName: "folder.badge.gearshape")
                             .font(.system(size: 11.5))
-                            .padding(.horizontal, 7)
+                            .padding(.horizontal, 6)
                             .padding(.vertical, 4)
                             .background(Capsule().fill(Color.primary.opacity(0.08)))
                     }
                     .buttonStyle(.plain)
                     .help("Manage groups")
+                }
+
+                // Inline Quick New Group Creator
+                if uiState.isCreatingGroup {
+                    inlineNewGroupCreator
                 }
 
                 // Filter Pills Bar
@@ -140,71 +273,18 @@ public struct SidebarView: View {
             }
             .padding(10)
 
-            // Bulk Actions Bar
-            if viewModel.isMultiSelectMode && !viewModel.selectedBulkIds.isEmpty {
-                HStack(spacing: 6) {
-                    Text("\(viewModel.selectedBulkIds.count) selected")
-                        .font(.system(size: 11, weight: .semibold))
-                    Spacer()
-                    Menu {
-                        ForEach(ProductCategory.allCases) { cat in
-                            Button(cat.displayName) {
-                                viewModel.bulkSetCategory(cat)
-                            }
-                        }
-                    } label: {
-                        Image(systemName: "tag")
-                    }
-                    .menuStyle(.borderlessButton)
-                    .frame(width: 22)
-
-                    if !viewModel.groups.isEmpty {
-                        Menu {
-                            ForEach(viewModel.groups) { g in
-                                Button(g.name) {
-                                    viewModel.bulkAssignGroup(g.id)
-                                }
-                            }
-                        } label: {
-                            Image(systemName: "folder.badge.plus")
-                        }
-                        .menuStyle(.borderlessButton)
-                        .frame(width: 22)
-                    }
-
-                    Button {
-                        viewModel.bulkDeleteSelected()
-                    } label: {
-                        Image(systemName: "trash")
-                            .foregroundStyle(LiquidGlass.appleRed)
-                    }
-                    .buttonStyle(.plain)
-                }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(LiquidGlass.appleBlue.opacity(0.16))
+            // Complete Multi-Select Bulk Actions Bar
+            if viewModel.isMultiSelectMode {
+                bulkActionsBar
             }
 
             Divider().overlay(Color.white.opacity(0.08))
 
-            // Tracked Items List
-            if viewModel.filteredItems.isEmpty {
-                VStack(spacing: 10) {
-                    Image(systemName: "shippingbox")
-                        .font(.system(size: 28))
-                        .foregroundStyle(.tertiary)
-                    Text(viewModel.allItems.isEmpty ? "No tracked items yet" : "No matches")
-                        .font(.system(size: 12.5, weight: .medium))
-                        .foregroundStyle(.secondary)
-                    if viewModel.allItems.isEmpty {
-                        Button("Add First Item") {
-                            viewModel.isAddBarVisible = true
-                        }
-                        .buttonStyle(ApplePrimaryPillButtonStyle())
-                    }
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .padding()
+            // Tracked Items List (Grouped Folders or Flat List)
+            if viewModel.filteredItems.isEmpty && (!shouldRenderFolders || isSearching || viewModel.groups.isEmpty) {
+                emptyListView
+            } else if shouldRenderFolders {
+                groupedFoldersList
             } else {
                 ScrollView {
                     LazyVStack(spacing: 6) {
@@ -223,10 +303,10 @@ public struct SidebarView: View {
                     VStack(alignment: .leading, spacing: 1) {
                         Text("TRACKED TOTAL")
                             .font(.system(size: 9.5, weight: .semibold))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.secondary)
                         Text("\(viewModel.filteredItems.count) item(s)")
                             .font(.system(size: 10.5))
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(Color.secondary.opacity(0.75))
                     }
                     Spacer()
                     Text(viewModel.totalWishlistValueFormatted)
@@ -242,6 +322,608 @@ public struct SidebarView: View {
             isSearchFocused = true
         }
     }
+
+    // MARK: - Inline New Group Creator
+
+    private var inlineNewGroupCreator: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Image(systemName: "folder.badge.plus")
+                    .font(.system(size: 11))
+                    .foregroundStyle(Color(hex: uiState.newGroupColorHex))
+                TextField("New group name…", text: $uiState.newGroupName)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 12))
+                    .focused($isNewGroupNameFocused)
+                    .onSubmit(commitNewGroup)
+                Button("Add", action: commitNewGroup)
+                    .buttonStyle(ApplePrimaryPillButtonStyle())
+                    .controlSize(.small)
+                    .disabled(uiState.newGroupName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                Button {
+                    withAnimation(.easeInOut(duration: 0.16)) {
+                        uiState.resetNewGroupDraft()
+                    }
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(Color.secondary)
+                }
+                .buttonStyle(.plain)
+                .help("Cancel")
+            }
+
+            HStack(spacing: 6) {
+                ForEach(ItemGroup.paletteHexes, id: \.self) { hex in
+                    Circle()
+                        .fill(Color(hex: hex))
+                        .frame(width: 13, height: 13)
+                        .overlay(
+                            Circle()
+                                .strokeBorder(
+                                    uiState.newGroupColorHex == hex ? Color.white : Color.clear,
+                                    lineWidth: 1.5
+                                )
+                        )
+                        .onTapGesture { uiState.newGroupColorHex = hex }
+                }
+                Spacer()
+                Button {
+                    uiState.newGroupExcludeFromTotal.toggle()
+                } label: {
+                    Text(uiState.newGroupExcludeFromTotal ? "Excl. Total" : "Incl. Total")
+                        .font(.system(size: 9.5, weight: .semibold))
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(
+                            Capsule().fill(
+                                uiState.newGroupExcludeFromTotal
+                                    ? LiquidGlass.appleAmber.opacity(0.24)
+                                    : Color.primary.opacity(0.08)
+                            )
+                        )
+                        .foregroundStyle(uiState.newGroupExcludeFromTotal ? LiquidGlass.appleAmber : Color.secondary)
+                }
+                .buttonStyle(.plain)
+                .help("Toggle excluding this group's items from the tracked total")
+            }
+        }
+        .padding(8)
+        .background(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(Color.primary.opacity(0.07))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(LiquidGlass.appleBlue.opacity(0.35), lineWidth: 0.75)
+        )
+    }
+
+    private func commitNewGroup() {
+        let trimmed = uiState.newGroupName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        viewModel.createGroup(
+            name: trimmed,
+            colorHex: uiState.newGroupColorHex,
+            excludeFromTotal: uiState.newGroupExcludeFromTotal
+        )
+        withAnimation(.easeInOut(duration: 0.16)) {
+            uiState.resetNewGroupDraft()
+            if uiState.viewModeOverride == false {
+                uiState.viewModeOverride = true
+            }
+        }
+    }
+
+    // MARK: - Complete Multi-Select Bulk Actions Bar
+
+    private var bulkActionsBar: some View {
+        let hasSelection = !viewModel.selectedBulkIds.isEmpty
+        return VStack(spacing: 6) {
+            HStack(spacing: 6) {
+                Text("\(viewModel.selectedBulkIds.count) selected")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(Color.primary)
+                Spacer()
+                Button("Select All") {
+                    viewModel.selectAllVisible()
+                }
+                .font(.system(size: 10.5, weight: .medium))
+                .buttonStyle(.plain)
+                .foregroundStyle(LiquidGlass.appleBlue)
+
+                Text("·")
+                    .foregroundStyle(Color.secondary)
+
+                Button("Clear") {
+                    viewModel.clearBulkSelection()
+                }
+                .font(.system(size: 10.5, weight: .medium))
+                .buttonStyle(.plain)
+                .foregroundStyle(hasSelection ? Color.primary : Color.secondary)
+                .disabled(!hasSelection)
+            }
+
+            HStack(spacing: 6) {
+                Menu {
+                    ForEach(ProductCategory.allCases) { cat in
+                        Button {
+                            viewModel.bulkSetCategory(cat)
+                        } label: {
+                            Label(cat.displayName, systemImage: cat.sfSymbol)
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 3) {
+                        Image(systemName: "tag")
+                        Text("Category")
+                    }
+                    .font(.system(size: 10, weight: .medium))
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 3)
+                    .background(Capsule().fill(Color.primary.opacity(0.10)))
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .disabled(!hasSelection)
+                .help("Set category for selected items")
+
+                if !viewModel.groups.isEmpty {
+                    Menu {
+                        ForEach(viewModel.groups) { g in
+                            Button(g.name) {
+                                viewModel.bulkAssignGroup(g.id)
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: 3) {
+                            Image(systemName: "folder.badge.plus")
+                            Text("Group")
+                        }
+                        .font(.system(size: 10, weight: .medium))
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 3)
+                        .background(Capsule().fill(Color.primary.opacity(0.10)))
+                    }
+                    .menuStyle(.borderlessButton)
+                    .fixedSize()
+                    .disabled(!hasSelection)
+                    .help("Assign selected items to group")
+                }
+
+                Menu {
+                    Button("Clear Priority") { viewModel.bulkSetPriority(0) }
+                    Divider()
+                    Button("1 — Low") { viewModel.bulkSetPriority(1) }
+                    Button("2 — Normal") { viewModel.bulkSetPriority(2) }
+                    Button("3 — Medium") { viewModel.bulkSetPriority(3) }
+                    Button("4 — High") { viewModel.bulkSetPriority(4) }
+                    Button("5 — Urgent") { viewModel.bulkSetPriority(5) }
+                } label: {
+                    HStack(spacing: 3) {
+                        Image(systemName: "flag")
+                        Text("Priority")
+                    }
+                    .font(.system(size: 10, weight: .medium))
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 3)
+                    .background(Capsule().fill(Color.primary.opacity(0.10)))
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .disabled(!hasSelection)
+                .help("Set priority for selected items")
+
+                Button {
+                    viewModel.bulkToggleMute()
+                } label: {
+                    Image(systemName: "bell.slash")
+                        .font(.system(size: 11))
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 3)
+                        .background(Capsule().fill(Color.primary.opacity(0.10)))
+                        .foregroundStyle(hasSelection ? Color.primary : Color.secondary)
+                }
+                .buttonStyle(.plain)
+                .disabled(!hasSelection)
+                .help("Toggle mute alerts for selected items")
+
+                Spacer()
+
+                Button {
+                    viewModel.bulkDeleteSelected()
+                } label: {
+                    Image(systemName: "trash")
+                        .font(.system(size: 11))
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 3)
+                        .background(Capsule().fill(LiquidGlass.appleRed.opacity(hasSelection ? 0.20 : 0.08)))
+                        .foregroundStyle(hasSelection ? LiquidGlass.appleRed : Color.secondary)
+                }
+                .buttonStyle(.plain)
+                .disabled(!hasSelection)
+                .help("Delete selected items")
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .background(LiquidGlass.appleBlue.opacity(0.14))
+    }
+
+    // MARK: - Empty State
+
+    private var emptyListView: some View {
+        VStack(spacing: 10) {
+            Image(systemName: "shippingbox")
+                .font(.system(size: 28))
+                .foregroundStyle(Color.secondary.opacity(0.6))
+            Text(viewModel.allItems.isEmpty ? "No tracked items yet" : "No matches")
+                .font(.system(size: 12.5, weight: .medium))
+                .foregroundStyle(Color.secondary)
+            if viewModel.allItems.isEmpty {
+                Button("Add First Item") {
+                    viewModel.isAddBarVisible = true
+                }
+                .buttonStyle(ApplePrimaryPillButtonStyle())
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding()
+    }
+
+    // MARK: - Grouped Folders List
+
+    private var groupedFoldersList: some View {
+        let items = viewModel.filteredItems
+        let favoriteItems = items.filter(\.isFavorite)
+        let knownGroupIds = Set(viewModel.groups.map(\.id))
+        let ungroupedItems = items.filter { item in
+            if item.isFavorite { return false }
+            let memberIds = viewModel.groupMemberships[item.id] ?? []
+            return memberIds.isDisjoint(with: knownGroupIds)
+        }
+
+        return ScrollView {
+            LazyVStack(spacing: 8) {
+                // Collapsible Favorites Folder / Drop Target
+                if !isSearching || !favoriteItems.isEmpty {
+                    favoritesFolderSection(favoriteItems)
+                }
+
+                // Collapsible Custom Group Folders
+                ForEach(viewModel.groups) { group in
+                    let groupItems = items.filter { viewModel.groupMemberships[$0.id]?.contains(group.id) == true }
+                    if !isSearching || !groupItems.isEmpty {
+                        groupFolderSection(group, items: groupItems)
+                    }
+                }
+
+                // Ungrouped Items Section
+                if !ungroupedItems.isEmpty {
+                    VStack(spacing: 6) {
+                        HStack(spacing: 6) {
+                            Image(systemName: "tray")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(Color.secondary)
+                            Text("UNGROUPED")
+                                .font(.system(size: 9.5, weight: .bold))
+                                .foregroundStyle(Color.secondary)
+                            countBadge(ungroupedItems.count)
+                            Spacer()
+                        }
+                        .padding(.horizontal, 6)
+                        .padding(.top, 4)
+
+                        ForEach(ungroupedItems) { item in
+                            sidebarItemRow(item)
+                        }
+                    }
+                }
+            }
+            .padding(8)
+        }
+    }
+
+    private func favoritesFolderSection(_ favoriteItems: [TrackedItem]) -> some View {
+        let isTargeted = uiState.isFavoritesDropTargeted
+        return VStack(spacing: 5) {
+            HStack(spacing: 6) {
+                Image(systemName: uiState.isFavoritesExpanded && !favoriteItems.isEmpty ? "chevron.down" : "chevron.right")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(Color.secondary)
+                    .frame(width: 10)
+                Image(systemName: "star.fill")
+                    .font(.system(size: 11))
+                    .foregroundStyle(LiquidGlass.appleAmber)
+                Text("Favorites")
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(Color.primary)
+                countBadge(favoriteItems.count)
+                Spacer()
+                if favoriteItems.isEmpty {
+                    Text(isTargeted ? "Drop to star!" : "Drop to favorite")
+                        .font(.system(size: 9.5, weight: isTargeted ? .semibold : .regular))
+                        .foregroundStyle(isTargeted ? LiquidGlass.appleAmber : Color.secondary)
+                } else {
+                    Text(formattedTotal(for: favoriteItems))
+                        .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                        .foregroundStyle(Color.secondary)
+                }
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
+            .background(
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .fill(
+                        isTargeted
+                            ? LiquidGlass.appleAmber.opacity(0.22)
+                            : Color.primary.opacity(0.06)
+                    )
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .strokeBorder(
+                        isTargeted ? LiquidGlass.appleAmber : Color.white.opacity(0.10),
+                        style: StrokeStyle(
+                            lineWidth: isTargeted ? 1.4 : 0.75,
+                            dash: favoriteItems.isEmpty && !isTargeted ? [4, 3] : []
+                        )
+                    )
+            )
+            .contentShape(Rectangle())
+            .onTapGesture {
+                if !favoriteItems.isEmpty {
+                    withAnimation(.easeInOut(duration: 0.16)) {
+                        uiState.isFavoritesExpanded.toggle()
+                    }
+                }
+            }
+            .dropDestination(for: String.self) { dropped, _ in
+                handleFavoriteDrop(dropped)
+            } isTargeted: { targeted in
+                uiState.isFavoritesDropTargeted = targeted
+            }
+
+            if uiState.isFavoritesExpanded && !favoriteItems.isEmpty {
+                VStack(spacing: 5) {
+                    ForEach(favoriteItems) { item in
+                        sidebarItemRow(item)
+                    }
+                }
+                .padding(.leading, 10)
+            }
+        }
+    }
+
+    private func groupFolderSection(_ group: ItemGroup, items: [TrackedItem]) -> some View {
+        let isExpanded = uiState.isGroupExpanded(group.id)
+        let isTargeted = uiState.targetedGroupId == group.id
+        let isRenaming = uiState.renamingGroupId == group.id
+        let groupColor = Color(hex: group.colorHex)
+
+        return VStack(spacing: 5) {
+            HStack(spacing: 6) {
+                Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(Color.secondary)
+                    .frame(width: 10)
+
+                Circle()
+                    .fill(groupColor)
+                    .frame(width: 8, height: 8)
+
+                if isRenaming {
+                    TextField("Group name", text: $uiState.renameGroupDraft)
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 2)
+                        .background(
+                            RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                .fill(Color.primary.opacity(0.12))
+                        )
+                        .focused($focusedRenameGroupId, equals: group.id)
+                        .onSubmit {
+                            commitRename(group)
+                        }
+                    Button {
+                        commitRename(group)
+                    } label: {
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 9.5, weight: .bold))
+                            .foregroundStyle(LiquidGlass.appleGreen)
+                    }
+                    .buttonStyle(.plain)
+                    Button {
+                        uiState.cancelRename()
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 9.5, weight: .bold))
+                            .foregroundStyle(Color.secondary)
+                    }
+                    .buttonStyle(.plain)
+                } else {
+                    Text(group.name)
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(Color.primary)
+                        .lineLimit(1)
+
+                    countBadge(items.count)
+
+                    if group.excludeFromTotal {
+                        Text("excl")
+                            .font(.system(size: 8.5, weight: .bold))
+                            .foregroundStyle(LiquidGlass.appleAmber)
+                            .padding(.horizontal, 4)
+                            .padding(.vertical, 1)
+                            .background(Capsule().fill(LiquidGlass.appleAmber.opacity(0.18)))
+                    }
+
+                    Spacer(minLength: 4)
+
+                    Text(formattedTotal(for: items))
+                        .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                        .foregroundStyle(isTargeted ? groupColor : Color.secondary)
+                        .lineLimit(1)
+                }
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
+            .background(
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .fill(isTargeted ? groupColor.opacity(0.22) : Color.primary.opacity(0.06))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .strokeBorder(
+                        isTargeted ? groupColor : Color.white.opacity(0.10),
+                        lineWidth: isTargeted ? 1.4 : 0.75
+                    )
+            )
+            .contentShape(Rectangle())
+            .onTapGesture {
+                guard !isRenaming else { return }
+                withAnimation(.easeInOut(duration: 0.16)) {
+                    uiState.toggleGroupExpanded(group.id)
+                }
+            }
+            .dropDestination(for: String.self) { dropped, _ in
+                handleGroupDrop(dropped, toGroupId: group.id)
+            } isTargeted: { targeted in
+                if targeted {
+                    uiState.targetedGroupId = group.id
+                } else if uiState.targetedGroupId == group.id {
+                    uiState.targetedGroupId = nil
+                }
+            }
+            .contextMenu {
+                Button {
+                    uiState.renamingGroupId = group.id
+                    uiState.renameGroupDraft = group.name
+                    focusedRenameGroupId = group.id
+                } label: {
+                    Label("Rename", systemImage: "pencil")
+                }
+
+                Button {
+                    viewModel.cycleGroupColor(group)
+                } label: {
+                    Label("Cycle Color", systemImage: "paintpalette")
+                }
+
+                Button {
+                    viewModel.updateGroup(
+                        group,
+                        name: group.name,
+                        colorHex: group.colorHex,
+                        excludeFromTotal: !group.excludeFromTotal
+                    )
+                } label: {
+                    Label(
+                        group.excludeFromTotal ? "Include in Total" : "Exclude from Total",
+                        systemImage: group.excludeFromTotal ? "plus.circle" : "minus.circle"
+                    )
+                }
+
+                Button {
+                    let safe = group.name.replacingOccurrences(of: " ", with: "-")
+                    viewModel.exportJSONBackup(
+                        onlyGroupId: group.id,
+                        suggestedName: "DiscountReminder-\(safe).json"
+                    )
+                } label: {
+                    Label("Export Group JSON", systemImage: "square.and.arrow.up")
+                }
+
+                Divider()
+
+                Button(role: .destructive) {
+                    viewModel.deleteGroup(group)
+                } label: {
+                    Label("Delete Group", systemImage: "trash")
+                }
+            }
+
+            if isExpanded {
+                if items.isEmpty {
+                    Text(isTargeted ? "Release to add to \(group.name)" : "Drag items here")
+                        .font(.system(size: 10, weight: isTargeted ? .semibold : .regular))
+                        .foregroundStyle(isTargeted ? groupColor : Color.secondary.opacity(0.75))
+                        .frame(maxWidth: .infinity, alignment: .center)
+                        .padding(.vertical, 6)
+                        .padding(.leading, 10)
+                } else {
+                    VStack(spacing: 5) {
+                        ForEach(items) { item in
+                            sidebarItemRow(item)
+                        }
+                    }
+                    .padding(.leading, 10)
+                }
+            }
+        }
+    }
+
+    private func commitRename(_ group: ItemGroup) {
+        let trimmed = uiState.renameGroupDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty && trimmed != group.name {
+            viewModel.updateGroup(
+                group,
+                name: trimmed,
+                colorHex: group.colorHex,
+                excludeFromTotal: group.excludeFromTotal
+            )
+        }
+        uiState.cancelRename()
+    }
+
+    private func handleFavoriteDrop(_ dropped: [String]) -> Bool {
+        var handled = false
+        for raw in dropped {
+            let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            if let itemId = Int64(trimmed) {
+                viewModel.favoriteItemByDrop(itemId: itemId)
+                handled = true
+            }
+        }
+        if handled {
+            uiState.isFavoritesExpanded = true
+        }
+        return handled
+    }
+
+    private func handleGroupDrop(_ dropped: [String], toGroupId groupId: Int64) -> Bool {
+        var handled = false
+        for raw in dropped {
+            let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            if let itemId = Int64(trimmed) {
+                viewModel.assignItemByDrop(itemId: itemId, toGroupId: groupId)
+                handled = true
+            }
+        }
+        if handled {
+            uiState.collapsedGroupIds.remove(groupId)
+        }
+        return handled
+    }
+
+    private func formattedTotal(for items: [TrackedItem]) -> String {
+        let totalCents = items.reduce(0) { sum, item in
+            sum + (viewModel.normalizedDisplayCents(item) ?? 0)
+        }
+        return CurrencyFormatter.formatCents(totalCents, currency: viewModel.settings.displayCurrency)
+    }
+
+    private func countBadge(_ count: Int) -> some View {
+        Text("\(count)")
+            .font(.system(size: 9.5, weight: .bold, design: .rounded))
+            .foregroundStyle(Color.secondary)
+            .padding(.horizontal, 5)
+            .padding(.vertical, 1)
+            .background(Capsule().fill(Color.primary.opacity(0.08)))
+    }
+
+    // MARK: - Filter Pill
 
     private func filterPill(
         _ title: String,
@@ -276,6 +958,8 @@ public struct SidebarView: View {
         .buttonStyle(.plain)
     }
 
+    // MARK: - Sidebar Item Row
+
     private func sidebarItemRow(_ item: TrackedItem) -> some View {
         let isSelected = viewModel.selectedItemId == item.id
         let isBulkChecked = viewModel.selectedBulkIds.contains(item.id)
@@ -295,7 +979,7 @@ public struct SidebarView: View {
                 default:
                     Image(systemName: item.category.sfSymbol)
                         .font(.system(size: 15))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.secondary)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .background(Color.primary.opacity(0.06))
                 }
@@ -320,7 +1004,7 @@ public struct SidebarView: View {
                     if item.isMuted {
                         Image(systemName: "bell.slash.fill")
                             .font(.system(size: 9))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.secondary)
                     }
                 }
 
@@ -358,7 +1042,7 @@ public struct SidebarView: View {
                 HStack(spacing: 6) {
                     Text(item.shopId)
                         .font(.system(size: 10))
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(Color.secondary.opacity(0.75))
                         .lineLimit(1)
                     Spacer()
                     if viewModel.viewLayout.showSidebarPriorityBars && item.hasPriority {
@@ -386,6 +1070,7 @@ public struct SidebarView: View {
                 )
         )
         .contentShape(Rectangle())
+        .draggable(String(item.id))
         .onTapGesture {
             if viewModel.isMultiSelectMode {
                 viewModel.toggleBulkSelection(item.id)

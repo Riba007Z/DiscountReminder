@@ -128,6 +128,9 @@ public final class DashboardViewModel: ObservableObject {
     @Published public var lastDeletedHistory: [PricePoint] = []
     @Published public var lastDeletedGroups: Set<Int64> = []
     @Published public var isUndoBannerVisible: Bool = false
+    @Published public var duplicateMatchItem: TrackedItem?
+    @Published public var duplicateCandidateURL: String?
+    @Published public var duplicateBannerMessage: String?
     private var undoDismissTask: Task<Void, Never>?
     private var statusDismissTask: Task<Void, Never>?
 
@@ -145,16 +148,25 @@ public final class DashboardViewModel: ObservableObject {
         self.repo = database
         let shops = ShopRegistry.makeDefault()
         self.shopRegistry = shops
-        self.priceCheckService = PriceCheckService(repo: database, shops: shops, notifier: notificationManager)
+        self.priceCheckService = PriceCheckService(
+            repo: database,
+            shops: shops,
+            notifier: notificationManager,
+            browserFallback: MacBrowserFallbackFetcher()
+        )
         let searchSvc = ProductSearchService()
         let billigerSvc = BilligerComparisonService()
+        let feedsConfigURL = DiscountRepository.defaultDataDirectoryURL
+            .appendingPathComponent("feeds.json")
+        let feedSvc = ProductFeedService.loadFromFileOrDefault(path: feedsConfigURL.path)
         self.searchService = searchSvc
         self.billigerService = billigerSvc
         self.comparisonService = MultiSourceComparisonService(
             billiger: billigerSvc,
             shops: shops,
             searchService: searchSvc,
-            repo: database
+            repo: database,
+            feedService: feedSvc
         )
         let affiliatePath = DiscountRepository.defaultDataDirectoryURL
             .appendingPathComponent("affiliate.json")
@@ -164,7 +176,10 @@ public final class DashboardViewModel: ObservableObject {
         let checkSvc = self.priceCheckService
         let weakBox = WeakDashboardBox(self)
         self.scheduler = DailyCheckScheduler {
-            _ = await checkSvc.refreshAll()
+            let intervalHours = await MainActor.run {
+                weakBox.value?.settings.checkIntervalHours ?? 24
+            }
+            _ = await checkSvc.refreshDueItems(intervalHours: intervalHours)
             await MainActor.run {
                 weakBox.value?.reloadAll()
             }
@@ -444,6 +459,7 @@ public final class DashboardViewModel: ObservableObject {
             if result.isSuccess, let item = result.item {
                 vm.newItemURL = ""
                 vm.clearProductSearch()
+                vm.dismissDuplicateBanner()
                 vm.reloadAll()
                 vm.selectedItemId = item.id
                 vm.isAddBarVisible = false
@@ -451,7 +467,11 @@ public final class DashboardViewModel: ObservableObject {
                 vm.showStatus("Tracking \(item.title) at \(item.formattedCurrentPrice)")
             } else if result.isDuplicate, let existing = result.item {
                 vm.selectedItemId = existing.id
-                vm.showStatus(result.errorMessage ?? "Already tracking this item.", isError: false)
+                vm.presentDuplicateBanner(
+                    item: existing,
+                    candidateURL: url,
+                    message: result.errorMessage
+                )
             } else {
                 AppLogger.error("Failed to add URL '\(url)': \(result.errorMessage ?? "unknown error")")
                 vm.showStatus(result.errorMessage ?? "Failed to add item. Try Browser Capture.", isError: true)
@@ -554,7 +574,23 @@ public final class DashboardViewModel: ObservableObject {
                 reloadAll()
                 selectedItemId = item.id
                 AppLogger.info("Tracked search candidate '\(item.title)' at \(item.formattedCurrentPrice)")
-                showStatus(saved.isDuplicate ? "Updated \(item.title) at \(item.formattedCurrentPrice)" : "Tracking \(item.title) at \(item.formattedCurrentPrice)")
+                if saved.isDuplicate {
+                    presentDuplicateBanner(
+                        item: item,
+                        candidateURL: candidate.url,
+                        message: saved.errorMessage ?? "Already tracking \"\(item.title)\" — updated to \(item.formattedCurrentPrice)."
+                    )
+                } else {
+                    dismissDuplicateBanner()
+                    showStatus("Tracking \(item.title) at \(item.formattedCurrentPrice)")
+                }
+            } else if saved.isDuplicate, let existing = saved.item {
+                selectedItemId = existing.id
+                presentDuplicateBanner(
+                    item: existing,
+                    candidateURL: candidate.url,
+                    message: saved.errorMessage
+                )
             } else {
                 AppLogger.error("Could not track candidate '\(candidate.url)': \(saved.errorMessage ?? "unknown")")
                 showStatus(saved.errorMessage ?? "Could not track selected product.", isError: true)
@@ -574,11 +610,16 @@ public final class DashboardViewModel: ObservableObject {
             if result.isSuccess, let item = result.item {
                 vm.reloadAll()
                 vm.selectedItemId = item.id
+                vm.dismissDuplicateBanner()
                 AppLogger.info("Tracked candidate URL '\(item.title)' at \(item.formattedCurrentPrice)")
                 vm.showStatus("Tracking \(item.title) at \(item.formattedCurrentPrice)")
             } else if result.isDuplicate, let existing = result.item {
                 vm.selectedItemId = existing.id
-                vm.showStatus(result.errorMessage ?? "Already tracking this item.", isError: false)
+                vm.presentDuplicateBanner(
+                    item: existing,
+                    candidateURL: candidate.url,
+                    message: result.errorMessage
+                )
             } else {
                 AppLogger.error("Candidate fetch failed '\(candidate.url)': \(result.errorMessage ?? "unknown")")
                 vm.showStatus(result.errorMessage ?? "Could not fetch price. Opening browser capture…", isError: true)
@@ -611,6 +652,7 @@ public final class DashboardViewModel: ObservableObject {
             isBrowserCaptureOpen = false
             isAddBarVisible = false
             clearProductSearch()
+            dismissDuplicateBanner()
             reloadAll()
             selectedItemId = item.id
             AppLogger.info("Captured product '\(item.title)' at \(item.formattedCurrentPrice)")
@@ -619,6 +661,65 @@ public final class DashboardViewModel: ObservableObject {
             AppLogger.error("Capture save failed for '\(url)': \(saved.errorMessage ?? "unknown")")
             showStatus(saved.errorMessage ?? "Could not save captured product.", isError: true)
         }
+    }
+
+    // MARK: - Duplicate Match Banner
+
+    private func presentDuplicateBanner(
+        item: TrackedItem,
+        candidateURL: String?,
+        message: String?
+    ) {
+        let trimmedCandidate = candidateURL?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let isDifferentURL: Bool
+        if let cand = trimmedCandidate, !cand.isEmpty {
+            isDifferentURL = cand.caseInsensitiveCompare(item.url) != .orderedSame
+        } else {
+            isDifferentURL = false
+        }
+        duplicateMatchItem = item
+        duplicateCandidateURL = isDifferentURL ? trimmedCandidate : nil
+        duplicateBannerMessage = message ?? "Already tracking \"\(item.title)\" from \(item.shopId)."
+    }
+
+    public func addDuplicateToGraph() {
+        guard let match = duplicateMatchItem,
+              let rawURL = duplicateCandidateURL?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !rawURL.isEmpty else {
+            dismissDuplicateBanner()
+            return
+        }
+        dismissDuplicateBanner()
+        selectedItemId = match.id
+        let checkSvc = priceCheckService
+        let weakBox = WeakDashboardBox(self)
+        Task {
+            let res = await checkSvc.addItemSource(itemId: match.id, rawURL: rawURL, customName: nil)
+            guard let vm = weakBox.value else { return }
+            vm.reloadAll()
+            vm.selectedItemId = match.id
+            if res.source != nil {
+                if let err = res.error {
+                    vm.showStatus("Added store to graph (price pending: \(err))")
+                } else {
+                    vm.showStatus("Added store to \(match.title) price graph")
+                }
+            } else {
+                vm.showStatus(res.error ?? "Could not add store to graph.", isError: true)
+            }
+        }
+    }
+
+    public func openDuplicateItem() {
+        guard let match = duplicateMatchItem else { return }
+        selectedItemId = match.id
+        dismissDuplicateBanner()
+    }
+
+    public func dismissDuplicateBanner() {
+        duplicateMatchItem = nil
+        duplicateCandidateURL = nil
+        duplicateBannerMessage = nil
     }
 
     // MARK: - Refresh
@@ -733,6 +834,37 @@ public final class DashboardViewModel: ObservableObject {
         showStatus("Target alert set to \(CurrencyFormatter.formatCents(cents, currency: item.currency))")
     }
 
+    public func updateTargetPriceCents(_ item: TrackedItem, cents: Int?) {
+        if let cents, cents > 0 {
+            try? repo.setItemTargetPrice(id: item.id, targetPriceCents: cents)
+            reloadAll()
+            showStatus("Target alert set to \(CurrencyFormatter.formatCents(cents, currency: item.currency))")
+        } else {
+            try? repo.setItemTargetPrice(id: item.id, targetPriceCents: nil)
+            reloadAll()
+            showStatus("Target price cleared")
+        }
+    }
+
+    public func navigateSidebar(delta: Int) {
+        let items = filteredItems
+        guard !items.isEmpty else { return }
+        guard let currentId = selectedItemId,
+              let currentIndex = items.firstIndex(where: { $0.id == currentId }) else {
+            selectedItemId = delta >= 0 ? items.first?.id : items.last?.id
+            return
+        }
+        let nextIndex = max(0, min(items.count - 1, currentIndex + delta))
+        if nextIndex != currentIndex {
+            selectedItemId = items[nextIndex].id
+        }
+    }
+
+    public func deleteSelectedItem() {
+        guard let item = selectedItem else { return }
+        deleteItem(item)
+    }
+
     public func updateNotes(_ item: TrackedItem, notes: String) {
         try? repo.setItemNotes(id: item.id, notes: notes)
         reloadAll()
@@ -838,6 +970,52 @@ public final class DashboardViewModel: ObservableObject {
         showStatus("Updated category for \(count) item(s)")
     }
 
+    public func selectAllVisible() {
+        let visibleIds = filteredItems.map(\.id)
+        selectedBulkIds.formUnion(visibleIds)
+        if !isMultiSelectMode && !visibleIds.isEmpty {
+            isMultiSelectMode = true
+        }
+    }
+
+    public func clearBulkSelection() {
+        selectedBulkIds.removeAll()
+        isMultiSelectMode = false
+    }
+
+    public func bulkSetPriority(_ priority: Int) {
+        let clamped = max(0, min(5, priority))
+        let ids = selectedBulkIds
+        guard !ids.isEmpty else { return }
+        for id in ids {
+            try? repo.setItemPriority(id: id, priority: clamped)
+        }
+        let count = ids.count
+        selectedBulkIds.removeAll()
+        isMultiSelectMode = false
+        reloadAll()
+        if clamped == 0 {
+            showStatus("Cleared priority for \(count) item(s)")
+        } else {
+            showStatus("Set priority \(clamped) for \(count) item(s)")
+        }
+    }
+
+    public func bulkToggleMute() {
+        let ids = selectedBulkIds
+        guard !ids.isEmpty else { return }
+        let selectedItems = allItems.filter { ids.contains($0.id) }
+        let shouldMute = selectedItems.contains { !$0.isMuted }
+        for id in ids {
+            try? repo.setItemMuted(id: id, isMuted: shouldMute)
+        }
+        let count = ids.count
+        selectedBulkIds.removeAll()
+        isMultiSelectMode = false
+        reloadAll()
+        showStatus(shouldMute ? "Muted alerts for \(count) item(s)" : "Unmuted alerts for \(count) item(s)")
+    }
+
     // MARK: - Groups
 
     public func createGroup(name: String, colorHex: String, excludeFromTotal: Bool) {
@@ -850,6 +1028,30 @@ public final class DashboardViewModel: ObservableObject {
     public func updateGroup(_ group: ItemGroup, name: String, colorHex: String, excludeFromTotal: Bool) {
         try? repo.updateGroup(id: group.id, name: name, colorHex: colorHex, excludeFromTotal: excludeFromTotal)
         reloadAll()
+    }
+
+    public func cycleGroupColor(_ group: ItemGroup) {
+        let palette = ItemGroup.paletteHexes
+        guard !palette.isEmpty else { return }
+        let currentIndex = palette.firstIndex { $0.caseInsensitiveCompare(group.colorHex) == .orderedSame } ?? -1
+        let nextColor = palette[(currentIndex + 1) % palette.count]
+        try? repo.updateGroup(id: group.id, name: group.name, colorHex: nextColor, excludeFromTotal: group.excludeFromTotal)
+        reloadAll()
+    }
+
+    public func assignItemByDrop(itemId: Int64, toGroupId groupId: Int64) {
+        guard let group = groups.first(where: { $0.id == groupId }),
+              let item = allItems.first(where: { $0.id == itemId }) else { return }
+        try? repo.setItemGroupMembership(itemId: itemId, groupId: groupId, isMember: true)
+        reloadAll()
+        showStatus("Added \"\(item.title)\" to \(group.name)")
+    }
+
+    public func favoriteItemByDrop(itemId: Int64) {
+        guard let item = allItems.first(where: { $0.id == itemId }) else { return }
+        try? repo.setItemFavorite(id: itemId, isFavorite: true)
+        reloadAll()
+        showStatus("Added \"\(item.title)\" to Favorites")
     }
 
     public func deleteGroup(_ group: ItemGroup) {
@@ -1083,6 +1285,49 @@ public final class DashboardViewModel: ObservableObject {
 
     public func applyLayoutPreset(_ preset: ViewLayoutPreferences) {
         updateSettings { $0.viewLayout = preset }
+    }
+
+    public func adjustUiScale(delta: Int) {
+        let next = max(1, min(5, settings.uiScaleLevel + delta))
+        guard next != settings.uiScaleLevel else {
+            showStatus("UI Scale: \(uiScaleLabel)")
+            return
+        }
+        updateSettings { $0.uiScaleLevel = next }
+        showStatus("UI Scale: \(uiScaleLabel)")
+    }
+
+    public func resetUiScale() {
+        updateSettings { $0.uiScaleLevel = 3 }
+        showStatus("UI Scale: \(uiScaleLabel)")
+    }
+
+    public func applyWindowSizePreset(_ preset: String) {
+        let targetSize: (width: Int, height: Int)
+        switch preset {
+        case "Compact":
+            targetSize = (780, 520)
+        case "Wide":
+            targetSize = (1240, 760)
+        default:
+            targetSize = (960, 640)
+        }
+        updateSettings {
+            $0.widgetWidth = targetSize.width
+            $0.widgetHeight = targetSize.height
+        }
+        if let window = NSApp.keyWindow,
+           window.canBecomeMain,
+           !window.styleMask.contains(.fullScreen) {
+            var frame = window.frame
+            let newWidth = CGFloat(targetSize.width)
+            let newHeight = CGFloat(targetSize.height)
+            let topY = frame.maxY
+            frame.size = NSSize(width: newWidth, height: newHeight)
+            frame.origin.y = topY - newHeight
+            window.setFrame(frame, display: true, animate: true)
+        }
+        showStatus("Window size: \(preset) (\(targetSize.width)×\(targetSize.height))")
     }
 
     // MARK: - Backup / CSV / System Actions

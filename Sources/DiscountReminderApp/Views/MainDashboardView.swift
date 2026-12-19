@@ -72,6 +72,11 @@ public struct MainDashboardView: View {
                     }
                 }
 
+                if let duplicateItem = viewModel.duplicateMatchItem {
+                    duplicateMatchBanner(duplicateItem)
+                        .transition(.move(edge: .top).combined(with: .opacity))
+                }
+
                 if viewModel.isRefreshingAll {
                     refreshProgressStrip
                 }
@@ -124,8 +129,8 @@ public struct MainDashboardView: View {
 
             if viewModel.isSettingsOpen {
                 SettingsPopoverView(viewModel: viewModel)
-                    .frame(width: 340)
-                    .frame(maxHeight: 560)
+                    .frame(width: 368)
+                    .frame(maxHeight: 580)
                     .padding(.top, 52)
                     .padding(.trailing, 12)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
@@ -158,6 +163,67 @@ public struct MainDashboardView: View {
         .animation(.spring(response: 0.24, dampingFraction: 0.88), value: viewModel.isSettingsOpen)
         .animation(.spring(response: 0.24, dampingFraction: 0.88), value: viewModel.isUndoBannerVisible)
         .animation(.spring(response: 0.24, dampingFraction: 0.88), value: viewModel.shouldShowSearchResultsPanel)
+        .animation(.spring(response: 0.24, dampingFraction: 0.88), value: viewModel.duplicateMatchItem?.id)
+        .focusable()
+        .focusEffectDisabled()
+        .onKeyPress(.escape) {
+            if isAnySheetOpen {
+                return .ignored
+            }
+            if viewModel.isNotificationsOpen || viewModel.isCustomizeViewOpen || viewModel.isSettingsOpen {
+                viewModel.closeAllPopovers()
+                return .handled
+            }
+            if viewModel.duplicateMatchItem != nil {
+                viewModel.dismissDuplicateBanner()
+                return .handled
+            }
+            if viewModel.isAddBarVisible {
+                withAnimation(.spring(response: 0.24, dampingFraction: 0.88)) {
+                    viewModel.isAddBarVisible = false
+                }
+                viewModel.clearProductSearch()
+                return .handled
+            }
+            if viewModel.isMultiSelectMode {
+                viewModel.clearBulkSelection()
+                return .handled
+            }
+            return .ignored
+        }
+        .onKeyPress(.upArrow) {
+            if isAnySheetOpen || isTextInputFocused {
+                return .ignored
+            }
+            viewModel.navigateSidebar(delta: -1)
+            return .handled
+        }
+        .onKeyPress(.downArrow) {
+            if isAnySheetOpen || isTextInputFocused {
+                return .ignored
+            }
+            viewModel.navigateSidebar(delta: 1)
+            return .handled
+        }
+        .onKeyPress(.delete) {
+            if isAnySheetOpen || isTextInputFocused || viewModel.selectedItem == nil {
+                return .ignored
+            }
+            viewModel.deleteSelectedItem()
+            return .handled
+        }
+    }
+
+    private var isTextInputFocused: Bool {
+        guard let responder = NSApp.keyWindow?.firstResponder else { return false }
+        return responder is NSTextView || responder is NSTextField
+    }
+
+    private var isAnySheetOpen: Bool {
+        viewModel.isGroupEditorOpen
+            || viewModel.isCompareStoresOpen
+            || viewModel.isBrowserCaptureOpen
+            || viewModel.isComparisonCaptureOpen
     }
 
     // MARK: - Top Toolbar
@@ -349,6 +415,50 @@ public struct MainDashboardView: View {
     }
 
     // MARK: - Status & Progress Banners
+
+    private func duplicateMatchBanner(_ item: TrackedItem) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: "doc.on.doc.fill")
+                .foregroundStyle(LiquidGlass.appleAmber)
+
+            Text(viewModel.duplicateBannerMessage ?? "Already tracking \"\(item.title)\" from \(item.shopId).")
+                .font(.system(size: 12, weight: .medium))
+                .lineLimit(2)
+
+            Spacer()
+
+            if viewModel.duplicateCandidateURL != nil {
+                Button("Add Store to Graph") {
+                    viewModel.addDuplicateToGraph()
+                }
+                .buttonStyle(ApplePrimaryPillButtonStyle())
+            }
+
+            Button("Open Existing") {
+                viewModel.openDuplicateItem()
+            }
+            .buttonStyle(AppleGlassButtonStyle())
+
+            Button {
+                viewModel.dismissDuplicateBanner()
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 10, weight: .bold))
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(Color.secondary)
+            .help("Dismiss")
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .background(LiquidGlass.appleAmber.opacity(0.14))
+        .overlay(
+            Rectangle()
+                .frame(height: 1)
+                .foregroundStyle(LiquidGlass.appleAmber.opacity(0.28)),
+            alignment: .bottom
+        )
+    }
 
     private var refreshProgressStrip: some View {
         HStack(spacing: 10) {

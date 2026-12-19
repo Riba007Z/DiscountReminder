@@ -1,10 +1,69 @@
 @testable import DiscountReminderCore
+import Foundation
 import XCTest
 
 private final class SpyNotifier: DealNotifier, @unchecked Sendable {
     var received: [(itemId: Int64, kind: DealNotificationKind, oldPrice: Int, newPrice: Int)] = []
     func notify(item: TrackedItem, kind: DealNotificationKind, oldPriceCents: Int, newPriceCents: Int, discountPercent: Int?) {
         received.append((item.id, kind, oldPriceCents, newPriceCents))
+    }
+}
+
+private final class StubShopProvider: ShopProvider, @unchecked Sendable {
+    private let lock = NSLock()
+    private let handler: @Sendable (URL) -> ProductFetchResult
+    private var calls: [URL] = []
+
+    init(handler: @escaping @Sendable (URL) -> ProductFetchResult) {
+        self.handler = handler
+    }
+
+    var shopId: String { "stub" }
+    var displayName: String { "Stub Shop" }
+
+    var requestedURLs: [URL] {
+        lock.lock()
+        defer { lock.unlock() }
+        return calls
+    }
+
+    func getStoreId(for url: URL) -> String { url.host?.lowercased() ?? "stub" }
+    func canHandle(url: URL) -> Bool { true }
+    func extractExternalId(from url: URL) -> String? { url.lastPathComponent }
+    func buildCanonicalURL(resolvedURL: URL, externalId: String) -> String { resolvedURL.absoluteString }
+
+    func fetchProduct(url: URL) async -> ProductFetchResult {
+        lock.lock()
+        calls.append(url)
+        lock.unlock()
+        return handler(url)
+    }
+
+    func parseHTML(_ html: String, pageURL: URL) -> ProductFetchResult {
+        .failure(.networkOrParseError, "Not implemented")
+    }
+}
+
+private final class StubBrowserFallback: BrowserFallbackFetcher, @unchecked Sendable {
+    private let lock = NSLock()
+    private let handler: @Sendable (URL) -> ProductFetchResult?
+    private var calls: [URL] = []
+
+    init(handler: @escaping @Sendable (URL) -> ProductFetchResult?) {
+        self.handler = handler
+    }
+
+    var requestedURLs: [URL] {
+        lock.lock()
+        defer { lock.unlock() }
+        return calls
+    }
+
+    func fetchViaHiddenBrowser(url: URL) async -> ProductFetchResult? {
+        lock.lock()
+        calls.append(url)
+        lock.unlock()
+        return handler(url)
     }
 }
 
@@ -139,5 +198,112 @@ final class PriceCheckAndStatsTests: XCTestCase {
         XCTAssertEqual(parsed?.isUpdateAvailable, true)
         XCTAssertEqual(parsed?.latestTag, "v0.9.0")
         XCTAssertEqual(parsed?.assetFileName, "DiscountReminder-macOS.dmg")
+    }
+
+    func testRefreshItemUsesBrowserFallbackWhenRateLimited() async throws {
+        let repo = try DiscountRepository(databasePath: ":memory:")
+        let notifier = SpyNotifier()
+        let shop = StubShopProvider { _ in
+            .failure(.rateLimitedOrBlocked, "HTTP 403 blocked")
+        }
+        let fallback = StubBrowserFallback { _ in
+            .success(title: "Sony WH-1000XM5", currentPriceCents: 27900, currency: "EUR")
+        }
+        let shops = ShopRegistry(providers: [shop], fallback: shop)
+        let service = PriceCheckService(
+            repo: repo,
+            shops: shops,
+            notifier: notifier,
+            browserFallback: fallback
+        )
+
+        let id = try repo.insertItem(TrackedItem(
+            shopId: "amazon.de",
+            externalId: "FB1",
+            url: "https://www.amazon.de/dp/FB1",
+            title: "Sony WH-1000XM5",
+            currentPriceCents: 30000,
+            lowestPriceCents: 29000
+        ))
+        let item = try XCTUnwrap(repo.getItemById(id))
+
+        let result = await service.refreshItem(item)
+        XCTAssertTrue(result.isSuccess)
+        XCTAssertEqual(result.item?.currentPriceCents, 27900)
+        XCTAssertEqual(result.item?.lowestPriceCents, 27900)
+        XCTAssertEqual(result.triggeredAlert, .historicalLow)
+        XCTAssertEqual(shop.requestedURLs.count, 1)
+        XCTAssertEqual(fallback.requestedURLs.count, 1)
+        XCTAssertEqual(notifier.received.count, 1)
+
+        // When fallback detects a CAPTCHA and returns nil, preserve original error handling.
+        let captchaFallback = StubBrowserFallback { _ in nil }
+        let blockedService = PriceCheckService(
+            repo: repo,
+            shops: shops,
+            notifier: notifier,
+            browserFallback: captchaFallback
+        )
+        let currentItem = try XCTUnwrap(repo.getItemById(id))
+        let blockedResult = await blockedService.refreshItem(currentItem)
+        XCTAssertFalse(blockedResult.isSuccess)
+        XCTAssertEqual(blockedResult.errorMessage, "HTTP 403 blocked")
+        XCTAssertEqual(blockedResult.item?.currentPriceCents, 27900)
+        XCTAssertEqual(captchaFallback.requestedURLs.count, 1)
+    }
+
+    func testRefreshDueItemsRespectsIntervalHours() async throws {
+        let fixedNow = Date(timeIntervalSince1970: 1_766_000_000)
+        let repo = try DiscountRepository(databasePath: ":memory:")
+        let shop = StubShopProvider { url in
+            .success(title: "Product \(url.lastPathComponent)", currentPriceCents: 19900, currency: "EUR")
+        }
+        let shops = ShopRegistry(providers: [shop], fallback: shop)
+        let service = PriceCheckService(
+            repo: repo,
+            shops: shops,
+            nowProvider: { fixedNow }
+        )
+
+        let neverId = try repo.insertItem(TrackedItem(
+            shopId: "example.com",
+            externalId: "NEVER",
+            url: "https://example.com/item/never",
+            title: "Never Checked",
+            currentPriceCents: 25000,
+            lowestPriceCents: 25000,
+            lastCheckedUtc: nil
+        ))
+        let staleId = try repo.insertItem(TrackedItem(
+            shopId: "example.com",
+            externalId: "STALE",
+            url: "https://example.com/item/stale",
+            title: "Stale Item",
+            currentPriceCents: 25000,
+            lowestPriceCents: 25000,
+            lastCheckedUtc: fixedNow.addingTimeInterval(-7 * 3600)
+        ))
+        let freshId = try repo.insertItem(TrackedItem(
+            shopId: "example.com",
+            externalId: "FRESH",
+            url: "https://example.com/item/fresh",
+            title: "Fresh Item",
+            currentPriceCents: 25000,
+            lowestPriceCents: 25000,
+            lastCheckedUtc: fixedNow.addingTimeInterval(-2 * 3600)
+        ))
+
+        let counts = await service.refreshDueItems(intervalHours: 6)
+        XCTAssertEqual(counts.succeeded, 2)
+        XCTAssertEqual(counts.failed, 0)
+
+        let requested = Set(shop.requestedURLs.map { $0.absoluteString })
+        XCTAssertTrue(requested.contains("https://example.com/item/never"))
+        XCTAssertTrue(requested.contains("https://example.com/item/stale"))
+        XCTAssertFalse(requested.contains("https://example.com/item/fresh"))
+
+        XCTAssertEqual(try repo.getItemById(neverId)?.currentPriceCents, 19900)
+        XCTAssertEqual(try repo.getItemById(staleId)?.currentPriceCents, 19900)
+        XCTAssertEqual(try repo.getItemById(freshId)?.currentPriceCents, 25000)
     }
 }

@@ -9,6 +9,10 @@ public struct NoOpDealNotifier: DealNotifier {
     public func notify(item: TrackedItem, kind: DealNotificationKind, oldPriceCents: Int, newPriceCents: Int, discountPercent: Int?) {}
 }
 
+public protocol BrowserFallbackFetcher: Sendable {
+    func fetchViaHiddenBrowser(url: URL) async -> ProductFetchResult?
+}
+
 public struct AddItemResult: Sendable {
     public let isSuccess: Bool
     public let isDuplicate: Bool
@@ -54,17 +58,20 @@ public final class PriceCheckService: @unchecked Sendable {
     private let shops: ShopRegistry
     private let notifier: DealNotifier
     private let nowProvider: @Sendable () -> Date
+    private let browserFallback: BrowserFallbackFetcher?
 
     public init(
         repo: DiscountRepository,
         shops: ShopRegistry,
         notifier: DealNotifier = NoOpDealNotifier(),
-        nowProvider: @escaping @Sendable () -> Date = { Date() }
+        nowProvider: @escaping @Sendable () -> Date = { Date() },
+        browserFallback: BrowserFallbackFetcher? = nil
     ) {
         self.repo = repo
         self.shops = shops
         self.notifier = notifier
         self.nowProvider = nowProvider
+        self.browserFallback = browserFallback
     }
 
     public func addItem(rawURL: String, category: ProductCategory = .all) async -> AddItemResult {
@@ -215,7 +222,16 @@ public final class PriceCheckService: @unchecked Sendable {
             return RefreshItemResult(isSuccess: false, item: item, errorMessage: "Stored URL is invalid.")
         }
         let provider = shops.resolve(for: url)
-        let fetched = await provider.fetchProduct(url: url)
+        var fetched = await provider.fetchProduct(url: url)
+
+        if !fetched.isSuccess,
+           let browserFallback,
+           (fetched.errorKind == .rateLimitedOrBlocked || fetched.errorKind == .networkOrParseError),
+           let browserResult = await browserFallback.fetchViaHiddenBrowser(url: url),
+           browserResult.isSuccess,
+           browserResult.currentPriceCents != nil {
+            fetched = browserResult
+        }
 
         if !fetched.isSuccess {
             if fetched.errorKind == .productUnavailable {
@@ -351,6 +367,36 @@ public final class PriceCheckService: @unchecked Sendable {
             }
         }
         onProgress?(RefreshProgress(completed: items.count, total: items.count, currentTitle: "Done"))
+        return (succeeded, failed)
+    }
+
+    public func refreshDueItems(intervalHours: Int) async -> (succeeded: Int, failed: Int) {
+        let items = (try? repo.getAllItems()) ?? []
+        guard !items.isEmpty else { return (0, 0) }
+
+        let now = nowProvider()
+        let intervalSeconds = TimeInterval(max(1, intervalHours) * 3600)
+        let dueItems = items.filter { item in
+            guard let lastChecked = item.lastCheckedUtc else { return true }
+            return now.timeIntervalSince(lastChecked) >= intervalSeconds
+        }
+
+        var succeeded = 0
+        var failed = 0
+
+        for (index, item) in dueItems.enumerated() {
+            if Task.isCancelled { break }
+            let result = await refreshItem(item)
+            if result.isSuccess { succeeded += 1 } else { failed += 1 }
+            if index < dueItems.count - 1 && !Task.isCancelled {
+                let jitterMs = UInt64.random(in: 350...950)
+                do {
+                    try await Task.sleep(nanoseconds: jitterMs * 1_000_000)
+                } catch {
+                    break
+                }
+            }
+        }
         return (succeeded, failed)
     }
 

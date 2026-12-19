@@ -1,3 +1,4 @@
+import AppKit
 import DiscountReminderCore
 import SwiftUI
 
@@ -164,12 +165,62 @@ public struct ItemDetailView: View {
                         }
                         if let ean = item.ean, !ean.isEmpty {
                             Text("·")
-                            Text("EAN \(ean)")
-                                .fontDesign(.monospaced)
+                            Button {
+                                viewModel.copyToClipboard(ean, label: "EAN copied")
+                            } label: {
+                                HStack(spacing: 3) {
+                                    Text("EAN \(ean)")
+                                        .fontDesign(.monospaced)
+                                    Image(systemName: "doc.on.doc")
+                                        .font(.system(size: 8.5))
+                                }
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(Capsule().fill(Color.primary.opacity(0.08)))
+                                .overlay(
+                                    Capsule().strokeBorder(Color.white.opacity(0.12), lineWidth: 0.5)
+                                )
+                            }
+                            .buttonStyle(.plain)
+                            .help("Click to copy EAN")
                         }
+
+                        Menu {
+                            ForEach(ProductCategory.allCases) { cat in
+                                Button {
+                                    viewModel.updateCategory(item, category: cat)
+                                } label: {
+                                    if item.category == cat {
+                                        Label(cat.displayName, systemImage: "checkmark")
+                                    } else {
+                                        Label(cat.displayName, systemImage: cat.sfSymbol)
+                                    }
+                                }
+                            }
+                        } label: {
+                            HStack(spacing: 4) {
+                                Image(systemName: item.category.sfSymbol)
+                                    .font(.system(size: 9.5))
+                                Text(item.category.displayName)
+                                    .font(.system(size: 10.5, weight: .medium))
+                                Image(systemName: "chevron.down")
+                                    .font(.system(size: 7.5, weight: .bold))
+                                    .foregroundStyle(Color.secondary)
+                            }
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 2.5)
+                            .background(Capsule().fill(Color.primary.opacity(0.08)))
+                            .overlay(
+                                Capsule().strokeBorder(Color.white.opacity(0.14), lineWidth: 0.6)
+                            )
+                            .foregroundStyle(Color.primary)
+                        }
+                        .menuStyle(.borderlessButton)
+                        .fixedSize()
+                        .help("Change product category")
                     }
                     .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.secondary)
 
                     // Price line
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
@@ -461,23 +512,53 @@ public struct ItemDetailView: View {
                 if viewModel.selectedHistory.isEmpty {
                     Text("No history recorded yet.")
                         .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.secondary)
                 } else {
+                    let ascending = viewModel.selectedHistory
+                    let rows: [(point: PricePoint, deltaCents: Int?)] = ascending.enumerated().map { idx, pt in
+                        let delta: Int? = idx > 0 ? (pt.priceCents - ascending[idx - 1].priceCents) : nil
+                        return (point: pt, deltaCents: delta)
+                    }.reversed()
+
                     VStack(spacing: 4) {
-                        ForEach(viewModel.selectedHistory.reversed()) { pt in
-                            HStack {
+                        HStack(spacing: 12) {
+                            Text("DATE")
+                                .frame(alignment: .leading)
+                            Spacer()
+                            Text("CHANGE")
+                                .frame(width: 90, alignment: .trailing)
+                            Text("PRICE")
+                                .frame(width: 130, alignment: .trailing)
+                        }
+                        .font(.system(size: 9.5, weight: .semibold))
+                        .foregroundStyle(Color.secondary)
+                        .padding(.bottom, 2)
+
+                        Divider().overlay(Color.white.opacity(0.08))
+
+                        ForEach(rows, id: \.point.id) { row in
+                            let pt = row.point
+                            HStack(spacing: 12) {
                                 Text(pt.recordedDate)
                                     .font(.system(size: 11.5, design: .monospaced))
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(Color.secondary)
+
                                 Spacer()
-                                if let orig = pt.originalPriceCents, orig > pt.priceCents {
-                                    Text(CurrencyFormatter.formatCents(orig, currency: item.currency))
-                                        .font(.system(size: 11))
-                                        .strikethrough()
-                                        .foregroundStyle(.tertiary)
+
+                                historyChangeText(deltaCents: row.deltaCents, currency: item.currency)
+                                    .frame(width: 90, alignment: .trailing)
+
+                                HStack(spacing: 6) {
+                                    if let orig = pt.originalPriceCents, orig > pt.priceCents {
+                                        Text(CurrencyFormatter.formatCents(orig, currency: item.currency))
+                                            .font(.system(size: 11))
+                                            .strikethrough()
+                                            .foregroundStyle(Color.secondary.opacity(0.75))
+                                    }
+                                    Text(CurrencyFormatter.formatCents(pt.priceCents, currency: item.currency))
+                                        .font(.system(size: 12, weight: .semibold, design: .rounded))
                                 }
-                                Text(CurrencyFormatter.formatCents(pt.priceCents, currency: item.currency))
-                                    .font(.system(size: 12, weight: .semibold, design: .rounded))
+                                .frame(width: 130, alignment: .trailing)
                             }
                             .padding(.vertical, 2)
                         }
@@ -486,6 +567,26 @@ public struct ItemDetailView: View {
             }
         }
         .glassCard(cornerRadius: 13, padding: 12)
+    }
+
+    private func historyChangeText(deltaCents: Int?, currency: String) -> some View {
+        let label: String
+        let color: Color
+        if let delta = deltaCents, delta != 0 {
+            if delta < 0 {
+                label = "-\(CurrencyFormatter.formatCents(abs(delta), currency: currency))"
+                color = LiquidGlass.appleGreen
+            } else {
+                label = "+\(CurrencyFormatter.formatCents(delta, currency: currency))"
+                color = LiquidGlass.appleRed
+            }
+        } else {
+            label = "—"
+            color = Color.secondary.opacity(0.7)
+        }
+        return Text(label)
+            .font(.system(size: 11.5, weight: (deltaCents ?? 0) != 0 ? .semibold : .regular, design: .rounded))
+            .foregroundStyle(color)
     }
 
     // MARK: - Comparison Sources

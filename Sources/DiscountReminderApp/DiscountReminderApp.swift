@@ -1,4 +1,5 @@
 import AppKit
+import DiscountReminderCore
 import SwiftUI
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
@@ -69,6 +70,24 @@ struct DiscountReminderApp: App {
                 }
                 .keyboardShortcut("z", modifiers: .command)
                 .disabled(viewModel.lastDeletedItem == nil)
+            }
+            CommandGroup(after: .toolbar) {
+                Divider()
+
+                Button("Zoom In UI") {
+                    viewModel.adjustUiScale(delta: 1)
+                }
+                .keyboardShortcut("=", modifiers: .command)
+
+                Button("Zoom Out UI") {
+                    viewModel.adjustUiScale(delta: -1)
+                }
+                .keyboardShortcut("-", modifiers: .command)
+
+                Button("Actual Size UI") {
+                    viewModel.resetUiScale()
+                }
+                .keyboardShortcut("0", modifiers: .command)
             }
             CommandGroup(replacing: .appSettings) {
                 Button("Settings…") {

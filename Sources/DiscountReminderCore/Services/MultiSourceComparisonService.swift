@@ -20,19 +20,22 @@ public final class MultiSourceComparisonService: @unchecked Sendable {
     private let searchService: ProductSearchService
     private let repo: DiscountRepository
     private let session: URLSession
+    private let feedService: ProductFeedService?
 
     public init(
         billiger: BilligerComparisonService,
         shops: ShopRegistry,
         searchService: ProductSearchService,
         repo: DiscountRepository,
-        session: URLSession = .shared
+        session: URLSession = .shared,
+        feedService: ProductFeedService? = nil
     ) {
         self.billiger = billiger
         self.shops = shops
         self.searchService = searchService
         self.repo = repo
         self.session = session
+        self.feedService = feedService
     }
 
     public func findTopOffers(for item: TrackedItem) async -> ComparisonSearchResult {
@@ -43,7 +46,8 @@ public final class MultiSourceComparisonService: @unchecked Sendable {
             referenceCurrency: item.currency,
             amazonAsin: isAmazon ? item.externalId.uppercased() : nil,
             currentStoreId: item.shopId,
-            category: item.category
+            category: item.category,
+            ean: item.ean
         )
     }
 
@@ -53,7 +57,8 @@ public final class MultiSourceComparisonService: @unchecked Sendable {
         referenceCurrency: String,
         amazonAsin: String?,
         currentStoreId: String?,
-        category: ProductCategory = .all
+        category: ProductCategory = .all,
+        ean: String? = nil
     ) async -> ComparisonSearchResult {
         let settings = (try? repo.getSettings()) ?? .default
         let region = RegionalComparisonCatalog.resolveEffectiveRegion(settings.regionCode)
@@ -89,7 +94,7 @@ public final class MultiSourceComparisonService: @unchecked Sendable {
         )
         var rawOffers: [RawOffer] = []
 
-        // Run billiger concurrently with category search, regional retailers, and Amazon EU/US/UK
+        // Run billiger concurrently with category search, regional retailers, affiliate feeds, and Amazon EU/US/UK
         let billigerTask = Task {
             await self.billiger.findTopOffers(productTitle: productTitle, referencePriceCents: referencePriceCents)
         }
@@ -108,6 +113,26 @@ public final class MultiSourceComparisonService: @unchecked Sendable {
                             return nil
                         }
                         return (seller: cand.storeName, priceCents: price, currency: cand.currency, url: cand.url)
+                    }
+                }
+            }
+
+            if let feedService {
+                let normalizedEan = ean?.trimmingCharacters(in: .whitespacesAndNewlines)
+                let hasEan = (normalizedEan?.isEmpty == false)
+                if !query.isEmpty || hasEan {
+                    let feedQuery = query.isEmpty ? productTitle : query
+                    let feedEan = hasEan ? normalizedEan : nil
+                    group.addTask {
+                        let feedOffers = await feedService.queryOffers(ean: feedEan, queryTitle: feedQuery)
+                        return feedOffers.compactMap { offer in
+                            guard offer.inStock,
+                                  offer.priceCents > 0,
+                                  !offer.productUrl.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                                return nil
+                            }
+                            return (seller: offer.storeName, priceCents: offer.priceCents, currency: offer.currency, url: offer.productUrl)
+                        }
                     }
                 }
             }
