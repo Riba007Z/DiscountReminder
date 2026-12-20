@@ -28,7 +28,7 @@ private final class WeakDashboardBox: @unchecked Sendable {
 
 @MainActor
 public final class DashboardViewModel: ObservableObject {
-    public static let appVersion = "0.8.1"
+    public static let appVersion = "0.7.3"
     private var lastAppliedDockPalette: AccentPalette?
 
     // MARK: - Core dependencies

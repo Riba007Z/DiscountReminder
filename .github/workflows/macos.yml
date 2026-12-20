@@ -46,13 +46,15 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="macos-latest"
-          NOTES="Automated macOS build from commit ${GITHUB_SHA:0:7}. Download DiscountReminder-macOS.zip or use Check Updates inside the app."
+          VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Packaging/Info.plist)"
+          TITLE="WishPal for macOS v${VERSION}"
+          NOTES="WishPal v${VERSION} (synced with windows branch, commit ${GITHUB_SHA:0:7}). Download DiscountReminder-macOS.zip or use Check Updates inside the app."
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/DiscountReminder-macOS.zip dist/DiscountReminder-macOS.dmg --clobber
-            gh release edit "$TAG" --notes "$NOTES" --latest
+            gh release edit "$TAG" --title "$TITLE" --notes "$NOTES" --latest
           else
             gh release create "$TAG" dist/DiscountReminder-macOS.zip dist/DiscountReminder-macOS.dmg \
-              --title "DiscountReminder for macOS (Latest)" \
+              --title "$TITLE" \
               --notes "$NOTES" \
               --latest
           fi
