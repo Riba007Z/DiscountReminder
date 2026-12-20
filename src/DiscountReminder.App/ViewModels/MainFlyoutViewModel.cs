@@ -5,6 +5,7 @@ using System.IO;
 using System.Reflection;
 using System.Text;
 using System.Windows;
+using System.Windows.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using DiscountReminder.App.Services;
@@ -19,6 +20,7 @@ using LiveChartsCore.SkiaSharpView;
 using LiveChartsCore.SkiaSharpView.Painting;
 using LiveChartsCore.SkiaSharpView.Painting.Effects;
 using SkiaSharp;
+using Wpf.Ui.Appearance;
 
 namespace DiscountReminder.App.ViewModels;
 
@@ -229,6 +231,216 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
     [ObservableProperty] private bool _showTargetAlertBar = true;
     [ObservableProperty] private bool _showGraphLegend = true;
     [ObservableProperty] private bool _showDailyHistoryLog = true;
+    [ObservableProperty] private bool _showSidebarItemQuickActions = true;
+    [ObservableProperty] private bool _showPriceGraph = true;
+
+    private static readonly SolidColorBrush DarkGraphBrush = CreateFrozenBrush(0x16, 0x19, 0x22);
+    private static readonly SolidColorBrush LightGraphBrush = CreateFrozenBrush(0xFF, 0xFF, 0xFF);
+
+    private static SolidColorBrush CreateFrozenBrush(byte r, byte g, byte b)
+    {
+        var brush = new SolidColorBrush(System.Windows.Media.Color.FromRgb(r, g, b));
+        brush.Freeze();
+        return brush;
+    }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsGraphThemeSystem))]
+    [NotifyPropertyChangedFor(nameof(IsGraphThemeDark))]
+    [NotifyPropertyChangedFor(nameof(IsGraphThemeLight))]
+    [NotifyPropertyChangedFor(nameof(GraphCanvasBrush))]
+    private string _selectedGraphTheme = "System";
+
+    public bool IsGraphThemeSystem => SelectedGraphTheme == "System";
+    public bool IsGraphThemeDark => SelectedGraphTheme == "Dark";
+    public bool IsGraphThemeLight => SelectedGraphTheme == "Light";
+
+    private bool _suppressSettingsAutoSave;
+    private CancellationTokenSource? _settingsSaveDebounceCts;
+
+    private static bool IsWindowsAppsDarkMode()
+    {
+        try
+        {
+            using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+            var val = key?.GetValue("AppsUseLightTheme");
+            return val is int i && i == 0;
+        }
+        catch
+        {
+            return ApplicationThemeManager.GetAppTheme() == ApplicationTheme.Dark;
+        }
+    }
+
+    private bool IsEffectiveGraphDark() => SelectedGraphTheme switch
+    {
+        "Dark" => true,
+        "Light" => false,
+        _ => SelectedTheme == AppThemePreference.Dark
+             || (SelectedTheme == AppThemePreference.System && IsWindowsAppsDarkMode())
+    };
+
+    public System.Windows.Media.Brush GraphCanvasBrush => IsEffectiveGraphDark() ? DarkGraphBrush : LightGraphBrush;
+
+    public void NotifyThemeApplied()
+    {
+        OnPropertyChanged(nameof(GraphCanvasBrush));
+        if (SelectedItem is not null && SelectedGraphTheme == "System")
+        {
+            _historyCts?.Cancel();
+            _historyCts?.Dispose();
+            _historyCts = new CancellationTokenSource();
+            _ = LoadPriceHistorySafeAsync(SelectedItem, _historyCts.Token);
+        }
+    }
+
+    partial void OnSelectedIntervalHoursChanged(int value)
+    {
+        if (_suppressSettingsAutoSave) return;
+        _ = AutoSaveSettingsAsync(reschedule: true);
+    }
+
+    partial void OnSelectedMaxResultsChanged(int value)
+    {
+        if (_suppressSettingsAutoSave) return;
+        _ = AutoSaveSettingsAsync();
+    }
+
+    partial void OnSelectedRegionChanged(string value)
+    {
+        if (_suppressSettingsAutoSave) return;
+        _ = AutoSaveSettingsAsync();
+    }
+
+    partial void OnSelectedDisplayCurrencyChanged(string value)
+    {
+        if (_suppressSettingsAutoSave) return;
+        RebuildSidebarCollections();
+        _ = AutoSaveSettingsAsync();
+    }
+
+    partial void OnSelectedThemeChanged(AppThemePreference value)
+    {
+        if (_suppressSettingsAutoSave) return;
+        ThemeChanged?.Invoke(value);
+        NotifyThemeApplied();
+        _ = AutoSaveSettingsAsync();
+    }
+
+    partial void OnSelectedUiScaleLevelChanged(int value)
+    {
+        if (_suppressSettingsAutoSave) return;
+        _ = AutoSaveSettingsAsync();
+    }
+
+    partial void OnSelectedWidgetWidthChanged(int value) => ScheduleWindowSizeAutoSave();
+    partial void OnSelectedWidgetHeightChanged(int value) => ScheduleWindowSizeAutoSave();
+
+    partial void OnPermanentFullScreenChanged(bool value)
+    {
+        if (_suppressSettingsAutoSave) return;
+        if (value)
+        {
+            IsExpandedAppMode = true;
+            PermanentFullScreenRequested?.Invoke(true);
+        }
+        else
+        {
+            PermanentFullScreenRequested?.Invoke(false);
+            WindowSizeRequested?.Invoke(
+                Math.Clamp(SelectedWidgetWidth, 680, 1800),
+                Math.Clamp(SelectedWidgetHeight, 460, 1200));
+        }
+        _ = AutoSaveSettingsAsync();
+    }
+
+    partial void OnStartWithWindowsChanged(bool value)
+    {
+        if (_suppressSettingsAutoSave) return;
+        _startupService.SetEnabled(value);
+    }
+
+    partial void OnHistoricalLowOnlyChanged(bool value)
+    {
+        if (_suppressSettingsAutoSave) return;
+        _ = AutoSaveSettingsAsync();
+    }
+
+    partial void OnSelectedMinDropPercentChanged(int value)
+    {
+        if (_suppressSettingsAutoSave) return;
+        _ = AutoSaveSettingsAsync();
+    }
+
+    partial void OnManualBrowserCaptureChanged(bool value)
+    {
+        if (_suppressSettingsAutoSave) return;
+        _ = AutoSaveSettingsAsync();
+    }
+
+    private void ScheduleWindowSizeAutoSave()
+    {
+        if (_suppressSettingsAutoSave) return;
+        _settingsSaveDebounceCts?.Cancel();
+        _settingsSaveDebounceCts?.Dispose();
+        var cts = new CancellationTokenSource();
+        _settingsSaveDebounceCts = cts;
+        _ = DebouncedWindowSizeAutoSaveAsync(cts.Token);
+    }
+
+    private async Task DebouncedWindowSizeAutoSaveAsync(CancellationToken ct)
+    {
+        try
+        {
+            await Task.Delay(350, ct);
+            if (ct.IsCancellationRequested) return;
+            var w = Math.Clamp(SelectedWidgetWidth, 680, 1800);
+            var h = Math.Clamp(SelectedWidgetHeight, 460, 1200);
+            if (!PermanentFullScreen && SelectedWidgetWidth >= 680 && SelectedWidgetHeight >= 460)
+            {
+                WindowSizeRequested?.Invoke(w, h);
+            }
+            await AutoSaveSettingsAsync();
+        }
+        catch (OperationCanceledException)
+        {
+            // Superseded by newer input
+        }
+    }
+
+    private async Task AutoSaveSettingsAsync(bool reschedule = false)
+    {
+        var clampedW = Math.Clamp(SelectedWidgetWidth, 680, 1800);
+        var clampedH = Math.Clamp(SelectedWidgetHeight, 460, 1200);
+        var clampedScale = Math.Clamp(SelectedUiScaleLevel, 1, 5);
+        var clampedChart = Math.Clamp((int)Math.Round(ChartHeight), 140, 680);
+        var clampedSidebar = Math.Clamp((int)Math.Round(SidebarWidth), 190, 460);
+
+        var updated = new AppSettings(
+            SelectedIntervalHours,
+            SelectedTheme,
+            HistoricalLowOnly,
+            SelectedRegion,
+            ManualBrowserCapture,
+            SelectedMaxResults,
+            SelectedSortOption,
+            SelectedMinDropPercent,
+            clampedW,
+            clampedH,
+            PermanentFullScreen,
+            SelectedDisplayCurrency,
+            clampedScale,
+            clampedChart,
+            clampedSidebar,
+            CurrentViewLayout,
+            SelectedAccentPalette);
+
+        await _repo.SaveSettingsAsync(updated);
+        if (reschedule)
+        {
+            _scheduler.Reschedule();
+        }
+    }
 
     public string ActiveViewPresetName => CurrentViewLayout.ActiveTierName;
     public bool IsMinimalPreset => ActiveViewPresetName == "Minimal";
@@ -246,7 +458,10 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
         ShowPriceStatsStrip,
         ShowTargetAlertBar,
         ShowGraphLegend,
-        ShowDailyHistoryLog);
+        ShowDailyHistoryLog,
+        ShowSidebarItemQuickActions,
+        ShowPriceGraph,
+        SelectedGraphTheme);
 
     partial void OnShowSidebarFilterBarChanged(bool value) => OnViewLayoutToggleChanged();
     partial void OnShowSidebarPriorityBarsChanged(bool value) => OnViewLayoutToggleChanged();
@@ -258,6 +473,23 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
     partial void OnShowTargetAlertBarChanged(bool value) => OnViewLayoutToggleChanged();
     partial void OnShowGraphLegendChanged(bool value) => OnViewLayoutToggleChanged();
     partial void OnShowDailyHistoryLogChanged(bool value) => OnViewLayoutToggleChanged();
+    partial void OnShowSidebarItemQuickActionsChanged(bool value) => OnViewLayoutToggleChanged();
+    partial void OnShowPriceGraphChanged(bool value) => OnViewLayoutToggleChanged();
+
+    [RelayCommand]
+    private void SelectGraphTheme(string? theme)
+    {
+        var normalized = theme is "Dark" or "Light" ? theme : "System";
+        SelectedGraphTheme = normalized;
+        OnViewLayoutToggleChanged();
+        if (SelectedItem is not null)
+        {
+            _historyCts?.Cancel();
+            _historyCts?.Dispose();
+            _historyCts = new CancellationTokenSource();
+            _ = LoadPriceHistorySafeAsync(SelectedItem, _historyCts.Token);
+        }
+    }
 
     private void OnViewLayoutToggleChanged()
     {
@@ -287,6 +519,9 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
             ShowTargetAlertBar = layout.ShowTargetAlertBar;
             ShowGraphLegend = layout.ShowGraphLegend;
             ShowDailyHistoryLog = layout.ShowDailyHistoryLog;
+            ShowSidebarItemQuickActions = layout.ShowSidebarItemQuickActions;
+            ShowPriceGraph = layout.ShowPriceGraph;
+            SelectedGraphTheme = layout.GraphTheme is "Dark" or "Light" ? layout.GraphTheme : "System";
         }
         finally
         {
@@ -564,7 +799,11 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
     public bool IsItemMultiSelected(long itemId) => _multiSelectedIds.Contains(itemId);
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsSelectedItemTrueHistoricalLow))]
     private PriceStatsSummary? _selectedPriceStats;
+
+    public bool IsSelectedItemTrueHistoricalLow =>
+        SelectedPriceStats?.Verdict == DealVerdictKind.BestPriceEver;
 
     [ObservableProperty]
     private string _selectedChartRange = "All";
@@ -964,25 +1203,33 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
 
         if (!IsSettingsOpen && !IsCustomizeViewOpen)
         {
-            SelectedIntervalHours = settings.CheckIntervalHours;
-            SelectedMaxResults = settings.MaxResultsCount;
-            SelectedMinDropPercent = settings.MinDropPercent;
-            SelectedWidgetWidth = settings.WidgetWidth;
-            SelectedWidgetHeight = settings.WidgetHeight;
-            PermanentFullScreen = settings.PermanentFullScreen;
-            SelectedDisplayCurrency = settings.DisplayCurrency;
-            SelectedUiScaleLevel = Math.Clamp(settings.UiScaleLevel, 1, 5);
-            ChartHeight = Math.Clamp(settings.ChartHeight, 140, 680);
-            SidebarWidth = Math.Clamp(settings.SidebarWidth, 190, 460);
-            SidebarWidthLoaded?.Invoke(SidebarWidth);
-            ApplyViewLayoutState(settings.EffectiveViewLayout, persist: false);
-            SelectedRegion = settings.RegionCode;
-            SelectedTheme = settings.Theme;
-            SelectedAccentPalette = settings.AccentPalette;
-            AccentPaletteChanged?.Invoke(settings.AccentPalette);
-            HistoricalLowOnly = settings.HistoricalLowOnly;
-            ManualBrowserCapture = settings.ManualBrowserCapture;
-            StartWithWindows = _startupService.IsEnabled();
+            _suppressSettingsAutoSave = true;
+            try
+            {
+                SelectedIntervalHours = settings.CheckIntervalHours;
+                SelectedMaxResults = settings.MaxResultsCount;
+                SelectedMinDropPercent = settings.MinDropPercent;
+                SelectedWidgetWidth = settings.WidgetWidth;
+                SelectedWidgetHeight = settings.WidgetHeight;
+                PermanentFullScreen = settings.PermanentFullScreen;
+                SelectedDisplayCurrency = settings.DisplayCurrency;
+                SelectedUiScaleLevel = Math.Clamp(settings.UiScaleLevel, 1, 5);
+                ChartHeight = Math.Clamp(settings.ChartHeight, 140, 680);
+                SidebarWidth = Math.Clamp(settings.SidebarWidth, 190, 460);
+                SidebarWidthLoaded?.Invoke(SidebarWidth);
+                ApplyViewLayoutState(settings.EffectiveViewLayout, persist: false);
+                SelectedRegion = settings.RegionCode;
+                SelectedTheme = settings.Theme;
+                SelectedAccentPalette = settings.AccentPalette;
+                AccentPaletteChanged?.Invoke(settings.AccentPalette);
+                HistoricalLowOnly = settings.HistoricalLowOnly;
+                ManualBrowserCapture = settings.ManualBrowserCapture;
+                StartWithWindows = _startupService.IsEnabled();
+            }
+            finally
+            {
+                _suppressSettingsAutoSave = false;
+            }
         }
 
         if (SelectedSortOption != settings.SortOption)
@@ -2024,8 +2271,16 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
     {
         var clampedW = Math.Clamp(width, 680, 1800);
         var clampedH = Math.Clamp(height, 460, 1200);
-        SelectedWidgetWidth = clampedW;
-        SelectedWidgetHeight = clampedH;
+        _suppressSettingsAutoSave = true;
+        try
+        {
+            SelectedWidgetWidth = clampedW;
+            SelectedWidgetHeight = clampedH;
+        }
+        finally
+        {
+            _suppressSettingsAutoSave = false;
+        }
         await _repo.SaveWindowSizeAsync(clampedW, clampedH);
     }
 
@@ -3122,8 +3377,12 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
                 changeColor));
         }
 
-        var labelPaint = new SolidColorPaint(new SKColor(156, 163, 175));
-        var gridPaint = new SolidColorPaint(new SKColor(128, 128, 128, 40), 1);
+        var effectiveDark = IsEffectiveGraphDark();
+        var (labelColor, gridColor) = effectiveDark
+            ? (new SKColor(203, 213, 225), new SKColor(255, 255, 255, 26))
+            : (new SKColor(51, 65, 85), new SKColor(15, 23, 42, 26));
+        var labelPaint = new SolidColorPaint(labelColor);
+        var gridPaint = new SolidColorPaint(gridColor, 1);
 
         XAxes =
         [

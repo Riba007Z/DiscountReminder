@@ -281,14 +281,17 @@ public partial class App : Application
             if (preference == AppThemePreference.System)
             {
                 ApplicationThemeManager.ApplySystemTheme();
-                return;
+            }
+            else
+            {
+                var theme = preference == AppThemePreference.Light
+                    ? ApplicationTheme.Light
+                    : ApplicationTheme.Dark;
+
+                ApplicationThemeManager.Apply(theme, WindowBackdropType.Mica, updateAccent: true);
             }
 
-            var theme = preference == AppThemePreference.Light
-                ? ApplicationTheme.Light
-                : ApplicationTheme.Dark;
-
-            ApplicationThemeManager.Apply(theme, WindowBackdropType.Mica, updateAccent: true);
+            _services?.GetService<MainFlyoutViewModel>()?.NotifyThemeApplied();
         });
     }
 

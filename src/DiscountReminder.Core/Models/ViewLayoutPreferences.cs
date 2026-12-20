@@ -12,7 +12,10 @@ public sealed record ViewLayoutPreferences(
     bool ShowPriceStatsStrip = true,
     bool ShowTargetAlertBar = true,
     bool ShowGraphLegend = true,
-    bool ShowDailyHistoryLog = true)
+    bool ShowDailyHistoryLog = true,
+    bool ShowSidebarItemQuickActions = false,
+    bool ShowPriceGraph = true,
+    string GraphTheme = "System")
 {
     public static ViewLayoutPreferences Minimal => new(
         ShowSidebarFilterBar: false,
@@ -24,7 +27,10 @@ public sealed record ViewLayoutPreferences(
         ShowPriceStatsStrip: false,
         ShowTargetAlertBar: false,
         ShowGraphLegend: false,
-        ShowDailyHistoryLog: false);
+        ShowDailyHistoryLog: false,
+        ShowSidebarItemQuickActions: false,
+        ShowPriceGraph: true,
+        GraphTheme: "System");
 
     public static ViewLayoutPreferences Standard => new(
         ShowSidebarFilterBar: true,
@@ -36,7 +42,10 @@ public sealed record ViewLayoutPreferences(
         ShowPriceStatsStrip: true,
         ShowTargetAlertBar: true,
         ShowGraphLegend: true,
-        ShowDailyHistoryLog: false);
+        ShowDailyHistoryLog: false,
+        ShowSidebarItemQuickActions: false,
+        ShowPriceGraph: true,
+        GraphTheme: "System");
 
     public static ViewLayoutPreferences Advanced => new(
         ShowSidebarFilterBar: true,
@@ -48,15 +57,19 @@ public sealed record ViewLayoutPreferences(
         ShowPriceStatsStrip: true,
         ShowTargetAlertBar: true,
         ShowGraphLegend: true,
-        ShowDailyHistoryLog: true);
+        ShowDailyHistoryLog: true,
+        ShowSidebarItemQuickActions: true,
+        ShowPriceGraph: true,
+        GraphTheme: "System");
 
     public string ActiveTierName
     {
         get
         {
-            if (this == Minimal) return "Minimal";
-            if (this == Standard) return "Standard";
-            if (this == Advanced) return "Advanced";
+            var normalized = this with { GraphTheme = "System" };
+            if (normalized == Minimal) return "Minimal";
+            if (normalized == Standard) return "Standard";
+            if (normalized == Advanced) return "Advanced";
             return "Custom";
         }
     }

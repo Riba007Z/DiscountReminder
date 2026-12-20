@@ -762,6 +762,36 @@ public partial class FlyoutWindow : FluentWindow
         e.Handled = true;
     }
 
+    private void SettingsScrollViewer_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (sender is not ScrollViewer sv)
+        {
+            return;
+        }
+
+        var node = e.OriginalSource as DependencyObject;
+        while (node is not null && node != sv)
+        {
+            if (node is System.Windows.Controls.ComboBox combo && !combo.IsDropDownOpen)
+            {
+                e.Handled = true;
+                sv.ScrollToVerticalOffset(sv.VerticalOffset - e.Delta * 0.45);
+                return;
+            }
+
+            if (node is System.Windows.Controls.Slider)
+            {
+                e.Handled = true;
+                sv.ScrollToVerticalOffset(sv.VerticalOffset - e.Delta * 0.45);
+                return;
+            }
+
+            node = node is Visual or System.Windows.Media.Media3D.Visual3D
+                ? VisualTreeHelper.GetParent(node)
+                : LogicalTreeHelper.GetParent(node);
+        }
+    }
+
     private static T? FindAncestorDataContext<T>(DependencyObject? current) where T : class
     {
         var node = current;
