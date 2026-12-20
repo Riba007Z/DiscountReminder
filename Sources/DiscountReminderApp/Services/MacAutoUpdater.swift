@@ -32,6 +32,9 @@ public enum MacAutoUpdater {
         }
 
         let currentAppURL = Bundle.main.bundleURL
+        if currentAppURL.path.hasPrefix("/Volumes/") {
+            throw MacAutoUpdaterError.extractionFailed("Please move WishPal to /Applications first before auto-updating.")
+        }
         let fm = FileManager.default
         let extractDir = fm.temporaryDirectory
             .appendingPathComponent("DiscountReminderExtract-\(UUID().uuidString)", isDirectory: true)

@@ -6,7 +6,12 @@ public struct UpdateCheckResult: Sendable {
     public let releaseURL: String
     public let downloadURL: String?
     public let assetFileName: String?
+    /// Timestamp of the selected downloadable asset (`asset.updated_at`), falling back to `release.published_at`.
     public let publishedAt: Date?
+    /// Optional CI build number extracted from release notes (`build:<N>`) or tag suffix.
+    public let buildNumber: Int?
+    /// Optional semantic version extracted from `tag_name` or release `name` (`vX.Y.Z`).
+    public let releaseVersion: String?
 
     public init(
         isUpdateAvailable: Bool,
@@ -14,7 +19,9 @@ public struct UpdateCheckResult: Sendable {
         releaseURL: String,
         downloadURL: String? = nil,
         assetFileName: String? = nil,
-        publishedAt: Date? = nil
+        publishedAt: Date? = nil,
+        buildNumber: Int? = nil,
+        releaseVersion: String? = nil
     ) {
         self.isUpdateAvailable = isUpdateAvailable
         self.latestTag = latestTag
@@ -22,6 +29,21 @@ public struct UpdateCheckResult: Sendable {
         self.downloadURL = downloadURL
         self.assetFileName = assetFileName
         self.publishedAt = publishedAt
+        self.buildNumber = buildNumber
+        self.releaseVersion = releaseVersion
+    }
+
+    public var displayLabel: String {
+        if let ver = releaseVersion, !ver.isEmpty {
+            if let build = buildNumber {
+                return "v\(ver) (build \(build))"
+            }
+            return "v\(ver)"
+        }
+        if let build = buildNumber {
+            return "\(latestTag) (build \(build))"
+        }
+        return latestTag
     }
 }
 
@@ -42,7 +64,8 @@ public final class GitHubUpdateService: @unchecked Sendable {
     public func checkForUpdate(currentVersion: String) async -> UpdateCheckResult? {
         for apiURL in releaseAPIs {
             var req = URLRequest(url: apiURL, timeoutInterval: 8)
-            req.setValue("DiscountReminder-macOS", forHTTPHeaderField: "User-Agent")
+            req.cachePolicy = .reloadIgnoringLocalCacheData
+            req.setValue("WishPal-macOS", forHTTPHeaderField: "User-Agent")
             req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
 
             do {
@@ -60,7 +83,7 @@ public final class GitHubUpdateService: @unchecked Sendable {
         return nil
     }
 
-    /// Checks whether a newer commit exists on the fork's `apple` branch compared to `localCommit`.
+    /// Checks whether a newer commit exists on the fork's `apple` branch.
     public func checkLatestBranchCommit(
         repo: String = "po6431/DiscountReminder",
         branch: String = "apple"
@@ -69,7 +92,8 @@ public final class GitHubUpdateService: @unchecked Sendable {
             return nil
         }
         var req = URLRequest(url: url, timeoutInterval: 8)
-        req.setValue("DiscountReminder-macOS", forHTTPHeaderField: "User-Agent")
+        req.cachePolicy = .reloadIgnoringLocalCacheData
+        req.setValue("WishPal-macOS", forHTTPHeaderField: "User-Agent")
         req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
 
         do {
@@ -102,7 +126,8 @@ public final class GitHubUpdateService: @unchecked Sendable {
         }
 
         var req = URLRequest(url: url, timeoutInterval: 180)
-        req.setValue("DiscountReminder-macOS", forHTTPHeaderField: "User-Agent")
+        req.cachePolicy = .reloadIgnoringLocalCacheData
+        req.setValue("WishPal-macOS", forHTTPHeaderField: "User-Agent")
 
         let (bytes, response) = try await session.bytes(for: req)
         if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
@@ -116,7 +141,7 @@ public final class GitHubUpdateService: @unchecked Sendable {
         let expectedLength = response.expectedContentLength
         let fileName = (suggestedFileName?.isEmpty == false) ? suggestedFileName! : url.lastPathComponent
         let destDir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("DiscountReminderUpdate-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("WishPalUpdate-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: destDir, withIntermediateDirectories: true)
         let destURL = destDir.appendingPathComponent(fileName.isEmpty ? "DiscountReminder-macOS.zip" : fileName)
 
@@ -159,40 +184,50 @@ public final class GitHubUpdateService: @unchecked Sendable {
             return nil
         }
 
+        let releaseName = (root["name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let releaseBody = (root["body"] as? String) ?? ""
+
+        let extractedVersion = extractVersionString(from: tag) ?? extractVersionString(from: releaseName)
         var isNewer = false
-        if let latest = parseVersionTuple(tag), let current = parseVersionTuple(currentVersion) {
+        if let latest = extractedVersion.flatMap(parseVersionTuple),
+           let current = parseVersionTuple(currentVersion) {
             isNewer = latest > current
         }
 
+        let buildNumber = extractBuildNumber(from: releaseBody)
+
         var downloadURL: String?
         var assetName: String?
+        var assetUpdatedAt: Date?
+
         if let assets = root["assets"] as? [[String: Any]] {
             // Prefer .zip for fastest extraction & replacement, fallback to .dmg
-            var dmgFallback: (name: String, dl: String)?
+            var dmgFallback: (name: String, dl: String, updated: Date?)?
             for asset in assets {
                 guard let name = asset["name"] as? String,
                       let dl = asset["browser_download_url"] as? String else { continue }
+                let updated = (asset["updated_at"] as? String).flatMap(DateFormatting.date(fromISO8601:))
                 let lower = name.lowercased()
                 if lower.contains("macos") && lower.hasSuffix(".zip") {
                     downloadURL = dl
                     assetName = name
+                    assetUpdatedAt = updated
                     break
                 } else if lower.hasSuffix(".dmg") && dmgFallback == nil {
-                    dmgFallback = (name, dl)
+                    dmgFallback = (name, dl, updated)
                 }
             }
             if downloadURL == nil, let fallback = dmgFallback {
                 downloadURL = fallback.dl
                 assetName = fallback.name
+                assetUpdatedAt = fallback.updated
             }
         }
 
-        let publishedAt: Date?
-        if let pubStr = root["published_at"] as? String {
-            publishedAt = DateFormatting.date(fromISO8601: pubStr)
-        } else {
-            publishedAt = nil
-        }
+        // CRITICAL: For rolling releases (like `macos-latest`), `release.published_at` stays frozen
+        // at initial tag creation; `asset.updated_at` accurately reflects the latest uploaded build.
+        let releasePublishedAt = (root["published_at"] as? String).flatMap(DateFormatting.date(fromISO8601:))
+        let effectiveDate = assetUpdatedAt ?? releasePublishedAt
 
         return UpdateCheckResult(
             isUpdateAvailable: isNewer,
@@ -200,8 +235,28 @@ public final class GitHubUpdateService: @unchecked Sendable {
             releaseURL: htmlURL,
             downloadURL: downloadURL,
             assetFileName: assetName,
-            publishedAt: publishedAt
+            publishedAt: effectiveDate,
+            buildNumber: buildNumber,
+            releaseVersion: extractedVersion
         )
+    }
+
+    private static func extractVersionString(from raw: String) -> String? {
+        guard let regex = try? NSRegularExpression(pattern: "v?(\\d+\\.\\d+(?:\\.\\d+)?)"),
+              let match = regex.firstMatch(in: raw, range: NSRange(raw.startIndex..., in: raw)),
+              let range = Range(match.range(at: 1), in: raw) else {
+            return nil
+        }
+        return String(raw[range])
+    }
+
+    private static func extractBuildNumber(from body: String) -> Int? {
+        guard let regex = try? NSRegularExpression(pattern: "\\bbuild[:\\s#]+(\\d+)\\b", options: [.caseInsensitive]),
+              let match = regex.firstMatch(in: body, range: NSRange(body.startIndex..., in: body)),
+              let range = Range(match.range(at: 1), in: body) else {
+            return nil
+        }
+        return Int(body[range])
     }
 
     private static func parseVersionTuple(_ raw: String) -> (Int, Int, Int)? {

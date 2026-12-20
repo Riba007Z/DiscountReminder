@@ -200,6 +200,33 @@ final class PriceCheckAndStatsTests: XCTestCase {
         XCTAssertEqual(parsed?.assetFileName, "DiscountReminder-macOS.dmg")
     }
 
+    func testGitHubRollingReleaseUsesAssetUpdatedAtAndBuildNumber() {
+        let sample = """
+        {
+          "tag_name": "macos-latest",
+          "name": "WishPal for macOS v0.7.3 (build 12)",
+          "body": "WishPal v0.7.3 build:12 (commit abc1234)",
+          "published_at": "2026-12-19T00:09:50Z",
+          "html_url": "https://github.com/po6431/DiscountReminder/releases/tag/macos-latest",
+          "assets": [
+            {
+              "name": "DiscountReminder-macOS.zip",
+              "updated_at": "2026-12-20T21:57:26Z",
+              "browser_download_url": "https://example.com/DiscountReminder-macOS.zip"
+            }
+          ]
+        }
+        """.data(using: .utf8)!
+        let parsed = GitHubUpdateService.parseLatestReleaseJSON(sample, currentVersion: "0.7.3")
+        XCTAssertNotNil(parsed)
+        XCTAssertEqual(parsed?.buildNumber, 12)
+        XCTAssertEqual(parsed?.releaseVersion, "0.7.3")
+        XCTAssertEqual(parsed?.assetFileName, "DiscountReminder-macOS.zip")
+        XCTAssertEqual(parsed?.displayLabel, "v0.7.3 (build 12)")
+        let expectedAssetDate = DateFormatting.date(fromISO8601: "2026-12-20T21:57:26Z")
+        XCTAssertEqual(parsed?.publishedAt, expectedAssetDate)
+    }
+
     func testRefreshItemUsesBrowserFallbackWhenRateLimited() async throws {
         let repo = try DiscountRepository(databasePath: ":memory:")
         let notifier = SpyNotifier()

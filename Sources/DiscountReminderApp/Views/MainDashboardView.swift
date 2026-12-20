@@ -504,10 +504,10 @@ public struct MainDashboardView: View {
                 ProgressView(value: viewModel.updateDownloadProgress, total: 1.0)
                     .tint(accent.primary)
                     .frame(width: 140)
-                Text("Downloading \(info.latestTag)… \(Int((viewModel.updateDownloadProgress * 100).rounded()))%")
+                Text("Downloading \(info.displayLabel)… \(Int((viewModel.updateDownloadProgress * 100).rounded()))%")
                     .font(.system(size: 12, weight: .semibold))
             } else {
-                Text("WishPal \(info.latestTag) is available")
+                Text("WishPal \(info.displayLabel) is available")
                     .font(.system(size: 12, weight: .semibold))
             }
 

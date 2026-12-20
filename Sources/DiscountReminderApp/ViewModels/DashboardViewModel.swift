@@ -1437,7 +1437,8 @@ public final class DashboardViewModel: ObservableObject {
         showStatus(label)
     }
 
-    private static let lastReleaseDateKey = "dr_last_installed_release_ts"
+    private static let lastReleaseDateKey = "dr_last_installed_asset_ts"
+    private static let lastBuildNumberKey = "dr_last_installed_build_num"
 
     public func checkForUpdates(silent: Bool = false) async {
         if !silent {
@@ -1445,35 +1446,54 @@ public final class DashboardViewModel: ObservableObject {
         }
 
         if let info = await updateService.checkForUpdate(currentVersion: Self.appVersion) {
-            let storedTs = UserDefaults.standard.double(forKey: Self.lastReleaseDateKey)
-            let isRollingNewer: Bool
-            if info.latestTag == "macos-latest", let pub = info.publishedAt {
-                let bundleDate = (try? FileManager.default.attributesOfItem(atPath: Bundle.main.bundleURL.path)[.modificationDate] as? Date) ?? .distantPast
-                let baseline = storedTs > 0 ? Date(timeIntervalSince1970: storedTs) : bundleDate
-                isRollingNewer = pub.timeIntervalSince(baseline) > 30
+            let localBuild = Int((Bundle.main.infoDictionary?["CFBundleVersion"] as? String) ?? "") ?? 0
+            let storedBuild = UserDefaults.standard.integer(forKey: Self.lastBuildNumberKey)
+            let effectiveLocalBuild = max(localBuild, storedBuild)
+
+            let isBuildNewer: Bool
+            if let remoteBuild = info.buildNumber, remoteBuild > 0 {
+                isBuildNewer = remoteBuild > effectiveLocalBuild
             } else {
-                isRollingNewer = false
+                isBuildNewer = false
             }
 
-            if info.isUpdateAvailable || isRollingNewer {
+            let isAssetNewer: Bool
+            if info.latestTag == "macos-latest", let assetDate = info.publishedAt, info.buildNumber == nil {
+                let storedTs = UserDefaults.standard.double(forKey: Self.lastReleaseDateKey)
+                let exeURL = Bundle.main.executableURL ?? Bundle.main.bundleURL
+                let localDate = (try? FileManager.default.attributesOfItem(atPath: exeURL.path)[.modificationDate] as? Date) ?? .distantPast
+                let baseline = storedTs > 0 ? Date(timeIntervalSince1970: storedTs) : localDate
+                isAssetNewer = assetDate.timeIntervalSince(baseline) > 30
+            } else if info.latestTag == "macos-latest", let assetDate = info.publishedAt,
+                      let remoteBuild = info.buildNumber, remoteBuild == effectiveLocalBuild {
+                let storedTs = UserDefaults.standard.double(forKey: Self.lastReleaseDateKey)
+                isAssetNewer = storedTs > 0 && assetDate.timeIntervalSince(Date(timeIntervalSince1970: storedTs)) > 30
+            } else {
+                isAssetNewer = false
+            }
+
+            if info.isUpdateAvailable || isBuildNewer || isAssetNewer {
                 let effective = UpdateCheckResult(
                     isUpdateAvailable: true,
                     latestTag: info.latestTag,
                     releaseURL: info.releaseURL,
                     downloadURL: info.downloadURL,
                     assetFileName: info.assetFileName,
-                    publishedAt: info.publishedAt
+                    publishedAt: info.publishedAt,
+                    buildNumber: info.buildNumber,
+                    releaseVersion: info.releaseVersion
                 )
                 updateInfo = effective
-                updateStatusText = "Update ready: \(info.latestTag)"
+                updateStatusText = "Update ready: \(effective.displayLabel)"
                 if !silent {
-                    showStatus("Update available: \(info.latestTag)")
+                    showStatus("Update available: \(effective.displayLabel)")
                 }
                 return
             } else {
-                updateStatusText = "Up to date (v\(Self.appVersion))"
+                let buildLabel = effectiveLocalBuild > 1 ? " (build \(effectiveLocalBuild))" : ""
+                updateStatusText = "Up to date (v\(Self.appVersion)\(buildLabel))"
                 if !silent {
-                    showStatus("You're on the latest version (v\(Self.appVersion))")
+                    showStatus("You're on the latest version (v\(Self.appVersion)\(buildLabel))")
                 }
                 return
             }
@@ -1494,7 +1514,7 @@ public final class DashboardViewModel: ObservableObject {
         guard !isDownloadingUpdate, let downloadURL = info.downloadURL else { return }
         isDownloadingUpdate = true
         updateDownloadProgress = 0
-        updateStatusText = "Downloading \(info.latestTag)…"
+        updateStatusText = "Downloading \(info.displayLabel)…"
         AppLogger.info("Starting update download from \(downloadURL)")
 
         let updater = updateService
@@ -1509,8 +1529,11 @@ public final class DashboardViewModel: ObservableObject {
                         weakBox.value?.updateDownloadProgress = progress
                     }
                 }
-                if let pub = info.publishedAt {
-                    UserDefaults.standard.set(pub.timeIntervalSince1970, forKey: Self.lastReleaseDateKey)
+                if let assetDate = info.publishedAt {
+                    UserDefaults.standard.set(assetDate.timeIntervalSince1970, forKey: Self.lastReleaseDateKey)
+                }
+                if let build = info.buildNumber {
+                    UserDefaults.standard.set(build, forKey: Self.lastBuildNumberKey)
                 }
                 weakBox.value?.updateStatusText = "Installing and relaunching…"
                 try MacAutoUpdater.installArchiveAndRelaunch(archiveURL: archiveURL)
