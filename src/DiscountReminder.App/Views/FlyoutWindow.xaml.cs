@@ -59,7 +59,13 @@ public partial class FlyoutWindow : FluentWindow
         Deactivated += OnDeactivated;
         PreviewKeyDown += OnPreviewKeyDown;
         SizeChanged += OnWindowSizeChanged;
+        SourceInitialized += (_, _) => ApplyCurrentTaskbarIcon();
         StateChanged += (_, _) => _viewModel.IsWindowMaximized = WindowState == WindowState.Maximized;
+    }
+
+    private void ApplyCurrentTaskbarIcon()
+    {
+        TrayIconBadgeRenderer.ApplyWindowTaskbarIcon(this, AccentPaletteCatalog.Get(_viewModel.SelectedAccentPalette).IconPackUri);
     }
 
     public void ShowFlyout()
@@ -142,6 +148,7 @@ public partial class FlyoutWindow : FluentWindow
             {
                 Topmost = false;
                 ShowInTaskbar = true;
+                ApplyCurrentTaskbarIcon();
                 WindowState = WindowState.Normal;
 
                 var appW = Math.Clamp(Math.Max(_viewModel.SelectedWidgetWidth, 1080), 820, (int)workArea.Width - 40);
@@ -205,6 +212,7 @@ public partial class FlyoutWindow : FluentWindow
             {
                 Topmost = false;
                 ShowInTaskbar = true;
+                ApplyCurrentTaskbarIcon();
                 WindowState = WindowState.Maximized;
                 _viewModel.IsWindowMaximized = true;
             }

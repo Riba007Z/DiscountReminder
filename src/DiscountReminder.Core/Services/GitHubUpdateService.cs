@@ -12,7 +12,7 @@ public sealed record UpdateCheckResult(
 
 public sealed class GitHubUpdateService
 {
-    private const string LatestReleaseApiUrl = "https://api.github.com/repos/Riba007Z/DiscountReminder/releases/latest";
+    private const string LatestReleaseApiUrl = "https://api.github.com/repos/Riba007Z/WishPal/releases/latest";
     private readonly HttpClient _httpClient;
 
     public GitHubUpdateService(HttpClient httpClient)
@@ -28,7 +28,7 @@ public sealed class GitHubUpdateService
             timeoutCts.CancelAfter(TimeSpan.FromSeconds(8));
 
             using var req = new HttpRequestMessage(HttpMethod.Get, LatestReleaseApiUrl);
-            req.Headers.TryAddWithoutValidation("User-Agent", "DiscountReminder-App");
+            req.Headers.TryAddWithoutValidation("User-Agent", "WishPal-App");
             req.Headers.TryAddWithoutValidation("Accept", "application/vnd.github+json");
 
             using var resp = await _httpClient.SendAsync(req, timeoutCts.Token);
@@ -123,7 +123,7 @@ public sealed class GitHubUpdateService
             var destPath = Path.Combine(dir, safeName);
 
             using var req = new HttpRequestMessage(HttpMethod.Get, downloadUrl);
-            req.Headers.TryAddWithoutValidation("User-Agent", "DiscountReminder-App");
+            req.Headers.TryAddWithoutValidation("User-Agent", "WishPal-App");
             using var resp = await _httpClient.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
             if (!resp.IsSuccessStatusCode)
             {

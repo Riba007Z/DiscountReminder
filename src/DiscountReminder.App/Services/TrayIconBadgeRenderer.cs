@@ -3,16 +3,98 @@ using System.Drawing.Drawing2D;
 using System.Drawing.Text;
 using System.Globalization;
 using System.Runtime.InteropServices;
+using System.Windows.Interop;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 
 namespace DiscountReminder.App.Services;
 
 public static class TrayIconBadgeRenderer
 {
     private static readonly Uri BaseIconUri = new("pack://application:,,,/Assets/app.ico", UriKind.Absolute);
+    private const int WmSetIcon = 0x0080;
+    private const int IconSmall = 0;
+    private const int IconBig = 1;
+
+    private static IntPtr _activeBigHIcon;
+    private static IntPtr _activeSmallHIcon;
 
     [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool DestroyIcon(IntPtr hIcon);
+
+    [DllImport("user32.dll", CharSet = CharSet.Auto)]
+    private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+
+    public static void ApplyWindowTaskbarIcon(System.Windows.Window window, string pngPackUri)
+    {
+        try
+        {
+            var uri = new Uri(pngPackUri, UriKind.Absolute);
+            var bmpImage = new BitmapImage();
+            bmpImage.BeginInit();
+            bmpImage.UriSource = uri;
+            bmpImage.CacheOption = BitmapCacheOption.OnLoad;
+            bmpImage.EndInit();
+            bmpImage.Freeze();
+            window.Icon = bmpImage;
+
+            window.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
+            {
+                try
+                {
+                    var hwnd = new WindowInteropHelper(window).Handle;
+                    if (hwnd == IntPtr.Zero)
+                    {
+                        return;
+                    }
+
+                    using var stream = System.Windows.Application.GetResourceStream(uri)?.Stream;
+                    if (stream is null)
+                    {
+                        return;
+                    }
+
+                    using var src = new Bitmap(stream);
+                    var nextBig = CreateHIconFromBitmap(src, 32);
+                    var nextSmall = CreateHIconFromBitmap(src, 16);
+
+                    SendMessage(hwnd, WmSetIcon, (IntPtr)IconBig, nextBig);
+                    SendMessage(hwnd, WmSetIcon, (IntPtr)IconSmall, nextSmall);
+
+                    var oldBig = _activeBigHIcon;
+                    var oldSmall = _activeSmallHIcon;
+                    _activeBigHIcon = nextBig;
+                    _activeSmallHIcon = nextSmall;
+                    if (oldBig != IntPtr.Zero) DestroyIcon(oldBig);
+                    if (oldSmall != IntPtr.Zero) DestroyIcon(oldSmall);
+                }
+                catch
+                {
+                    // Keep existing icon if native handle update fails
+                }
+            });
+        }
+        catch
+        {
+            // Keep existing icon if pack resource fails
+        }
+    }
+
+    private static IntPtr CreateHIconFromBitmap(Bitmap src, int size)
+    {
+        using var resized = new Bitmap(size, size, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+        using (var g = Graphics.FromImage(resized))
+        {
+            g.SmoothingMode = SmoothingMode.HighQuality;
+            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+            g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+            g.Clear(Color.Transparent);
+            g.DrawImage(src, 0, 0, size, size);
+        }
+
+        return resized.GetHicon();
+    }
 
     public static Icon CreateTrayIcon(int unreadCount, string? iconPackUri = null)
     {

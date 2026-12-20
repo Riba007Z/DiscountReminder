@@ -1,7 +1,7 @@
-#define MyAppName "DiscountReminder"
-#define MyAppVersion "0.7.4"
+#define MyAppName "WishPal"
+#define MyAppVersion "0.7.5"
 #define MyAppPublisher "Riba007Z"
-#define MyAppURL "https://github.com/Riba007Z/DiscountReminder"
+#define MyAppURL "https://github.com/Riba007Z/WishPal"
 #define MyAppExeName "DiscountReminder.exe"
 
 [Setup]
@@ -11,12 +11,12 @@ AppVersion={#MyAppVersion}
 AppPublisher={#MyAppPublisher}
 AppPublisherURL={#MyAppURL}
 AppSupportURL={#MyAppURL}
-DefaultDirName={localappdata}\Programs\{#MyAppName}
+DefaultDirName={localappdata}\Programs\DiscountReminder
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 OutputDir=output
-OutputBaseFilename=DiscountReminder-Setup-{#MyAppVersion}
+OutputBaseFilename=WishPal-Setup-{#MyAppVersion}
 SetupIconFile=..\src\DiscountReminder.App\Assets\app.ico
 UninstallDisplayIcon={app}\{#MyAppExeName}
 Compression=lzma2/max
@@ -42,6 +42,12 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: de
 
 [Registry]
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "DiscountReminder"; ValueData: """{app}\{#MyAppExeName}"" --minimized"; Flags: uninsdeletevalue; Tasks: startupicon
+
+[InstallDelete]
+Type: files; Name: "{autodesktop}\DiscountReminder.lnk"
+Type: files; Name: "{userprograms}\DiscountReminder\DiscountReminder.lnk"
+Type: files; Name: "{userprograms}\DiscountReminder\Uninstall DiscountReminder.lnk"
+Type: dirifempty; Name: "{userprograms}\DiscountReminder"
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "Launch {#MyAppName}"; Flags: nowait postinstall skipifsilent

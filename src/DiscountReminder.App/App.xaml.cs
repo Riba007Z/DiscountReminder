@@ -260,14 +260,7 @@ public partial class App : Application
 
             if (_flyoutWindow is not null)
             {
-                try
-                {
-                    _flyoutWindow.Icon = BitmapFrame.Create(new Uri(info.IcoPackUri, UriKind.Absolute));
-                }
-                catch
-                {
-                    // Keep existing window icon if pack resource fails
-                }
+                TrayIconBadgeRenderer.ApplyWindowTaskbarIcon(_flyoutWindow, info.IconPackUri);
             }
 
             UpdateTrayBadge(_lastUnreadCount);
