@@ -14,6 +14,8 @@ using DiscountReminder.Core.Services;
 using DiscountReminder.Core.Storage;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Toolkit.Uwp.Notifications;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using Wpf.Ui.Appearance;
 using Wpf.Ui.Controls;
 using Application = System.Windows.Application;
@@ -34,6 +36,8 @@ public partial class App : Application
     private System.Drawing.Icon? _currentTrayIconHandle;
     private FlyoutWindow? _flyoutWindow;
     private Forms.ToolStripMenuItem? _startupMenuItem;
+    private AccentPalette _activeAccentPalette = AccentPalette.EmeraldTeal;
+    private int _lastUnreadCount;
 
     protected override async void OnStartup(StartupEventArgs e)
     {
@@ -81,14 +85,17 @@ public partial class App : Application
         var repo = _services.GetRequiredService<DiscountRepository>();
         var settings = await repo.GetSettingsAsync();
         ApplyTheme(settings.Theme);
+        ApplyAccentPalette(settings.AccentPalette);
 
         var vm = _services.GetRequiredService<MainFlyoutViewModel>();
         vm.UnreadCountChanged += UpdateTrayBadge;
         vm.ThemeChanged += ApplyTheme;
+        vm.AccentPaletteChanged += ApplyAccentPalette;
         await vm.LoadAsync();
 
         _flyoutWindow = _services.GetRequiredService<FlyoutWindow>();
         SetupTrayIcon();
+        ApplyAccentPalette(vm.SelectedAccentPalette);
         UpdateTrayBadge(vm.UnreadCount);
 
         var scheduler = _services.GetRequiredService<DailyCheckScheduler>();
@@ -152,7 +159,7 @@ public partial class App : Application
 
         var contextMenu = new Forms.ContextMenuStrip();
 
-        var openItem = new Forms.ToolStripMenuItem("Open DiscountReminder");
+        var openItem = new Forms.ToolStripMenuItem("Open WishPal");
         openItem.Click += (_, _) => Dispatcher.Invoke(() => _flyoutWindow?.ShowFlyout());
 
         var checkNowItem = new Forms.ToolStripMenuItem("Check Prices Now");
@@ -188,10 +195,10 @@ public partial class App : Application
         contextMenu.Items.Add(new Forms.ToolStripSeparator());
         contextMenu.Items.Add(exitItem);
 
-        _currentTrayIconHandle = TrayIconBadgeRenderer.CreateTrayIcon(0);
+        _currentTrayIconHandle = TrayIconBadgeRenderer.CreateTrayIcon(0, AccentPaletteCatalog.Get(_activeAccentPalette).IcoPackUri);
         _trayIcon = new Forms.NotifyIcon
         {
-            Text = "DiscountReminder",
+            Text = "WishPal",
             Icon = _currentTrayIconHandle,
             ContextMenuStrip = contextMenu,
             Visible = true
@@ -210,21 +217,60 @@ public partial class App : Application
     {
         Dispatcher.Invoke(() =>
         {
+            _lastUnreadCount = unreadCount;
             if (_trayIcon is null)
             {
                 return;
             }
 
-            var nextIcon = TrayIconBadgeRenderer.CreateTrayIcon(unreadCount);
+            var nextIcon = TrayIconBadgeRenderer.CreateTrayIcon(unreadCount, AccentPaletteCatalog.Get(_activeAccentPalette).IcoPackUri);
             var oldIcon = _currentTrayIconHandle;
             _currentTrayIconHandle = nextIcon;
             _trayIcon.Icon = nextIcon;
             oldIcon?.Dispose();
 
             var text = unreadCount > 0
-                ? $"DiscountReminder ({unreadCount} unread deal{(unreadCount == 1 ? "" : "s")})"
-                : "DiscountReminder";
+                ? $"WishPal ({unreadCount} unread deal{(unreadCount == 1 ? "" : "s")})"
+                : "WishPal";
             _trayIcon.Text = text.Length <= 63 ? text : text[..63];
+        });
+    }
+
+    public void ApplyAccentPalette(AccentPalette palette)
+    {
+        Dispatcher.Invoke(() =>
+        {
+            _activeAccentPalette = palette;
+            var info = AccentPaletteCatalog.Get(palette);
+
+            var primary = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(info.PrimaryHex);
+            var secondary = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(info.SecondaryHex);
+            var soft = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(info.SoftHex);
+            var buttonFg = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(info.ButtonForegroundHex);
+
+            Resources["AppAccentBrush"] = new SolidColorBrush(primary);
+            Resources["AppAccentSecondaryBrush"] = new SolidColorBrush(secondary);
+            Resources["AppAccentSoftBrush"] = new SolidColorBrush(soft);
+            Resources["AppAccentButtonForegroundBrush"] = new SolidColorBrush(buttonFg);
+            Resources["AppAccentHeaderGlowBrush"] = new LinearGradientBrush(
+                System.Windows.Media.Color.FromArgb(40, primary.R, primary.G, primary.B),
+                System.Windows.Media.Color.FromArgb(0, primary.R, primary.G, primary.B),
+                new System.Windows.Point(0, 0),
+                new System.Windows.Point(1, 1));
+
+            if (_flyoutWindow is not null)
+            {
+                try
+                {
+                    _flyoutWindow.Icon = BitmapFrame.Create(new Uri(info.IcoPackUri, UriKind.Absolute));
+                }
+                catch
+                {
+                    // Keep existing window icon if pack resource fails
+                }
+            }
+
+            UpdateTrayBadge(_lastUnreadCount);
         });
     }
 

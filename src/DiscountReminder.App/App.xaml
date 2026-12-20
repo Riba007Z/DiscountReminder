@@ -9,6 +9,15 @@
                 <ui:ThemesDictionary Theme="Dark" />
                 <ui:ControlsDictionary />
             </ResourceDictionary.MergedDictionaries>
+
+            <SolidColorBrush x:Key="AppAccentBrush" Color="#10B981" />
+            <SolidColorBrush x:Key="AppAccentSecondaryBrush" Color="#0EA5E9" />
+            <SolidColorBrush x:Key="AppAccentSoftBrush" Color="#2410B981" />
+            <SolidColorBrush x:Key="AppAccentButtonForegroundBrush" Color="#FFFFFF" />
+            <LinearGradientBrush x:Key="AppAccentHeaderGlowBrush" StartPoint="0,0" EndPoint="1,1">
+                <GradientStop Color="#2410B981" Offset="0" />
+                <GradientStop Color="#0010B981" Offset="1" />
+            </LinearGradientBrush>
         </ResourceDictionary>
     </Application.Resources>
 </Application>

@@ -8,12 +8,14 @@
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
     <AssemblyName>DiscountReminder</AssemblyName>
-    <Version>0.7.2</Version>
+    <Version>0.7.3</Version>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
   </PropertyGroup>
 
   <ItemGroup>
     <Resource Include="Assets\app.ico" />
+    <Resource Include="Assets\Themes\*.png" />
+    <Resource Include="Assets\Themes\*.ico" />
   </ItemGroup>
 
   <ItemGroup>

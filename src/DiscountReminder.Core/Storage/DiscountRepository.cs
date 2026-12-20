@@ -395,8 +395,12 @@ public sealed class DiscountRepository
         var viewLayout = dict.TryGetValue("view_layout_json", out var vl)
             ? ViewLayoutPreferences.FromJson(vl)
             : ViewLayoutPreferences.Advanced;
+        var accentPalette = dict.TryGetValue("accent_palette", out var ap)
+            && Enum.TryParse<AccentPalette>(ap, ignoreCase: true, out var parsedAp)
+            ? parsedAp
+            : AccentPalette.EmeraldTeal;
 
-        return new AppSettings(interval, theme, historicalLowOnly, regionCode, manualBrowser, maxResults, sortOption, minDrop, widgetWidth, widgetHeight, permanentFullScreen, displayCurrency, uiScaleLevel, chartHeight, sidebarWidth, viewLayout);
+        return new AppSettings(interval, theme, historicalLowOnly, regionCode, manualBrowser, maxResults, sortOption, minDrop, widgetWidth, widgetHeight, permanentFullScreen, displayCurrency, uiScaleLevel, chartHeight, sidebarWidth, viewLayout, accentPalette);
     }
 
     public async Task SaveWindowSizeAsync(int width, int height, CancellationToken ct = default)
@@ -422,6 +426,14 @@ public sealed class DiscountRepository
         await using var conn = await OpenConnectionAsync(ct);
         await using var tx = await conn.BeginTransactionAsync(ct);
         await UpsertSettingAsync(conn, tx, "view_layout_json", layout.ToJson(), ct);
+        await tx.CommitAsync(ct);
+    }
+
+    public async Task SaveAccentPaletteAsync(AccentPalette palette, CancellationToken ct = default)
+    {
+        await using var conn = await OpenConnectionAsync(ct);
+        await using var tx = await conn.BeginTransactionAsync(ct);
+        await UpsertSettingAsync(conn, tx, "accent_palette", palette.ToString(), ct);
         await tx.CommitAsync(ct);
     }
 
@@ -461,6 +473,7 @@ public sealed class DiscountRepository
         {
             await UpsertSettingAsync(conn, tx, "view_layout_json", settings.ViewLayout.ToJson(), ct);
         }
+        await UpsertSettingAsync(conn, tx, "accent_palette", settings.AccentPalette.ToString(), ct);
 
         await tx.CommitAsync(ct);
     }

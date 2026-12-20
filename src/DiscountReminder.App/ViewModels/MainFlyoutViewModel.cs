@@ -305,6 +305,34 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
         }
     }
 
+    public IReadOnlyList<AccentPaletteInfo> AvailableAccentPalettes { get; } = AccentPaletteCatalog.All;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ActiveLogoUri))]
+    [NotifyPropertyChangedFor(nameof(ActiveAccentName))]
+    private AccentPalette _selectedAccentPalette = AccentPalette.EmeraldTeal;
+
+    public string ActiveLogoUri => AccentPaletteCatalog.Get(SelectedAccentPalette).IconPackUri;
+    public string ActiveAccentName => AccentPaletteCatalog.Get(SelectedAccentPalette).Name;
+
+    public event Action<AccentPalette>? AccentPaletteChanged;
+
+    [RelayCommand]
+    private async Task SelectAccentPaletteAsync(AccentPaletteInfo? info)
+    {
+        if (info is null) return;
+        SelectedAccentPalette = info.Palette;
+        AccentPaletteChanged?.Invoke(info.Palette);
+        await _repo.SaveAccentPaletteAsync(info.Palette);
+        if (SelectedItem is not null)
+        {
+            _historyCts?.Cancel();
+            _historyCts?.Dispose();
+            _historyCts = new CancellationTokenSource();
+            _ = LoadPriceHistorySafeAsync(SelectedItem, _historyCts.Token);
+        }
+    }
+
     [ObservableProperty]
     private int _selectedIntervalHours = 24;
 
@@ -950,6 +978,8 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
             ApplyViewLayoutState(settings.EffectiveViewLayout, persist: false);
             SelectedRegion = settings.RegionCode;
             SelectedTheme = settings.Theme;
+            SelectedAccentPalette = settings.AccentPalette;
+            AccentPaletteChanged?.Invoke(settings.AccentPalette);
             HistoricalLowOnly = settings.HistoricalLowOnly;
             ManualBrowserCapture = settings.ManualBrowserCapture;
             StartWithWindows = _startupService.IsEnabled();
@@ -2288,7 +2318,7 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
         SelectedWidgetHeight = clampedH;
         SelectedUiScaleLevel = clampedScale;
 
-        var updated = new AppSettings(SelectedIntervalHours, SelectedTheme, HistoricalLowOnly, SelectedRegion, ManualBrowserCapture, SelectedMaxResults, SelectedSortOption, SelectedMinDropPercent, clampedW, clampedH, PermanentFullScreen, SelectedDisplayCurrency, clampedScale, clampedChart, clampedSidebar, CurrentViewLayout);
+        var updated = new AppSettings(SelectedIntervalHours, SelectedTheme, HistoricalLowOnly, SelectedRegion, ManualBrowserCapture, SelectedMaxResults, SelectedSortOption, SelectedMinDropPercent, clampedW, clampedH, PermanentFullScreen, SelectedDisplayCurrency, clampedScale, clampedChart, clampedSidebar, CurrentViewLayout, SelectedAccentPalette);
         await _repo.SaveSettingsAsync(updated);
         RebuildSidebarCollections();
         _startupService.SetEnabled(StartWithWindows);
@@ -2978,7 +3008,10 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
             .Select(p => new DateTimePoint(p.RecordedDate.ToDateTime(TimeOnly.MinValue), Math.Round(p.PriceCents / 100.0, 2)))
             .ToArray();
 
-        var primaryColor = new SKColor(16, 185, 129);
+        var accentInfo = AccentPaletteCatalog.Get(SelectedAccentPalette);
+        var primaryColor = SKColor.TryParse(accentInfo.PrimaryHex, out var parsedAccent)
+            ? parsedAccent
+            : new SKColor(16, 185, 129);
         var fill = new LinearGradientPaint(
             [primaryColor.WithAlpha(extraSources.Count == 0 ? (byte)90 : (byte)35), primaryColor.WithAlpha(0)],
             new SKPoint(0.5f, 0f),
@@ -3001,7 +3034,7 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
         GraphLegendEntries.Add(new GraphLegendEntry(
             SourceId: null,
             Label: item.ShopId,
-            ColorHex: "#10B981",
+            ColorHex: accentInfo.PrimaryHex,
             LatestPriceText: item.FormattedCurrentPrice,
             IsRemovable: false));
 

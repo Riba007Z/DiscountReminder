@@ -14,9 +14,13 @@ public static class TrayIconBadgeRenderer
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool DestroyIcon(IntPtr hIcon);
 
-    public static Icon CreateTrayIcon(int unreadCount)
+    public static Icon CreateTrayIcon(int unreadCount, string? iconPackUri = null)
     {
-        using var baseStream = System.Windows.Application.GetResourceStream(BaseIconUri)?.Stream;
+        var uri = !string.IsNullOrWhiteSpace(iconPackUri)
+            ? new Uri(iconPackUri, UriKind.Absolute)
+            : BaseIconUri;
+        using var baseStream = System.Windows.Application.GetResourceStream(uri)?.Stream
+            ?? System.Windows.Application.GetResourceStream(BaseIconUri)?.Stream;
         using var baseIcon = baseStream is not null
             ? new Icon(baseStream, new Size(32, 32))
             : SystemIcons.Application;

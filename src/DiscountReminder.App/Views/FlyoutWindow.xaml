@@ -4,7 +4,7 @@
                  xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
                  xmlns:lvc="clr-namespace:LiveChartsCore.SkiaSharpView.WPF;assembly=LiveChartsCore.SkiaSharpView.WPF"
                  xmlns:conv="clr-namespace:DiscountReminder.App.Converters"
-                 Title="DiscountReminder"
+                 Title="WishPal"
                  Icon="pack://application:,,,/Assets/app.ico"
                  Width="820"
                  Height="560"
@@ -113,17 +113,17 @@
                                 <TextBlock Text="{Binding FormattedCurrentPrice}"
                                            FontSize="12"
                                            FontWeight="Bold"
-                                           Foreground="#10B981" />
+                                           Foreground="{DynamicResource AppAccentBrush}" />
 
                                 <Border Visibility="{Binding IsDiscounted, Converter={StaticResource BoolToVis}}"
-                                        Background="#1A10B981"
+                                        Background="{DynamicResource AppAccentSoftBrush}"
                                         CornerRadius="4"
                                         Padding="4,1"
                                         Margin="5,0,0,0">
                                     <TextBlock Text="{Binding DiscountPercent, StringFormat=-{0}%}"
                                                FontSize="10"
                                                FontWeight="SemiBold"
-                                               Foreground="#10B981" />
+                                               Foreground="{DynamicResource AppAccentBrush}" />
                                 </Border>
 
                                 <Border Visibility="{Binding IsOutOfStock, Converter={StaticResource BoolToVis}}"
@@ -197,7 +197,7 @@
         <!-- Header Bar -->
         <Border Grid.Row="0"
                 Padding="16,0,12,0"
-                Background="Transparent"
+                Background="{DynamicResource AppAccentHeaderGlowBrush}"
                 MouseLeftButtonDown="HeaderBar_MouseLeftButtonDown"
                 BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
                 BorderThickness="0,0,0,1">
@@ -209,12 +209,12 @@
 
                 <!-- Brand -->
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <Image Source="pack://application:,,,/Assets/app.ico"
+                    <Image Source="{Binding ActiveLogoUri}"
                            Width="24"
                            Height="24"
                            Margin="0,0,10,0"
                            RenderOptions.BitmapScalingMode="HighQuality" />
-                    <TextBlock Text="DiscountReminder"
+                    <TextBlock Text="WishPal"
                                FontSize="15"
                                FontWeight="SemiBold"
                                VerticalAlignment="Center" />
@@ -244,13 +244,13 @@
                                      Maximum="100"
                                      Width="68"
                                      Height="6"
-                                     Foreground="#10B981"
+                                     Foreground="{DynamicResource AppAccentBrush}"
                                      VerticalAlignment="Center"
                                      Margin="0,0,5,0" />
                         <TextBlock Text="{Binding UpdateProgressText}"
                                    FontSize="10.5"
                                    FontWeight="SemiBold"
-                                   Foreground="#10B981"
+                                   Foreground="{DynamicResource AppAccentBrush}"
                                    VerticalAlignment="Center" />
                     </StackPanel>
 
@@ -294,16 +294,28 @@
                         <ui:SymbolIcon Symbol="ArrowSync24" FontSize="16" />
                     </ui:Button>
 
-                    <ui:Button Command="{Binding ToggleAddBarCommand}"
-                               ToolTip="Add a product URL"
-                               Appearance="Primary"
-                               Padding="10,6"
-                               Margin="0,0,6,0">
+                    <Button Command="{Binding ToggleAddBarCommand}"
+                            ToolTip="Add a product URL or search (Ctrl+N)"
+                            Background="{DynamicResource AppAccentBrush}"
+                            Foreground="{DynamicResource AppAccentButtonForegroundBrush}"
+                            BorderThickness="0"
+                            Padding="11,6"
+                            Margin="0,0,6,0"
+                            Cursor="Hand">
+                        <Button.Template>
+                            <ControlTemplate TargetType="Button">
+                                <Border Background="{TemplateBinding Background}"
+                                        CornerRadius="6"
+                                        Padding="{TemplateBinding Padding}">
+                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Border>
+                            </ControlTemplate>
+                        </Button.Template>
                         <StackPanel Orientation="Horizontal">
-                            <ui:SymbolIcon Symbol="Add24" FontSize="14" Margin="0,0,5,0" />
-                            <TextBlock Text="Add Item" FontSize="12.5" FontWeight="SemiBold" />
+                            <ui:SymbolIcon Symbol="Add24" FontSize="14" Foreground="{DynamicResource AppAccentButtonForegroundBrush}" Margin="0,0,5,0" />
+                            <TextBlock Text="Add Item" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource AppAccentButtonForegroundBrush}" />
                         </StackPanel>
-                    </ui:Button>
+                    </Button>
 
                     <!-- Notifications Bell with Unread Badge -->
                     <Grid Margin="0,0,4,0">
@@ -588,12 +600,12 @@
                                     <TextBlock Text="{Binding FormattedFullListTotal}"
                                                FontSize="12.5"
                                                FontWeight="Bold"
-                                               Foreground="#10B981"
+                                               Foreground="{DynamicResource AppAccentBrush}"
                                                HorizontalAlignment="Right"
                                                VerticalAlignment="Center" />
                                 </Grid>
                                 <Border Visibility="{Binding HasTotalSavings, Converter={StaticResource BoolToVis}}"
-                                        Background="#1A10B981"
+                                        Background="{DynamicResource AppAccentSoftBrush}"
                                         CornerRadius="5"
                                         Padding="6,2"
                                         Margin="0,4,0,0"
@@ -601,7 +613,7 @@
                                     <TextBlock Text="{Binding FormattedTotalSavings}"
                                                FontSize="10.5"
                                                FontWeight="SemiBold"
-                                               Foreground="#10B981" />
+                                               Foreground="{DynamicResource AppAccentBrush}" />
                                 </Border>
                             </StackPanel>
                         </Border>
@@ -793,7 +805,7 @@
                                                                        Visibility="{Binding HasTotalPrice, Converter={StaticResource BoolToVis}}">
                                                                 <TextBlock.Style>
                                                                     <Style TargetType="TextBlock">
-                                                                        <Setter Property="Foreground" Value="#10B981" />
+                                                                        <Setter Property="Foreground" Value="{DynamicResource AppAccentBrush}" />
                                                                         <Style.Triggers>
                                                                             <DataTrigger Binding="{Binding ExcludeFromTotal}" Value="True">
                                                                                 <Setter Property="Foreground" Value="#9CA3AF" />
@@ -1191,7 +1203,7 @@
                                                                                Text="{Binding FormattedPrice}"
                                                                                FontSize="12.5"
                                                                                FontWeight="Bold"
-                                                                               Foreground="#10B981"
+                                                                               Foreground="{DynamicResource AppAccentBrush}"
                                                                                VerticalAlignment="Center" />
                                                                 </Grid>
                                                             </Border>
@@ -1405,7 +1417,7 @@
                             Padding="24,36"
                             HorizontalAlignment="Stretch">
                         <StackPanel HorizontalAlignment="Center">
-                            <ui:SymbolIcon Symbol="Tag24" FontSize="36" Foreground="#10B981" Margin="0,0,0,10" />
+                            <ui:SymbolIcon Symbol="Tag24" FontSize="36" Foreground="{DynamicResource AppAccentBrush}" Margin="0,0,0,10" />
                             <TextBlock Text="Start tracking your wishlist"
                                        FontSize="16"
                                        FontWeight="SemiBold"
@@ -1514,7 +1526,7 @@
                                             <TextBlock Text="{Binding SelectedItem.FormattedCurrentPrice}"
                                                        FontSize="22"
                                                        FontWeight="Bold"
-                                                       Foreground="#10B981"
+                                                       Foreground="{DynamicResource AppAccentBrush}"
                                                        VerticalAlignment="Center" />
 
                                             <TextBlock Text="{Binding SelectedItem.FormattedOriginalPrice}"
@@ -1525,7 +1537,7 @@
                                                        Margin="10,2,0,0"
                                                        Visibility="{Binding SelectedItem.IsDiscounted, Converter={StaticResource BoolToVis}}" />
 
-                                            <Border Background="#2210B981"
+                                            <Border Background="{DynamicResource AppAccentSoftBrush}"
                                                     CornerRadius="6"
                                                     Padding="7,2"
                                                     Margin="8,0,0,0"
@@ -1534,7 +1546,7 @@
                                                 <TextBlock Text="{Binding SelectedItem.DiscountPercent, StringFormat=-{0}%}"
                                                            FontSize="12"
                                                            FontWeight="SemiBold"
-                                                           Foreground="#10B981" />
+                                                           Foreground="{DynamicResource AppAccentBrush}" />
                                             </Border>
 
                                             <Border Background="#26F59E0B"
@@ -1581,7 +1593,7 @@
                                                             <Setter Property="Foreground" Value="#F59E0B" />
                                                             <Style.Triggers>
                                                                 <DataTrigger Binding="{Binding SelectedItem.IsTargetHit}" Value="True">
-                                                                    <Setter Property="Foreground" Value="#10B981" />
+                                                                    <Setter Property="Foreground" Value="{DynamicResource AppAccentBrush}" />
                                                                 </DataTrigger>
                                                             </Style.Triggers>
                                                         </Style>
@@ -1598,7 +1610,7 @@
                                                             <Setter Property="Foreground" Value="#F59E0B" />
                                                             <Style.Triggers>
                                                                 <DataTrigger Binding="{Binding SelectedItem.IsTargetHit}" Value="True">
-                                                                    <Setter Property="Foreground" Value="#10B981" />
+                                                                    <Setter Property="Foreground" Value="{DynamicResource AppAccentBrush}" />
                                                                 </DataTrigger>
                                                             </Style.Triggers>
                                                         </Style>
@@ -1919,7 +1931,7 @@
                                                 Margin="0,0,6,4">
                                             <StackPanel Orientation="Horizontal">
                                                 <TextBlock Text="Low: " FontSize="11" Opacity="0.6" />
-                                                <TextBlock Text="{Binding SelectedPriceStats.FormattedLow}" FontSize="11" FontWeight="SemiBold" Foreground="#10B981" />
+                                                <TextBlock Text="{Binding SelectedPriceStats.FormattedLow}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource AppAccentBrush}" />
                                             </StackPanel>
                                         </Border>
                                         <Border Background="{DynamicResource ApplicationBackgroundBrush}"
@@ -2289,19 +2301,19 @@
 
                                             <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,10,0">
                                                 <Border Visibility="{Binding IsCheaperThanTracked, Converter={StaticResource BoolToVis}}"
-                                                        Background="#2210B981"
+                                                        Background="{DynamicResource AppAccentSoftBrush}"
                                                         CornerRadius="5"
                                                         Padding="6,2"
                                                         Margin="0,0,8,0">
                                                     <TextBlock Text="{Binding SavingsPercentVsTracked, StringFormat=-{0}% cheaper}"
                                                                FontSize="11"
                                                                FontWeight="SemiBold"
-                                                               Foreground="#10B981" />
+                                                               Foreground="{DynamicResource AppAccentBrush}" />
                                                 </Border>
                                                 <TextBlock Text="{Binding FormattedPrice}"
                                                            FontSize="13.5"
                                                            FontWeight="Bold"
-                                                           Foreground="#10B981"
+                                                           Foreground="{DynamicResource AppAccentBrush}"
                                                            VerticalAlignment="Center" />
                                             </StackPanel>
 
@@ -2449,7 +2461,7 @@
                                                     <TextBlock Text="{Binding NewPriceCents, Converter={StaticResource CentsToEur}}"
                                                                FontSize="12"
                                                                FontWeight="Bold"
-                                                               Foreground="#10B981" />
+                                                               Foreground="{DynamicResource AppAccentBrush}" />
                                                     <TextBlock Text=" · ★ Historical Low"
                                                                FontSize="11"
                                                                FontWeight="SemiBold"
@@ -2469,7 +2481,7 @@
                                                                     <DataTrigger Binding="{Binding Kind}" Value="BackInStock">
                                                                         <Setter Property="Visibility" Value="Visible" />
                                                                         <Setter Property="Text" Value=" · 📦 Back in Stock" />
-                                                                        <Setter Property="Foreground" Value="#10B981" />
+                                                                        <Setter Property="Foreground" Value="{DynamicResource AppAccentBrush}" />
                                                                     </DataTrigger>
                                                                 </Style.Triggers>
                                                             </Style>
@@ -2676,6 +2688,62 @@
                               SelectedItem="{Binding SelectedTheme}"
                               Margin="0,0,0,10" />
 
+                    <!-- 8-Palette Logo & Accent Theme Picker -->
+                    <Grid Margin="0,0,0,5">
+                        <TextBlock Text="Color Theme &amp; Icon"
+                                   FontSize="12"
+                                   Opacity="0.75"
+                                   VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding ActiveAccentName}"
+                                   FontSize="11.5"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource AppAccentBrush}"
+                                   HorizontalAlignment="Right"
+                                   VerticalAlignment="Center" />
+                    </Grid>
+                    <ItemsControl ItemsSource="{Binding AvailableAccentPalettes}" Margin="0,0,0,12">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <UniformGrid Columns="4" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Button Command="{Binding DataContext.SelectAccentPaletteCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                        CommandParameter="{Binding}"
+                                        ToolTip="{Binding Name}"
+                                        Background="Transparent"
+                                        BorderThickness="1"
+                                        BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
+                                        Padding="4"
+                                        Margin="0,0,5,5"
+                                        Cursor="Hand">
+                                    <Button.Template>
+                                        <ControlTemplate TargetType="Button">
+                                            <Border x:Name="SwatchBorder"
+                                                    Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                                                    BorderBrush="{TemplateBinding BorderBrush}"
+                                                    BorderThickness="{TemplateBinding BorderThickness}"
+                                                    CornerRadius="8"
+                                                    Padding="{TemplateBinding Padding}">
+                                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="SwatchBorder" Property="BorderBrush" Value="{DynamicResource AppAccentBrush}" />
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Button.Template>
+                                    <Image Source="{Binding IconPackUri}"
+                                           Width="28"
+                                           Height="28"
+                                           RenderOptions.BitmapScalingMode="HighQuality" />
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+
                     <!-- Apple-style 5-Level Text & UI Size Slider -->
                     <Grid Margin="0,0,0,2">
                         <TextBlock Text="Text &amp; UI size"
@@ -2853,14 +2921,14 @@
                                                  Minimum="0"
                                                  Maximum="100"
                                                  Height="6"
-                                                 Foreground="#10B981"
+                                                 Foreground="{DynamicResource AppAccentBrush}"
                                                  VerticalAlignment="Center"
                                                  Margin="0,0,8,0" />
                                     <TextBlock Grid.Column="1"
                                                Text="{Binding UpdateProgressText}"
                                                FontSize="10.5"
                                                FontWeight="SemiBold"
-                                               Foreground="#10B981"
+                                               Foreground="{DynamicResource AppAccentBrush}"
                                                VerticalAlignment="Center" />
                                 </Grid>
                                 <TextBlock Text="{Binding UpdateStatusText}"
@@ -2877,7 +2945,7 @@
                                 BorderThickness="0,1,0,0"
                                 Margin="0,10,0,0"
                                 Padding="0,8,0,0">
-                            <TextBlock Text="DiscountReminder stores all data locally on your PC. Some outbound store links may use partner affiliate tags at no extra cost to you."
+                            <TextBlock Text="WishPal stores all data locally on your PC. Some outbound store links may use partner affiliate tags at no extra cost to you."
                                        FontSize="10.5"
                                        Opacity="0.55"
                                        TextWrapping="Wrap" />

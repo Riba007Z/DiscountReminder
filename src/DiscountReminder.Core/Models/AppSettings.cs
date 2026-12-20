@@ -7,6 +7,18 @@ public enum AppThemePreference
     Light
 }
 
+public enum AccentPalette
+{
+    EmeraldTeal,
+    ObsidianEmerald,
+    SunsetCoral,
+    RoyalBlue,
+    ElectricViolet,
+    AmberGold,
+    MonoDark,
+    MonoLight
+}
+
 public sealed record AppSettings(
     int CheckIntervalHours,
     AppThemePreference Theme,
@@ -23,9 +35,10 @@ public sealed record AppSettings(
     int UiScaleLevel = 3,
     int ChartHeight = 210,
     int SidebarWidth = 240,
-    ViewLayoutPreferences? ViewLayout = null)
+    ViewLayoutPreferences? ViewLayout = null,
+    AccentPalette AccentPalette = AccentPalette.EmeraldTeal)
 {
     public ViewLayoutPreferences EffectiveViewLayout => ViewLayout ?? ViewLayoutPreferences.Advanced;
 
-    public static AppSettings Default => new(24, AppThemePreference.System, false, "Auto", false, 5, WishlistSortOption.RecentlyAdded, 0, 820, 560, false, "EUR", 3, 210, 240, ViewLayoutPreferences.Advanced);
+    public static AppSettings Default => new(24, AppThemePreference.System, false, "Auto", false, 5, WishlistSortOption.RecentlyAdded, 0, 820, 560, false, "EUR", 3, 210, 240, ViewLayoutPreferences.Advanced, AccentPalette.EmeraldTeal);
 }
