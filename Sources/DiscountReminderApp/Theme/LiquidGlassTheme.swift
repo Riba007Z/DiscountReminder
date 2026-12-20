@@ -168,6 +168,7 @@ public extension EnvironmentValues {
 
 public struct ApplePrimaryPillButtonStyle: ButtonStyle {
     @Environment(\.accentPalette) private var accent
+    @Environment(\.isEnabled) private var isEnabled
 
     public init() {}
 
@@ -185,6 +186,8 @@ public struct ApplePrimaryPillButtonStyle: ButtonStyle {
                 Capsule()
                     .strokeBorder(Color.white.opacity(0.32), lineWidth: 0.75)
             )
+            .contentShape(Capsule())
+            .opacity(isEnabled ? 1.0 : 0.45)
             .scaleEffect(configuration.isPressed ? 0.97 : 1.0)
             .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
     }
@@ -192,6 +195,7 @@ public struct ApplePrimaryPillButtonStyle: ButtonStyle {
 
 public struct AppleGlassButtonStyle: ButtonStyle {
     @Environment(\.accentPalette) private var accent
+    @Environment(\.isEnabled) private var isEnabled
     public var isActive: Bool
 
     public init(isActive: Bool = false) {
@@ -219,6 +223,8 @@ public struct AppleGlassButtonStyle: ButtonStyle {
                     )
             )
             .foregroundStyle(isActive ? accent.primary : Color.primary)
+            .contentShape(Capsule())
+            .opacity(isEnabled ? 1.0 : 0.45)
             .scaleEffect(configuration.isPressed ? 0.97 : 1.0)
             .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
     }

@@ -21,7 +21,21 @@ final class PriceParserTests: XCTestCase {
         XCTAssertNil(PriceParser.tryParseToCents(""))
         XCTAssertNil(PriceParser.tryParseToCents("-19,99 €"))
         XCTAssertNil(PriceParser.tryParseToCents("0,00 €"))
+        XCTAssertNil(PriceParser.tryParseToCents("0"))
+        XCTAssertNil(PriceParser.tryParseToCents("0.00"))
         XCTAssertNil(PriceParser.tryParseToCents("Free"))
+    }
+
+    func testTargetAlertEdgeCases() {
+        XCTAssertEqual(PriceParser.tryParseToCents("199,99"), 19999)
+        XCTAssertEqual(PriceParser.tryParseToCents("199.99"), 19999)
+        XCTAssertEqual(PriceParser.tryParseToCents("199,99 €"), 19999)
+        XCTAssertEqual(PriceParser.tryParseToCents("€199,99"), 19999)
+        XCTAssertEqual(PriceParser.tryParseToCents("1.299,99"), 129999)
+        XCTAssertEqual(PriceParser.tryParseToCents("1,299.99"), 129999)
+        XCTAssertEqual(PriceParser.tryParseToCents("199 CHF"), 19900)
+        XCTAssertEqual(PriceParser.tryParseToCents("450 zł"), 45000)
+        XCTAssertEqual(PriceParser.tryParseToCents("  249,5  "), 24950)
     }
 
     func testCurrencyDetection() {

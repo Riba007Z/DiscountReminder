@@ -310,6 +310,8 @@ public struct ComparisonCaptureSheet: View {
                             } label: {
                                 Image(systemName: "plus.circle.fill")
                                     .foregroundStyle(accent.primary)
+                                    .padding(4)
+                                    .contentShape(Circle())
                             }
                             .buttonStyle(.plain)
                             .help("Import only this offer")

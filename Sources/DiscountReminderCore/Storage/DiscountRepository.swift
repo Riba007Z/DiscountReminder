@@ -350,7 +350,22 @@ public final class DiscountRepository: @unchecked Sendable {
     }
 
     public func deleteItem(id: Int64) throws {
-        try db.run("DELETE FROM tracked_items WHERE id = ?;", [.integer(id)])
+        try db.execute("BEGIN IMMEDIATE;")
+        do {
+            try db.run(
+                "DELETE FROM source_price_history WHERE source_id IN (SELECT id FROM tracked_item_sources WHERE item_id = ?);",
+                [.integer(id)]
+            )
+            try db.run("DELETE FROM tracked_item_sources WHERE item_id = ?;", [.integer(id)])
+            try db.run("DELETE FROM item_group_memberships WHERE item_id = ?;", [.integer(id)])
+            try db.run("DELETE FROM notifications WHERE item_id = ?;", [.integer(id)])
+            try db.run("DELETE FROM price_history WHERE item_id = ?;", [.integer(id)])
+            try db.run("DELETE FROM tracked_items WHERE id = ?;", [.integer(id)])
+            try db.execute("COMMIT;")
+        } catch {
+            try? db.execute("ROLLBACK;")
+            throw error
+        }
     }
 
     // MARK: - Price History
@@ -499,7 +514,16 @@ public final class DiscountRepository: @unchecked Sendable {
     }
 
     public func deleteGroup(id: Int64) throws {
-        try db.run("DELETE FROM item_groups WHERE id = ?;", [.integer(id)])
+        try db.execute("BEGIN IMMEDIATE;")
+        do {
+            try db.run("UPDATE tracked_items SET group_id = NULL WHERE group_id = ?;", [.integer(id)])
+            try db.run("DELETE FROM item_group_memberships WHERE group_id = ?;", [.integer(id)])
+            try db.run("DELETE FROM item_groups WHERE id = ?;", [.integer(id)])
+            try db.execute("COMMIT;")
+        } catch {
+            try? db.execute("ROLLBACK;")
+            throw error
+        }
     }
 
     public func getAllGroupMemberships() throws -> [Int64: Set<Int64>] {

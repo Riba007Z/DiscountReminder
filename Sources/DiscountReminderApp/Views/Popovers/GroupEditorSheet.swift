@@ -52,6 +52,7 @@ public struct GroupEditorSheet: View {
                                     Circle()
                                         .strokeBorder(.white, lineWidth: state.newColorHex == hex ? 2 : 0)
                                 )
+                                .contentShape(Circle())
                                 .onTapGesture { state.newColorHex = hex }
                         }
                     }

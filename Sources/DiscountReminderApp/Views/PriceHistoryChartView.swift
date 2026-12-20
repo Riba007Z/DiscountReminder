@@ -515,6 +515,7 @@ public struct PriceHistoryChartView: View {
                     )
                 )
                 .foregroundStyle(interaction.isPlacingAlert ? accent.buttonForeground : Color.primary)
+                .contentShape(Capsule())
             }
             .buttonStyle(.plain)
             .disabled(primaryPoints.isEmpty)
@@ -534,6 +535,7 @@ public struct PriceHistoryChartView: View {
                                 Capsule().fill(viewModel.chartRange == range ? accent.primary : Color.clear)
                             )
                             .foregroundStyle(viewModel.chartRange == range ? accent.buttonForeground : Color.secondary)
+                            .contentShape(Capsule())
                     }
                     .buttonStyle(.plain)
                 }
@@ -548,6 +550,8 @@ public struct PriceHistoryChartView: View {
                 } label: {
                     Image(systemName: "minus.magnifyingglass")
                         .font(.system(size: 11))
+                        .padding(3)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .disabled(interaction.zoomFactor <= Self.minZoom + 0.001 || primaryPoints.isEmpty)
@@ -558,6 +562,8 @@ public struct PriceHistoryChartView: View {
                 } label: {
                     Image(systemName: "plus.magnifyingglass")
                         .font(.system(size: 11))
+                        .padding(3)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .disabled(interaction.zoomFactor >= Self.maxZoom - 0.001 || primaryPoints.isEmpty)
@@ -840,19 +846,26 @@ public struct PriceHistoryChartView: View {
                                     let frame = geo[plotFrame]
                                     let localY = value.location.y - frame.origin.y
 
+                                    if interaction.dragMode == .placingAlert || interaction.isPlacingAlert {
+                                        if interaction.isPlacingAlert {
+                                            let finalCents = priceCents(
+                                                atLocalY: localY,
+                                                plotHeight: frame.height,
+                                                proxy: proxy,
+                                                domain: activeYDomain
+                                            ) ?? interaction.hoverPriceCents
+                                            interaction.isPlacingAlert = false
+                                            interaction.hoverPriceCents = nil
+                                            if let cents = finalCents, cents > 0 {
+                                                viewModel.updateTargetPriceCents(item, cents: cents)
+                                            }
+                                        }
+                                        return
+                                    }
+
                                     switch interaction.dragMode {
                                     case .placingAlert:
-                                        let finalCents = interaction.hoverPriceCents ?? priceCents(
-                                            atLocalY: localY,
-                                            plotHeight: frame.height,
-                                            proxy: proxy,
-                                            domain: activeYDomain
-                                        )
-                                        if let cents = finalCents, cents > 0 {
-                                            viewModel.updateTargetPriceCents(item, cents: cents)
-                                        }
-                                        interaction.isPlacingAlert = false
-                                        interaction.hoverPriceCents = nil
+                                        break
                                     case .draggingTarget:
                                         if let committed = interaction.draggingTargetPriceCents, committed > 0 {
                                             viewModel.updateTargetPriceCents(item, cents: committed)
@@ -862,6 +875,27 @@ public struct PriceHistoryChartView: View {
                                         break
                                     case .none:
                                         break
+                                    }
+                                }
+                        )
+                        .simultaneousGesture(
+                            SpatialTapGesture(coordinateSpace: .local)
+                                .onEnded { value in
+                                    guard interaction.isPlacingAlert,
+                                          let plotFrame = proxy.plotFrame else { return }
+                                    let frame = geo[plotFrame]
+                                    let localY = value.location.y - frame.origin.y
+                                    let finalCents = priceCents(
+                                        atLocalY: localY,
+                                        plotHeight: frame.height,
+                                        proxy: proxy,
+                                        domain: activeYDomain
+                                    ) ?? interaction.hoverPriceCents
+                                    interaction.isPlacingAlert = false
+                                    interaction.hoverPriceCents = nil
+                                    interaction.dragMode = .none
+                                    if let cents = finalCents, cents > 0 {
+                                        viewModel.updateTargetPriceCents(item, cents: cents)
                                     }
                                 }
                         )
@@ -1011,6 +1045,8 @@ public struct PriceHistoryChartView: View {
                         Image(systemName: "xmark.circle.fill")
                             .font(.system(size: 12))
                             .foregroundStyle(Color.secondary)
+                            .padding(3)
+                            .contentShape(Circle())
                     }
                     .buttonStyle(.plain)
                 }
@@ -1097,7 +1133,8 @@ public struct PriceHistoryChartView: View {
                 Text("×")
                     .font(.system(size: 11.5, weight: .semibold))
                     .foregroundStyle(isHovered ? LiquidGlass.appleRed : Color.secondary.opacity(0.55))
-                    .padding(.leading, 1)
+                    .padding(.horizontal, 3)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .help("Remove \(src.sourceName)")

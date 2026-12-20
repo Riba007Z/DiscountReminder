@@ -194,6 +194,10 @@ private struct WebViewRepresentable: NSViewRepresentable {
         func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
             controller.isLoading = false
         }
+
+        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+            controller.isLoading = false
+        }
     }
 }
 

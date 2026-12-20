@@ -16,6 +16,7 @@ private final class SidebarUIState: ObservableObject {
 
     @Published var renamingGroupId: Int64? = nil
     @Published var renameGroupDraft: String = ""
+    @Published var hoveredItemId: Int64? = nil
 
     func isGroupExpanded(_ groupId: Int64) -> Bool {
         !collapsedGroupIds.contains(groupId)
@@ -203,7 +204,9 @@ public struct SidebarView: View {
                             uiState.isCreatingGroup.toggle()
                         }
                         if uiState.isCreatingGroup {
-                            isNewGroupNameFocused = true
+                            DispatchQueue.main.async {
+                                isNewGroupNameFocused = true
+                            }
                         }
                     } label: {
                         Image(systemName: "folder.badge.plus")
@@ -349,6 +352,8 @@ public struct SidebarView: View {
                     Image(systemName: "xmark")
                         .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(Color.secondary)
+                        .padding(3)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .help("Cancel")
@@ -366,6 +371,7 @@ public struct SidebarView: View {
                                     lineWidth: 1.5
                                 )
                         )
+                        .contentShape(Circle())
                         .onTapGesture { uiState.newGroupColorHex = hex }
                 }
                 Spacer()
@@ -801,7 +807,9 @@ public struct SidebarView: View {
                 Button {
                     uiState.renamingGroupId = group.id
                     uiState.renameGroupDraft = group.name
-                    focusedRenameGroupId = group.id
+                    DispatchQueue.main.async {
+                        focusedRenameGroupId = group.id
+                    }
                 } label: {
                     Label("Rename", systemImage: "pencil")
                 }
@@ -1046,7 +1054,19 @@ public struct SidebarView: View {
                         .foregroundStyle(Color.secondary.opacity(0.75))
                         .lineLimit(1)
                     Spacer()
-                    if viewModel.viewLayout.showSidebarPriorityBars && item.hasPriority {
+                    if uiState.hoveredItemId == item.id && !viewModel.isMultiSelectMode {
+                        Button {
+                            viewModel.deleteItem(item)
+                        } label: {
+                            Image(systemName: "trash")
+                                .font(.system(size: 10.5))
+                                .foregroundStyle(LiquidGlass.appleRed)
+                                .padding(3)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .help("Delete \(item.title)")
+                    } else if viewModel.viewLayout.showSidebarPriorityBars && item.hasPriority {
                         HStack(spacing: 1.5) {
                             ForEach(1...5, id: \.self) { level in
                                 RoundedRectangle(cornerRadius: 1)
@@ -1071,6 +1091,13 @@ public struct SidebarView: View {
                 )
         )
         .contentShape(Rectangle())
+        .onHover { hovering in
+            if hovering {
+                uiState.hoveredItemId = item.id
+            } else if uiState.hoveredItemId == item.id {
+                uiState.hoveredItemId = nil
+            }
+        }
         .draggable(String(item.id))
         .onTapGesture {
             if viewModel.isMultiSelectMode {

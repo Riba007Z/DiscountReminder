@@ -130,4 +130,58 @@ final class DiscountRepositoryTests: XCTestCase {
         XCTAssertEqual(try repo.getItemSources(itemId: itemId).count, 1)
         XCTAssertEqual(try repo.getSourcePriceHistory(sourceId: src.id).count, 1)
     }
+
+    func testTargetPriceAlertPersistenceAndCascadeDelete() throws {
+        let repo = try DiscountRepository(databasePath: ":memory:")
+        let group = try repo.createGroup(name: "Audio Deals", colorHex: "#30D158", excludeFromTotal: false)
+        let itemId = try repo.insertItem(TrackedItem(
+            shopId: "amazon.de",
+            externalId: "DEL1",
+            url: "https://www.amazon.de/dp/DEL1",
+            title: "Headphones",
+            currentPriceCents: 29900,
+            groupId: group.id
+        ))
+        try repo.setItemGroupMembership(itemId: itemId, groupId: group.id, isMember: true)
+        try repo.upsertDailyPrice(itemId: itemId, recordedDate: "2026-12-19", priceCents: 29900, originalPriceCents: nil, recordedUtc: Date())
+        _ = try repo.insertNotification(
+            itemId: itemId,
+            kind: .priceDrop,
+            oldPriceCents: 31900,
+            newPriceCents: 29900,
+            discountPercent: 6,
+            createdUtc: Date()
+        )
+        let src = try repo.addOrUpdateItemSource(
+            itemId: itemId,
+            sourceName: "BigBang",
+            url: "https://www.bigbang.si/headphones",
+            colorHex: "#0A84FF",
+            currency: "EUR",
+            currentPriceCents: 28900,
+            checkedUtc: Date()
+        )
+        try repo.upsertSourceDailyPrice(sourceId: src.id, recordedDate: "2026-12-19", priceCents: 28900, recordedUtc: Date())
+
+        // Set, update, and clear target alert
+        try repo.setItemTargetPrice(id: itemId, targetPriceCents: 24999)
+        XCTAssertEqual(try repo.getItemById(itemId)?.targetPriceCents, 24999)
+        try repo.setItemTargetPrice(id: itemId, targetPriceCents: 19900)
+        XCTAssertEqual(try repo.getItemById(itemId)?.targetPriceCents, 19900)
+        try repo.setItemTargetPrice(id: itemId, targetPriceCents: nil)
+        XCTAssertNil(try repo.getItemById(itemId)?.targetPriceCents)
+
+        // Delete group clears legacy tracked_items.group_id and membership
+        try repo.deleteGroup(id: group.id)
+        XCTAssertNil(try repo.getItemById(itemId)?.groupId)
+        XCTAssertTrue((try repo.getAllGroupMemberships()[itemId] ?? []).isEmpty)
+
+        // Delete item cascades cleanly across all child tables
+        try repo.deleteItem(id: itemId)
+        XCTAssertNil(try repo.getItemById(itemId))
+        XCTAssertTrue(try repo.getPriceHistory(itemId: itemId).isEmpty)
+        XCTAssertTrue(try repo.getItemSources(itemId: itemId).isEmpty)
+        XCTAssertTrue(try repo.getSourcePriceHistory(sourceId: src.id).isEmpty)
+        XCTAssertEqual(try repo.getUnreadNotificationCount(), 0)
+    }
 }

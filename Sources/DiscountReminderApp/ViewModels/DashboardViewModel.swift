@@ -132,6 +132,7 @@ public final class DashboardViewModel: ObservableObject {
     @Published public var duplicateMatchItem: TrackedItem?
     @Published public var duplicateCandidateURL: String?
     @Published public var duplicateBannerMessage: String?
+    @Published public var isUsingInMemoryDatabase: Bool = false
     private var undoDismissTask: Task<Void, Never>?
     private var statusDismissTask: Task<Void, Never>?
 
@@ -139,14 +140,21 @@ public final class DashboardViewModel: ObservableObject {
 
     public init() {
         let database: DiscountRepository
+        let usedInMemory: Bool
+        let dbOpenError: String?
         do {
             database = try DiscountRepository()
+            usedInMemory = false
+            dbOpenError = nil
         } catch {
             // Fallback to in-memory DB so UI stays usable if disk path is locked
             AppLogger.error("Failed to open SQLite DB, falling back to in-memory: \(error.localizedDescription)")
             database = try! DiscountRepository(databasePath: ":memory:")
+            usedInMemory = true
+            dbOpenError = error.localizedDescription
         }
         self.repo = database
+        self.isUsingInMemoryDatabase = usedInMemory
         let shops = ShopRegistry.makeDefault()
         self.shopRegistry = shops
         self.priceCheckService = PriceCheckService(
@@ -197,6 +205,10 @@ public final class DashboardViewModel: ObservableObject {
         )
 
         reloadAll()
+        if usedInMemory {
+            statusMessage = "Database could not be opened (\(dbOpenError ?? "unknown error")). Changes won't persist."
+            statusIsError = true
+        }
         applyDockIcon(for: settings.accentPalette)
         if let first = filteredItems.first {
             selectedItemId = first.id
@@ -797,61 +809,99 @@ public final class DashboardViewModel: ObservableObject {
 
     // MARK: - Item Mutations
 
+    @discardableResult
+    private func runDB(_ operation: String, _ work: () throws -> Void) -> Bool {
+        do {
+            try work()
+            return true
+        } catch {
+            AppLogger.error("\(operation) failed: \(error.localizedDescription)")
+            showStatus("\(operation) failed: \(error.localizedDescription)", isError: true)
+            return false
+        }
+    }
+
     public func toggleFavorite(_ item: TrackedItem) {
-        try? repo.setItemFavorite(id: item.id, isFavorite: !item.isFavorite)
-        reloadAll()
+        if runDB("Update favorite", { try repo.setItemFavorite(id: item.id, isFavorite: !item.isFavorite) }) {
+            reloadAll()
+        }
     }
 
     public func toggleMute(_ item: TrackedItem) {
-        try? repo.setItemMuted(id: item.id, isMuted: !item.isMuted)
-        reloadAll()
-        showStatus(item.isMuted ? "Alerts unmuted" : "Alerts muted for this item")
+        let willMute = !item.isMuted
+        if runDB("Update alert mute", { try repo.setItemMuted(id: item.id, isMuted: willMute) }) {
+            reloadAll()
+            showStatus(willMute ? "Alerts muted for this item" : "Alerts unmuted")
+        }
     }
 
-    public func updateTitle(_ item: TrackedItem, newTitle: String) {
+    @discardableResult
+    public func updateTitle(_ item: TrackedItem, newTitle: String) -> Bool {
         let trimmed = newTitle.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
-        try? repo.setItemTitle(id: item.id, title: trimmed)
+        guard !trimmed.isEmpty else {
+            showStatus("Title cannot be empty.", isError: true)
+            return false
+        }
+        guard runDB("Update title", { try repo.setItemTitle(id: item.id, title: trimmed) }) else {
+            return false
+        }
         reloadAll()
+        showStatus("Title updated")
+        return true
     }
 
     public func updatePriority(_ item: TrackedItem, priority: Int) {
         let next = (item.priority == priority) ? 0 : priority
-        try? repo.setItemPriority(id: item.id, priority: next)
-        reloadAll()
+        if runDB("Update priority", { try repo.setItemPriority(id: item.id, priority: next) }) {
+            reloadAll()
+        }
     }
 
     public func updateCategory(_ item: TrackedItem, category: ProductCategory) {
-        try? repo.setItemCategory(id: item.id, category: category)
-        reloadAll()
+        if runDB("Update category", { try repo.setItemCategory(id: item.id, category: category) }) {
+            reloadAll()
+        }
     }
 
-    public func updateTargetPrice(_ item: TrackedItem, rawInput: String) {
+    @discardableResult
+    public func updateTargetPrice(_ item: TrackedItem, rawInput: String) -> Bool {
         let trimmed = rawInput.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty {
-            try? repo.setItemTargetPrice(id: item.id, targetPriceCents: nil)
+            guard runDB("Clear target price", { try repo.setItemTargetPrice(id: item.id, targetPriceCents: nil) }) else {
+                return false
+            }
             reloadAll()
             showStatus("Target price cleared")
-            return
+            return true
         }
-        guard let cents = PriceParser.tryParseToCents(trimmed) else {
-            showStatus("Enter a valid target price (e.g. 199.99).", isError: true)
-            return
+        guard let cents = PriceParser.tryParseToCents(trimmed), cents > 0 else {
+            showStatus("Enter a valid target price greater than 0 (e.g. 199.99).", isError: true)
+            return false
         }
-        try? repo.setItemTargetPrice(id: item.id, targetPriceCents: cents)
+        guard runDB("Set target price", { try repo.setItemTargetPrice(id: item.id, targetPriceCents: cents) }) else {
+            return false
+        }
         reloadAll()
         showStatus("Target alert set to \(CurrencyFormatter.formatCents(cents, currency: item.currency))")
+        return true
     }
 
-    public func updateTargetPriceCents(_ item: TrackedItem, cents: Int?) {
+    @discardableResult
+    public func updateTargetPriceCents(_ item: TrackedItem, cents: Int?) -> Bool {
         if let cents, cents > 0 {
-            try? repo.setItemTargetPrice(id: item.id, targetPriceCents: cents)
+            guard runDB("Set target price", { try repo.setItemTargetPrice(id: item.id, targetPriceCents: cents) }) else {
+                return false
+            }
             reloadAll()
             showStatus("Target alert set to \(CurrencyFormatter.formatCents(cents, currency: item.currency))")
+            return true
         } else {
-            try? repo.setItemTargetPrice(id: item.id, targetPriceCents: nil)
+            guard runDB("Clear target price", { try repo.setItemTargetPrice(id: item.id, targetPriceCents: nil) }) else {
+                return false
+            }
             reloadAll()
             showStatus("Target price cleared")
+            return true
         }
     }
 
@@ -874,21 +924,41 @@ public final class DashboardViewModel: ObservableObject {
         deleteItem(item)
     }
 
-    public func updateNotes(_ item: TrackedItem, notes: String) {
-        try? repo.setItemNotes(id: item.id, notes: notes)
+    @discardableResult
+    public func updateNotes(_ item: TrackedItem, notes: String) -> Bool {
+        guard runDB("Save notes", { try repo.setItemNotes(id: item.id, notes: notes) }) else {
+            return false
+        }
         reloadAll()
+        showStatus("Notes saved")
+        return true
     }
 
     public func toggleGroupMembership(itemId: Int64, groupId: Int64) {
         let isMember = groupMemberships[itemId]?.contains(groupId) == true
-        try? repo.setItemGroupMembership(itemId: itemId, groupId: groupId, isMember: !isMember)
-        reloadAll()
+        if runDB("Update group membership", {
+            try repo.setItemGroupMembership(itemId: itemId, groupId: groupId, isMember: !isMember)
+        }) {
+            reloadAll()
+        }
     }
 
     public func deleteItem(_ item: TrackedItem) {
         let history = (try? repo.getPriceHistory(itemId: item.id)) ?? []
         let membership = groupMemberships[item.id] ?? []
-        try? repo.deleteItem(id: item.id)
+        guard runDB("Delete item", { try repo.deleteItem(id: item.id) }) else {
+            return
+        }
+
+        if duplicateMatchItem?.id == item.id {
+            dismissDuplicateBanner()
+        }
+        if comparisonResultItemId == item.id {
+            comparisonTask?.cancel()
+            comparisonResult = nil
+            comparisonResultItemId = nil
+            comparisonErrorMessage = nil
+        }
 
         lastDeletedItem = item
         lastDeletedHistory = history
@@ -905,12 +975,24 @@ public final class DashboardViewModel: ObservableObject {
 
         selectedBulkIds.remove(item.id)
         reloadAll()
+        AppLogger.info("Deleted item #\(item.id) '\(item.title)'")
     }
 
     public func undoLastDelete() {
         guard let deleted = lastDeletedItem else { return }
         undoDismissTask?.cancel()
         do {
+            if let existing = try repo.getItemByExternalId(shopId: deleted.shopId, externalId: deleted.externalId) {
+                lastDeletedItem = nil
+                lastDeletedHistory = []
+                lastDeletedGroups = []
+                withAnimation { isUndoBannerVisible = false }
+                reloadAll()
+                selectedItemId = existing.id
+                showStatus("Item is already tracked: \(existing.title)")
+                return
+            }
+
             let restoredId = try repo.insertItem(deleted)
             for pt in lastDeletedHistory {
                 try repo.upsertDailyPrice(
@@ -932,6 +1014,7 @@ public final class DashboardViewModel: ObservableObject {
             selectedItemId = restoredId
             showStatus("Restored \(deleted.title)")
         } catch {
+            AppLogger.error("Could not restore item: \(error.localizedDescription)")
             showStatus("Could not restore item: \(error.localizedDescription)", isError: true)
         }
     }
@@ -947,36 +1030,75 @@ public final class DashboardViewModel: ObservableObject {
     }
 
     public func bulkDeleteSelected() {
-        for id in selectedBulkIds {
-            try? repo.deleteItem(id: id)
+        let ids = selectedBulkIds
+        guard !ids.isEmpty else { return }
+        var succeeded = 0
+        var failed = 0
+        for id in ids {
+            do {
+                try repo.deleteItem(id: id)
+                succeeded += 1
+            } catch {
+                failed += 1
+                AppLogger.error("Bulk delete failed for item #\(id): \(error.localizedDescription)")
+            }
         }
-        let count = selectedBulkIds.count
         selectedBulkIds.removeAll()
         isMultiSelectMode = false
         reloadAll()
-        showStatus("Deleted \(count) item(s)")
+        if failed > 0 {
+            showStatus("Deleted \(succeeded) item(s), \(failed) failed", isError: true)
+        } else {
+            showStatus("Deleted \(succeeded) item(s)")
+        }
     }
 
     public func bulkAssignGroup(_ groupId: Int64) {
-        for id in selectedBulkIds {
-            try? repo.setItemGroupMembership(itemId: id, groupId: groupId, isMember: true)
+        let ids = selectedBulkIds
+        guard !ids.isEmpty else { return }
+        var succeeded = 0
+        var failed = 0
+        for id in ids {
+            do {
+                try repo.setItemGroupMembership(itemId: id, groupId: groupId, isMember: true)
+                succeeded += 1
+            } catch {
+                failed += 1
+                AppLogger.error("Bulk group assign failed for item #\(id): \(error.localizedDescription)")
+            }
         }
-        let count = selectedBulkIds.count
         selectedBulkIds.removeAll()
         isMultiSelectMode = false
         reloadAll()
-        showStatus("Added \(count) item(s) to group")
+        if failed > 0 {
+            showStatus("Added \(succeeded) item(s) to group, \(failed) failed", isError: true)
+        } else {
+            showStatus("Added \(succeeded) item(s) to group")
+        }
     }
 
     public func bulkSetCategory(_ category: ProductCategory) {
-        for id in selectedBulkIds {
-            try? repo.setItemCategory(id: id, category: category)
+        let ids = selectedBulkIds
+        guard !ids.isEmpty else { return }
+        var succeeded = 0
+        var failed = 0
+        for id in ids {
+            do {
+                try repo.setItemCategory(id: id, category: category)
+                succeeded += 1
+            } catch {
+                failed += 1
+                AppLogger.error("Bulk category update failed for item #\(id): \(error.localizedDescription)")
+            }
         }
-        let count = selectedBulkIds.count
         selectedBulkIds.removeAll()
         isMultiSelectMode = false
         reloadAll()
-        showStatus("Updated category for \(count) item(s)")
+        if failed > 0 {
+            showStatus("Updated category for \(succeeded) item(s), \(failed) failed", isError: true)
+        } else {
+            showStatus("Updated category for \(succeeded) item(s)")
+        }
     }
 
     public func selectAllVisible() {
@@ -996,17 +1118,26 @@ public final class DashboardViewModel: ObservableObject {
         let clamped = max(0, min(5, priority))
         let ids = selectedBulkIds
         guard !ids.isEmpty else { return }
+        var succeeded = 0
+        var failed = 0
         for id in ids {
-            try? repo.setItemPriority(id: id, priority: clamped)
+            do {
+                try repo.setItemPriority(id: id, priority: clamped)
+                succeeded += 1
+            } catch {
+                failed += 1
+                AppLogger.error("Bulk priority update failed for item #\(id): \(error.localizedDescription)")
+            }
         }
-        let count = ids.count
         selectedBulkIds.removeAll()
         isMultiSelectMode = false
         reloadAll()
-        if clamped == 0 {
-            showStatus("Cleared priority for \(count) item(s)")
+        if failed > 0 {
+            showStatus("Updated priority for \(succeeded) item(s), \(failed) failed", isError: true)
+        } else if clamped == 0 {
+            showStatus("Cleared priority for \(succeeded) item(s)")
         } else {
-            showStatus("Set priority \(clamped) for \(count) item(s)")
+            showStatus("Set priority \(clamped) for \(succeeded) item(s)")
         }
     }
 
@@ -1015,14 +1146,25 @@ public final class DashboardViewModel: ObservableObject {
         guard !ids.isEmpty else { return }
         let selectedItems = allItems.filter { ids.contains($0.id) }
         let shouldMute = selectedItems.contains { !$0.isMuted }
+        var succeeded = 0
+        var failed = 0
         for id in ids {
-            try? repo.setItemMuted(id: id, isMuted: shouldMute)
+            do {
+                try repo.setItemMuted(id: id, isMuted: shouldMute)
+                succeeded += 1
+            } catch {
+                failed += 1
+                AppLogger.error("Bulk mute update failed for item #\(id): \(error.localizedDescription)")
+            }
         }
-        let count = ids.count
         selectedBulkIds.removeAll()
         isMultiSelectMode = false
         reloadAll()
-        showStatus(shouldMute ? "Muted alerts for \(count) item(s)" : "Unmuted alerts for \(count) item(s)")
+        if failed > 0 {
+            showStatus("Updated mute for \(succeeded) item(s), \(failed) failed", isError: true)
+        } else {
+            showStatus(shouldMute ? "Muted alerts for \(succeeded) item(s)" : "Unmuted alerts for \(succeeded) item(s)")
+        }
     }
 
     // MARK: - Groups
@@ -1030,13 +1172,24 @@ public final class DashboardViewModel: ObservableObject {
     public func createGroup(name: String, colorHex: String, excludeFromTotal: Bool) {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
-        _ = try? repo.createGroup(name: trimmed, colorHex: colorHex, excludeFromTotal: excludeFromTotal)
-        reloadAll()
+        do {
+            let group = try repo.createGroup(name: trimmed, colorHex: colorHex, excludeFromTotal: excludeFromTotal)
+            reloadAll()
+            showStatus("Group \"\(group.name)\" ready")
+        } catch {
+            AppLogger.error("Create group failed: \(error.localizedDescription)")
+            showStatus("Could not create group: \(error.localizedDescription)", isError: true)
+        }
     }
 
     public func updateGroup(_ group: ItemGroup, name: String, colorHex: String, excludeFromTotal: Bool) {
-        try? repo.updateGroup(id: group.id, name: name, colorHex: colorHex, excludeFromTotal: excludeFromTotal)
-        reloadAll()
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        if runDB("Update group", {
+            try repo.updateGroup(id: group.id, name: trimmed, colorHex: colorHex, excludeFromTotal: excludeFromTotal)
+        }) {
+            reloadAll()
+        }
     }
 
     public func cycleGroupColor(_ group: ItemGroup) {
@@ -1044,37 +1197,48 @@ public final class DashboardViewModel: ObservableObject {
         guard !palette.isEmpty else { return }
         let currentIndex = palette.firstIndex { $0.caseInsensitiveCompare(group.colorHex) == .orderedSame } ?? -1
         let nextColor = palette[(currentIndex + 1) % palette.count]
-        try? repo.updateGroup(id: group.id, name: group.name, colorHex: nextColor, excludeFromTotal: group.excludeFromTotal)
-        reloadAll()
+        if runDB("Update group color", {
+            try repo.updateGroup(id: group.id, name: group.name, colorHex: nextColor, excludeFromTotal: group.excludeFromTotal)
+        }) {
+            reloadAll()
+        }
     }
 
     public func assignItemByDrop(itemId: Int64, toGroupId groupId: Int64) {
         guard let group = groups.first(where: { $0.id == groupId }),
               let item = allItems.first(where: { $0.id == itemId }) else { return }
-        try? repo.setItemGroupMembership(itemId: itemId, groupId: groupId, isMember: true)
-        reloadAll()
-        showStatus("Added \"\(item.title)\" to \(group.name)")
+        if runDB("Add item to group", {
+            try repo.setItemGroupMembership(itemId: itemId, groupId: groupId, isMember: true)
+        }) {
+            reloadAll()
+            showStatus("Added \"\(item.title)\" to \(group.name)")
+        }
     }
 
     public func favoriteItemByDrop(itemId: Int64) {
         guard let item = allItems.first(where: { $0.id == itemId }) else { return }
-        try? repo.setItemFavorite(id: itemId, isFavorite: true)
-        reloadAll()
-        showStatus("Added \"\(item.title)\" to Favorites")
+        if runDB("Favorite item", { try repo.setItemFavorite(id: itemId, isFavorite: true) }) {
+            reloadAll()
+            showStatus("Added \"\(item.title)\" to Favorites")
+        }
     }
 
     public func deleteGroup(_ group: ItemGroup) {
-        try? repo.deleteGroup(id: group.id)
+        guard runDB("Delete group", { try repo.deleteGroup(id: group.id) }) else {
+            return
+        }
         if case .group(let id) = filterMode, id == group.id {
             filterMode = .all
         }
         reloadAll()
+        showStatus("Deleted group \"\(group.name)\"")
     }
 
     // MARK: - Comparison Sources
 
-    public func addComparisonSource(url: String, customName: String?) async {
-        guard let item = selectedItem else { return }
+    @discardableResult
+    public func addComparisonSource(url: String, customName: String?) async -> Bool {
+        guard let item = selectedItem else { return false }
         let res = await priceCheckService.addItemSource(itemId: item.id, rawURL: url, customName: customName)
         loadSelectedItemDetails()
         if res.source != nil {
@@ -1083,14 +1247,17 @@ public final class DashboardViewModel: ObservableObject {
             } else {
                 showStatus("Added comparison source")
             }
+            return true
         } else {
             showStatus(res.error ?? "Could not add source.", isError: true)
+            return false
         }
     }
 
     public func deleteComparisonSource(_ source: TrackedItemSource) {
-        _ = try? repo.deleteItemSource(sourceId: source.id)
-        loadSelectedItemDetails()
+        if runDB("Remove comparison source", { try repo.deleteItemSource(sourceId: source.id) }) {
+            loadSelectedItemDetails()
+        }
     }
 
     public func findCheaperOffers(for item: TrackedItem, force: Bool = false) {
@@ -1238,20 +1405,22 @@ public final class DashboardViewModel: ObservableObject {
     // MARK: - Notifications
 
     public func openNotification(_ note: DealNotification) {
-        try? repo.markNotificationRead(id: note.id)
+        _ = runDB("Mark notification read", { try repo.markNotificationRead(id: note.id) })
         isNotificationsOpen = false
         selectedItemId = note.itemId
         reloadAll()
     }
 
     public func markAllNotificationsRead() {
-        try? repo.markAllNotificationsRead()
-        reloadAll()
+        if runDB("Mark notifications read", { try repo.markAllNotificationsRead() }) {
+            reloadAll()
+        }
     }
 
     public func clearNotifications() {
-        try? repo.clearNotifications()
-        reloadAll()
+        if runDB("Clear notifications", { try repo.clearNotifications() }) {
+            reloadAll()
+        }
     }
 
     // MARK: - Settings & View Layout
@@ -1261,7 +1430,7 @@ public final class DashboardViewModel: ObservableObject {
         let oldInterval = copy.checkIntervalHours
         mutate(&copy)
         settings = copy
-        try? repo.saveSettings(copy)
+        _ = runDB("Save settings", { try repo.saveSettings(copy) })
         if copy.checkIntervalHours != oldInterval {
             scheduler?.reschedule(intervalHours: copy.checkIntervalHours)
         }
@@ -1269,7 +1438,7 @@ public final class DashboardViewModel: ObservableObject {
 
     public func setAccentPalette(_ palette: AccentPalette) {
         settings.accentPalette = palette
-        try? repo.saveAccentPalette(palette)
+        _ = runDB("Save accent palette", { try repo.saveAccentPalette(palette) })
         applyDockIcon(for: palette)
         AppLogger.info("Accent palette switched to \(palette.rawValue)")
     }

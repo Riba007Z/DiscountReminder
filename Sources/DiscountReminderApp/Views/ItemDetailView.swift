@@ -50,6 +50,14 @@ public struct ItemDetailView: View {
                 }
                 .onAppear { syncDrafts(for: item) }
                 .onChange(of: item.id) { _, _ in syncDrafts(for: item) }
+                .onChange(of: item.targetPriceCents) { _, newValue in
+                    drafts.targetDraft = newValue.map { String(format: "%.2f", Double($0) / 100.0) } ?? ""
+                }
+                .onChange(of: item.title) { _, newTitle in
+                    if !drafts.isEditingTitle {
+                        drafts.titleDraft = newTitle
+                    }
+                }
             } else {
                 emptyState
             }
@@ -126,12 +134,14 @@ public struct ItemDetailView: View {
                             TextField("Product title", text: $drafts.titleDraft)
                                 .textFieldStyle(.roundedBorder)
                                 .onSubmit {
-                                    viewModel.updateTitle(item, newTitle: drafts.titleDraft)
-                                    drafts.isEditingTitle = false
+                                    if viewModel.updateTitle(item, newTitle: drafts.titleDraft) {
+                                        drafts.isEditingTitle = false
+                                    }
                                 }
                             Button("Save") {
-                                viewModel.updateTitle(item, newTitle: drafts.titleDraft)
-                                drafts.isEditingTitle = false
+                                if viewModel.updateTitle(item, newTitle: drafts.titleDraft) {
+                                    drafts.isEditingTitle = false
+                                }
                             }
                             .buttonStyle(ApplePrimaryPillButtonStyle())
                             Button("Cancel") {
@@ -174,6 +184,7 @@ public struct ItemDetailView: View {
                                 .overlay(
                                     Capsule().strokeBorder(Color.white.opacity(0.12), lineWidth: 0.5)
                                 )
+                                .contentShape(Capsule())
                             }
                             .buttonStyle(.plain)
                             .help("Click to copy EAN")
@@ -253,70 +264,10 @@ public struct ItemDetailView: View {
                 Spacer(minLength: 0)
             }
 
-            // Action Toolbar Row
-            HStack(spacing: 8) {
-                Button {
-                    viewModel.openInBrowser(item.url)
-                } label: {
-                    Label("Open Store", systemImage: "arrow.up.right.square")
-                }
-                .buttonStyle(ApplePrimaryPillButtonStyle())
-
-                Button {
-                    viewModel.copyToClipboard(item.url, label: "Product URL copied")
-                } label: {
-                    Label("Copy URL", systemImage: "doc.on.doc")
-                }
-                .buttonStyle(AppleGlassButtonStyle())
-                .help("Copy product URL to clipboard")
-
-                Button {
-                    viewModel.refreshSelected()
-                } label: {
-                    if viewModel.isRefreshingSelected {
-                        ProgressView().scaleEffect(0.55).frame(width: 14, height: 14)
-                    } else {
-                        Label("Refresh", systemImage: "arrow.clockwise")
-                    }
-                }
-                .buttonStyle(AppleGlassButtonStyle())
-                .disabled(viewModel.isRefreshingSelected)
-
-                Button {
-                    viewModel.isCompareStoresOpen = true
-                } label: {
-                    Label("Find Cheaper", systemImage: "magnifyingglass")
-                }
-                .buttonStyle(AppleGlassButtonStyle())
-                .help("Search other stores & comparison portals for cheaper prices")
-
-                Button {
-                    viewModel.toggleFavorite(item)
-                } label: {
-                    Image(systemName: item.isFavorite ? "star.fill" : "star")
-                        .foregroundStyle(item.isFavorite ? LiquidGlass.appleAmber : Color.primary)
-                }
-                .buttonStyle(AppleGlassButtonStyle(isActive: item.isFavorite))
-                .help("Toggle favorite")
-
-                Button {
-                    viewModel.toggleMute(item)
-                } label: {
-                    Image(systemName: item.isMuted ? "bell.slash.fill" : "bell")
-                }
-                .buttonStyle(AppleGlassButtonStyle(isActive: item.isMuted))
-                .help(item.isMuted ? "Unmute alerts" : "Mute alerts")
-
-                Spacer()
-
-                Button {
-                    viewModel.deleteItem(item)
-                } label: {
-                    Image(systemName: "trash")
-                        .foregroundStyle(LiquidGlass.appleRed)
-                }
-                .buttonStyle(AppleGlassButtonStyle())
-                .help("Delete item")
+            // Action Toolbar Row (always keeps Delete visible even on narrow widths)
+            ViewThatFits(in: .horizontal) {
+                actionToolbar(item, compact: false)
+                actionToolbar(item, compact: true)
             }
 
             // Priority & Groups row
@@ -324,10 +275,11 @@ public struct ItemDetailView: View {
                 Divider().overlay(Color.white.opacity(0.08))
                 HStack(spacing: 12) {
                     if viewModel.viewLayout.showPriorityPicker {
-                        HStack(spacing: 4) {
+                        HStack(spacing: 2) {
                             Text("Priority")
                                 .font(.system(size: 11, weight: .medium))
                                 .foregroundStyle(.secondary)
+                                .padding(.trailing, 3)
                             ForEach(1...5, id: \.self) { level in
                                 Button {
                                     viewModel.updatePriority(item, priority: level)
@@ -335,6 +287,8 @@ public struct ItemDetailView: View {
                                     RoundedRectangle(cornerRadius: 2)
                                         .fill(level <= item.priority ? Color(hex: item.priorityColorHex) : Color.primary.opacity(0.16))
                                         .frame(width: 8, height: CGFloat(8 + level * 2))
+                                        .frame(width: 14, height: 22, alignment: .bottom)
+                                        .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
                                 .help("Priority \(level)/5")
@@ -375,6 +329,100 @@ public struct ItemDetailView: View {
             }
         }
         .glassCard(cornerRadius: 16, padding: 15)
+    }
+
+    private func actionToolbar(_ item: TrackedItem, compact: Bool) -> some View {
+        HStack(spacing: compact ? 6 : 8) {
+            Button {
+                viewModel.openInBrowser(item.url)
+            } label: {
+                if compact {
+                    Image(systemName: "arrow.up.right.square")
+                } else {
+                    Label("Open", systemImage: "arrow.up.right.square")
+                        .lineLimit(1)
+                }
+            }
+            .buttonStyle(ApplePrimaryPillButtonStyle())
+            .fixedSize()
+            .help("Open store page in browser")
+
+            Button {
+                viewModel.copyToClipboard(item.url, label: "Product URL copied")
+            } label: {
+                if compact {
+                    Image(systemName: "doc.on.doc")
+                } else {
+                    Label("Copy", systemImage: "doc.on.doc")
+                        .lineLimit(1)
+                }
+            }
+            .buttonStyle(AppleGlassButtonStyle())
+            .fixedSize()
+            .help("Copy product URL to clipboard")
+
+            Button {
+                viewModel.refreshSelected()
+            } label: {
+                if viewModel.isRefreshingSelected {
+                    ProgressView().scaleEffect(0.55).frame(width: 14, height: 14)
+                } else if compact {
+                    Image(systemName: "arrow.clockwise")
+                } else {
+                    Label("Refresh", systemImage: "arrow.clockwise")
+                        .lineLimit(1)
+                }
+            }
+            .buttonStyle(AppleGlassButtonStyle())
+            .fixedSize()
+            .disabled(viewModel.isRefreshingSelected)
+            .help("Refresh price")
+
+            Button {
+                viewModel.isCompareStoresOpen = true
+            } label: {
+                if compact {
+                    Image(systemName: "magnifyingglass")
+                } else {
+                    Label("Compare", systemImage: "magnifyingglass")
+                        .lineLimit(1)
+                }
+            }
+            .buttonStyle(AppleGlassButtonStyle())
+            .fixedSize()
+            .help("Search other stores & comparison portals for cheaper prices")
+
+            Button {
+                viewModel.toggleFavorite(item)
+            } label: {
+                Image(systemName: item.isFavorite ? "star.fill" : "star")
+                    .foregroundStyle(item.isFavorite ? LiquidGlass.appleAmber : Color.primary)
+            }
+            .buttonStyle(AppleGlassButtonStyle(isActive: item.isFavorite))
+            .fixedSize()
+            .help("Toggle favorite")
+
+            Button {
+                viewModel.toggleMute(item)
+            } label: {
+                Image(systemName: item.isMuted ? "bell.slash.fill" : "bell")
+            }
+            .buttonStyle(AppleGlassButtonStyle(isActive: item.isMuted))
+            .fixedSize()
+            .help(item.isMuted ? "Unmute alerts" : "Mute alerts")
+
+            Spacer(minLength: 4)
+
+            Button {
+                viewModel.deleteItem(item)
+            } label: {
+                Image(systemName: "trash")
+                    .foregroundStyle(LiquidGlass.appleRed)
+            }
+            .buttonStyle(AppleGlassButtonStyle())
+            .fixedSize()
+            .help("Delete item (⌘⌫)")
+        }
     }
 
     private func badge(_ text: String, symbol: String? = nil, color: Color) -> some View {
@@ -434,12 +482,13 @@ public struct ItemDetailView: View {
             HStack(spacing: 8) {
                 Image(systemName: "target")
                     .foregroundStyle(LiquidGlass.appleGreen)
-                Text("Target Price Alert")
+                Text("Target Alert")
                     .font(.system(size: 12.5, weight: .semibold))
+                    .lineLimit(1)
 
                 TextField("e.g. 199.99", text: $drafts.targetDraft)
                     .textFieldStyle(.roundedBorder)
-                    .frame(width: 110)
+                    .frame(width: 108)
                     .onSubmit {
                         viewModel.updateTargetPrice(item, rawInput: drafts.targetDraft)
                     }
@@ -448,22 +497,25 @@ public struct ItemDetailView: View {
                     viewModel.updateTargetPrice(item, rawInput: drafts.targetDraft)
                 }
                 .buttonStyle(ApplePrimaryPillButtonStyle())
+                .fixedSize()
 
                 if item.hasTargetPrice {
                     Button("Clear") {
-                        drafts.targetDraft = ""
-                        viewModel.updateTargetPrice(item, rawInput: "")
+                        if viewModel.updateTargetPrice(item, rawInput: "") {
+                            drafts.targetDraft = ""
+                        }
                     }
                     .buttonStyle(AppleGlassButtonStyle())
+                    .fixedSize()
                 }
 
-                Spacer()
+                Spacer(minLength: 4)
+            }
 
-                if item.hasTargetPrice {
-                    Text(item.targetProgressText)
-                        .font(.system(size: 11.5, weight: .semibold))
-                        .foregroundStyle(item.isTargetHit ? LiquidGlass.appleGreen : Color.secondary)
-                }
+            if item.hasTargetPrice {
+                Text(item.targetProgressText)
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(item.isTargetHit ? LiquidGlass.appleGreen : Color.secondary)
             }
 
             if viewModel.viewLayout.showTargetProgressBar && item.hasTargetPrice {
@@ -619,16 +671,22 @@ public struct ItemDetailView: View {
                         } label: {
                             Image(systemName: "arrow.up.right")
                                 .font(.system(size: 10.5))
+                                .padding(4)
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        .help("Open \(src.sourceName)")
                         Button {
                             viewModel.deleteComparisonSource(src)
                         } label: {
                             Image(systemName: "xmark")
                                 .font(.system(size: 10.5))
                                 .foregroundStyle(.secondary)
+                                .padding(4)
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        .help("Remove \(src.sourceName)")
                     }
                     .padding(.vertical, 3)
                 }
@@ -647,7 +705,6 @@ public struct ItemDetailView: View {
                 Spacer()
                 Button("Save Notes") {
                     viewModel.updateNotes(item, notes: drafts.notesDraft)
-                    viewModel.showStatus("Notes saved")
                 }
                 .buttonStyle(AppleGlassButtonStyle())
             }

@@ -93,6 +93,7 @@ public struct NotificationsPopoverView: View {
                                     RoundedRectangle(cornerRadius: 10, style: .continuous)
                                         .fill(note.isRead ? Color.primary.opacity(0.03) : accent.soft)
                                 )
+                                .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                             }
                             .buttonStyle(.plain)
                         }

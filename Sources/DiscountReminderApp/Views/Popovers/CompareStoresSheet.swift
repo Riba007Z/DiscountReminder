@@ -263,6 +263,8 @@ public struct CompareStoresSheet: View {
                             Image(systemName: "safari")
                                 .font(.system(size: 11))
                                 .foregroundStyle(accent.primary)
+                                .padding(4)
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .help("Open \(link.label) in built-in browser to capture all offers")
@@ -304,10 +306,16 @@ public struct CompareStoresSheet: View {
 
             TextField("Paste competing product URL…", text: $state.sourceURL)
                 .textFieldStyle(.roundedBorder)
+                .onSubmit {
+                    addSource()
+                }
 
             HStack(spacing: 8) {
                 TextField("Optional label (e.g. Mimovrste)", text: $state.sourceName)
                     .textFieldStyle(.roundedBorder)
+                    .onSubmit {
+                        addSource()
+                    }
 
                 Button {
                     addSource()
@@ -327,14 +335,16 @@ public struct CompareStoresSheet: View {
 
     private func addSource() {
         let url = state.sourceURL.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !url.isEmpty else { return }
+        guard !url.isEmpty, !state.isAddingSource else { return }
         state.isAddingSource = true
         let label = state.sourceName.trimmingCharacters(in: .whitespacesAndNewlines)
         Task {
-            await viewModel.addComparisonSource(url: url, customName: label.isEmpty ? nil : label)
+            let added = await viewModel.addComparisonSource(url: url, customName: label.isEmpty ? nil : label)
             state.isAddingSource = false
-            state.sourceURL = ""
-            state.sourceName = ""
+            if added {
+                state.sourceURL = ""
+                state.sourceName = ""
+            }
         }
     }
 }

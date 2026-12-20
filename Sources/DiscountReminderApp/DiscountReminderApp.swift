@@ -76,10 +76,17 @@ struct DiscountReminderApp: App {
                 }
                 .keyboardShortcut("f", modifiers: .command)
 
+                Button("Delete Selected Item") {
+                    guard !isTextInputFocused else { return }
+                    viewModel.deleteSelectedItem()
+                }
+                .keyboardShortcut(.delete, modifiers: .command)
+                .disabled(viewModel.selectedItem == nil)
+
                 Button("Undo Last Delete") {
                     viewModel.undoLastDelete()
                 }
-                .keyboardShortcut("z", modifiers: .command)
+                .keyboardShortcut("z", modifiers: [.command, .option])
                 .disabled(viewModel.lastDeletedItem == nil)
             }
             CommandGroup(after: .toolbar) {
@@ -108,6 +115,16 @@ struct DiscountReminderApp: App {
                 .keyboardShortcut(",", modifiers: .command)
             }
         }
+    }
+
+    private var isTextInputFocused: Bool {
+        for window in [NSApp.keyWindow, NSApp.mainWindow].compactMap({ $0 }) {
+            if let responder = window.firstResponder,
+               responder is NSTextView || responder is NSTextField {
+                return true
+            }
+        }
+        return false
     }
 
     private func menuBarLogoImage() -> NSImage? {

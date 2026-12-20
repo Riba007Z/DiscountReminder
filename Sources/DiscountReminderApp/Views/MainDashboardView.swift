@@ -107,6 +107,7 @@ public struct MainDashboardView: View {
             // Floating Liquid Glass Popovers
             if viewModel.isNotificationsOpen || viewModel.isCustomizeViewOpen || viewModel.isSettingsOpen {
                 Color.black.opacity(0.001)
+                    .contentShape(Rectangle())
                     .ignoresSafeArea()
                     .onTapGesture {
                         viewModel.closeAllPopovers()
@@ -170,8 +171,6 @@ public struct MainDashboardView: View {
         .animation(.spring(response: 0.24, dampingFraction: 0.88), value: viewModel.isUndoBannerVisible)
         .animation(.spring(response: 0.24, dampingFraction: 0.88), value: viewModel.shouldShowSearchResultsPanel)
         .animation(.spring(response: 0.24, dampingFraction: 0.88), value: viewModel.duplicateMatchItem?.id)
-        .focusable()
-        .focusEffectDisabled()
         .onKeyPress(.escape) {
             if isAnySheetOpen {
                 return .ignored
@@ -197,32 +196,6 @@ public struct MainDashboardView: View {
             }
             return .ignored
         }
-        .onKeyPress(.upArrow) {
-            if isAnySheetOpen || isTextInputFocused {
-                return .ignored
-            }
-            viewModel.navigateSidebar(delta: -1)
-            return .handled
-        }
-        .onKeyPress(.downArrow) {
-            if isAnySheetOpen || isTextInputFocused {
-                return .ignored
-            }
-            viewModel.navigateSidebar(delta: 1)
-            return .handled
-        }
-        .onKeyPress(.delete) {
-            if isAnySheetOpen || isTextInputFocused || viewModel.selectedItem == nil {
-                return .ignored
-            }
-            viewModel.deleteSelectedItem()
-            return .handled
-        }
-    }
-
-    private var isTextInputFocused: Bool {
-        guard let responder = NSApp.keyWindow?.firstResponder else { return false }
-        return responder is NSTextView || responder is NSTextField
     }
 
     private var isAnySheetOpen: Bool {
