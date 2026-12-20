@@ -16,6 +16,26 @@ public enum AppThemePreference: String, CaseIterable, Codable, Sendable, Identif
     }
 }
 
+public enum AccentPalette: String, CaseIterable, Codable, Sendable, Identifiable {
+    case emeraldTeal = "EmeraldTeal"
+    case obsidianEmerald = "ObsidianEmerald"
+    case sunsetCoral = "SunsetCoral"
+    case royalBlue = "RoyalBlue"
+    case electricViolet = "ElectricViolet"
+    case amberGold = "AmberGold"
+    case monoDark = "MonoDark"
+    case monoLight = "MonoLight"
+
+    public var id: String { rawValue }
+
+    public static func parse(_ raw: String?) -> AccentPalette {
+        guard let raw, let found = allCases.first(where: { $0.rawValue.caseInsensitiveCompare(raw) == .orderedSame }) else {
+            return .emeraldTeal
+        }
+        return found
+    }
+}
+
 public struct AppSettings: Codable, Equatable, Sendable {
     public var checkIntervalHours: Int
     public var theme: AppThemePreference
@@ -34,6 +54,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var sidebarWidth: Int
     public var viewLayout: ViewLayoutPreferences
     public var launchAtLogin: Bool
+    public var accentPalette: AccentPalette
 
     public init(
         checkIntervalHours: Int = 24,
@@ -52,7 +73,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
         chartHeight: Int = 220,
         sidebarWidth: Int = 250,
         viewLayout: ViewLayoutPreferences = .advanced,
-        launchAtLogin: Bool = false
+        launchAtLogin: Bool = false,
+        accentPalette: AccentPalette = .emeraldTeal
     ) {
         self.checkIntervalHours = checkIntervalHours
         self.theme = theme
@@ -71,6 +93,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         self.sidebarWidth = sidebarWidth
         self.viewLayout = viewLayout
         self.launchAtLogin = launchAtLogin
+        self.accentPalette = accentPalette
     }
 
     public static let `default` = AppSettings()

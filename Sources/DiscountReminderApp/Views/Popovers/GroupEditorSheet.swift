@@ -102,7 +102,7 @@ public struct GroupEditorSheet: View {
 
                                 Button {
                                     let safe = group.name.replacingOccurrences(of: " ", with: "-")
-                                    viewModel.exportJSONBackup(onlyGroupId: group.id, suggestedName: "DiscountReminder-\(safe).json")
+                                    viewModel.exportJSONBackup(onlyGroupId: group.id, suggestedName: "WishPal-\(safe).json")
                                 } label: {
                                     Image(systemName: "square.and.arrow.up")
                                 }

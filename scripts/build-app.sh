@@ -48,14 +48,53 @@ cp "$BIN_PATH" "$MACOS_DIR/$APP_NAME"
 chmod +x "$MACOS_DIR/$APP_NAME"
 cp "$ROOT_DIR/Packaging/Info.plist" "$CONTENTS_DIR/Info.plist"
 
-# Generate a clean native AppIcon.icns on macOS if iconutil + swift are available
-if command -v iconutil >/dev/null 2>&1 && command -v swift >/dev/null 2>&1 && [[ "$(uname -s)" == "Darwin" ]]; then
+BIN_DIR="$(dirname "$BIN_PATH")"
+shopt -s nullglob
+for bundle in "$BIN_DIR"/*.bundle; do
+    if [[ -d "$bundle" ]]; then
+        bundle_name="$(basename "$bundle")"
+        echo "==> Copying resource bundle $bundle_name..."
+        cp -R "$bundle" "$RESOURCES_DIR/$bundle_name"
+    fi
+done
+shopt -u nullglob
+
+# Generate AppIcon.icns on macOS, preferring the WishPal emerald_teal.png asset via sips
+ICON_SRC="$ROOT_DIR/Sources/DiscountReminderApp/Resources/Themes/emerald_teal.png"
+if command -v iconutil >/dev/null 2>&1 && [[ "$(uname -s)" == "Darwin" ]]; then
     echo "==> Generating AppIcon.icns..."
     ICONSET_DIR="$DIST_DIR/AppIcon.iconset"
     rm -rf "$ICONSET_DIR"
     mkdir -p "$ICONSET_DIR"
+    ICON_READY=false
 
-    swift - "$ICONSET_DIR" <<'SWIFT'
+    if [[ -f "$ICON_SRC" ]] && command -v sips >/dev/null 2>&1; then
+        ICON_READY=true
+        for spec in \
+            "icon_16x16.png:16" \
+            "icon_16x16@2x.png:32" \
+            "icon_32x32.png:32" \
+            "icon_32x32@2x.png:64" \
+            "icon_128x128.png:128" \
+            "icon_128x128@2x.png:256" \
+            "icon_256x256.png:256" \
+            "icon_256x256@2x.png:512" \
+            "icon_512x512.png:512" \
+            "icon_512x512@2x.png:1024"
+        do
+            icon_name="${spec%%:*}"
+            icon_size="${spec##*:}"
+            if ! sips -s format png -z "$icon_size" "$icon_size" "$ICON_SRC" --out "$ICONSET_DIR/$icon_name" >/dev/null 2>&1; then
+                ICON_READY=false
+                break
+            fi
+        done
+    fi
+
+    if [[ "$ICON_READY" != true ]] && command -v swift >/dev/null 2>&1; then
+        rm -rf "$ICONSET_DIR"
+        mkdir -p "$ICONSET_DIR"
+        swift - "$ICONSET_DIR" <<'SWIFT'
 import AppKit
 import Foundation
 
@@ -116,8 +155,12 @@ for (name, size) in specs {
     }
 }
 SWIFT
+        ICON_READY=true
+    fi
 
-    iconutil -c icns "$ICONSET_DIR" -o "$RESOURCES_DIR/AppIcon.icns" || true
+    if [[ "$ICON_READY" == true ]]; then
+        iconutil -c icns "$ICONSET_DIR" -o "$RESOURCES_DIR/AppIcon.icns" || true
+    fi
     rm -rf "$ICONSET_DIR"
 fi
 

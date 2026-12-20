@@ -220,6 +220,7 @@ private struct LegendFlowLayout: Layout {
 public struct PriceHistoryChartView: View {
     @ObservedObject var viewModel: DashboardViewModel
     let item: TrackedItem
+    @Environment(\.accentPalette) private var accent
 
     @StateObject private var interaction = ChartInteractionState()
 
@@ -481,10 +482,10 @@ public struct PriceHistoryChartView: View {
             if isZoomedOrPanned {
                 Text(String(format: "%.1f×", interaction.zoomFactor))
                     .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(LiquidGlass.appleBlue)
+                    .foregroundStyle(accent.primary)
                     .padding(.horizontal, 5)
                     .padding(.vertical, 1.5)
-                    .background(Capsule().fill(LiquidGlass.appleBlue.opacity(0.16)))
+                    .background(Capsule().fill(accent.soft))
             }
 
             Spacer()
@@ -505,15 +506,15 @@ public struct PriceHistoryChartView: View {
                 .padding(.horizontal, 8)
                 .padding(.vertical, 3.5)
                 .background(
-                    Capsule().fill(interaction.isPlacingAlert ? LiquidGlass.appleGreen : Color.primary.opacity(0.08))
+                    Capsule().fill(interaction.isPlacingAlert ? accent.primary : Color.primary.opacity(0.08))
                 )
                 .overlay(
                     Capsule().strokeBorder(
-                        interaction.isPlacingAlert ? LiquidGlass.appleGreen.opacity(0.9) : Color.white.opacity(0.12),
+                        interaction.isPlacingAlert ? accent.primary.opacity(0.9) : Color.white.opacity(0.12),
                         lineWidth: 0.75
                     )
                 )
-                .foregroundStyle(interaction.isPlacingAlert ? Color.white : Color.primary)
+                .foregroundStyle(interaction.isPlacingAlert ? accent.buttonForeground : Color.primary)
             }
             .buttonStyle(.plain)
             .disabled(primaryPoints.isEmpty)
@@ -530,9 +531,9 @@ public struct PriceHistoryChartView: View {
                             .padding(.horizontal, 8)
                             .padding(.vertical, 3)
                             .background(
-                                Capsule().fill(viewModel.chartRange == range ? LiquidGlass.appleBlue : Color.clear)
+                                Capsule().fill(viewModel.chartRange == range ? accent.primary : Color.clear)
                             )
-                            .foregroundStyle(viewModel.chartRange == range ? Color.white : Color.secondary)
+                            .foregroundStyle(viewModel.chartRange == range ? accent.buttonForeground : Color.secondary)
                     }
                     .buttonStyle(.plain)
                 }
@@ -568,7 +569,7 @@ public struct PriceHistoryChartView: View {
                     }
                     .font(.system(size: 10.5, weight: .medium))
                     .buttonStyle(.plain)
-                    .foregroundStyle(LiquidGlass.appleBlue)
+                    .foregroundStyle(accent.primary)
                 }
             }
             .padding(.horizontal, 7)
@@ -595,7 +596,7 @@ public struct PriceHistoryChartView: View {
                     .interpolationMethod(.catmullRom)
                     .foregroundStyle(
                         LinearGradient(
-                            colors: [LiquidGlass.appleBlue.opacity(0.28), LiquidGlass.appleBlue.opacity(0.01)],
+                            colors: [accent.primary.opacity(0.28), accent.primary.opacity(0.01)],
                             startPoint: .top,
                             endPoint: .bottom
                         )
@@ -608,14 +609,14 @@ public struct PriceHistoryChartView: View {
                     )
                     .interpolationMethod(.catmullRom)
                     .lineStyle(StrokeStyle(lineWidth: 2.5))
-                    .foregroundStyle(LiquidGlass.appleBlue)
+                    .foregroundStyle(accent.primary)
 
                     if primaryPoints.count <= 24 {
                         PointMark(
                             x: .value("Date", pt.date),
                             y: .value("Price", pt.price)
                         )
-                        .foregroundStyle(LiquidGlass.appleBlue)
+                        .foregroundStyle(accent.primary)
                         .symbolSize(26)
                     }
                 }
@@ -921,7 +922,7 @@ public struct PriceHistoryChartView: View {
                 staticLegendChip(
                     title: item.shopId,
                     priceText: item.formattedCurrentPrice,
-                    color: LiquidGlass.appleBlue
+                    color: accent.primary
                 )
 
                 if let targetCents = displayedTargetPriceCents, targetCents > 0 {
@@ -959,15 +960,15 @@ public struct PriceHistoryChartView: View {
                     .padding(.horizontal, 8)
                     .padding(.vertical, 3.5)
                     .background(
-                        Capsule().fill(interaction.isAddSourceOpen ? LiquidGlass.appleBlue.opacity(0.22) : Color.primary.opacity(0.08))
+                        Capsule().fill(interaction.isAddSourceOpen ? accent.soft : Color.primary.opacity(0.08))
                     )
                     .overlay(
                         Capsule().strokeBorder(
-                            interaction.isAddSourceOpen ? LiquidGlass.appleBlue.opacity(0.6) : Color.white.opacity(0.14),
+                            interaction.isAddSourceOpen ? accent.primary.opacity(0.65) : Color.white.opacity(0.14),
                             lineWidth: 0.75
                         )
                     )
-                    .foregroundStyle(interaction.isAddSourceOpen ? LiquidGlass.appleBlue : Color.primary)
+                    .foregroundStyle(interaction.isAddSourceOpen ? accent.primary : Color.primary)
                 }
                 .buttonStyle(.plain)
                 .help("Add a competing store URL directly to this graph")
@@ -997,8 +998,8 @@ public struct PriceHistoryChartView: View {
                         .font(.system(size: 11, weight: .semibold))
                         .padding(.horizontal, 9)
                         .padding(.vertical, 3)
-                        .background(Capsule().fill(LiquidGlass.appleBlue))
-                        .foregroundStyle(Color.white)
+                        .background(Capsule().fill(accent.primary))
+                        .foregroundStyle(accent.buttonForeground)
                         .buttonStyle(.plain)
                         .disabled(interaction.newSourceURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
@@ -1126,16 +1127,16 @@ public struct PriceHistoryChartView: View {
 
         return ZStack {
             Capsule()
-                .fill(isActive ? LiquidGlass.appleBlue.opacity(0.75) : Color.primary.opacity(0.18))
+                .fill(isActive ? accent.primary.opacity(0.80) : Color.primary.opacity(0.18))
                 .frame(width: isActive ? 46 : 34, height: 3.5)
 
             if isDragging {
                 Text("\(Int(currentChartHeight.rounded())) pt")
                     .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(LiquidGlass.appleBlue)
+                    .foregroundStyle(accent.primary)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 1)
-                    .background(Capsule().fill(LiquidGlass.appleBlue.opacity(0.14)))
+                    .background(Capsule().fill(accent.soft))
                     .offset(x: 56)
             }
         }

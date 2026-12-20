@@ -11,6 +11,7 @@ private final class ItemDetailDraftState: ObservableObject {
 
 public struct ItemDetailView: View {
     @ObservedObject var viewModel: DashboardViewModel
+    @Environment(\.accentPalette) private var accent
 
     @StateObject private var drafts = ItemDetailDraftState()
 
@@ -66,15 +67,8 @@ public struct ItemDetailView: View {
 
     private var emptyState: some View {
         VStack(spacing: 14) {
-            Image(systemName: "tag.circle.fill")
-                .font(.system(size: 52))
-                .foregroundStyle(
-                    LinearGradient(
-                        colors: [LiquidGlass.appleBlue, LiquidGlass.appleGreen],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
+            WishPalLogoView(palette: viewModel.settings.accentPalette, size: 58)
+                .shadow(color: accent.primary.opacity(0.28), radius: 14, x: 0, y: 6)
             Text("Track Your First Deal")
                 .font(.system(size: 20, weight: .bold))
             Text("Search any product by name (e.g. Sony XM5), paste a webshop URL, or capture directly from the built-in browser.")
@@ -404,7 +398,7 @@ public struct ItemDetailView: View {
         let stats = viewModel.selectedItemStats
         return HStack(spacing: 10) {
             statTile("LOWEST", stats.formattedLow, color: LiquidGlass.appleGreen)
-            statTile("AVERAGE", stats.formattedAvg, color: LiquidGlass.appleBlue)
+            statTile("AVERAGE", stats.formattedAvg, color: accent.primary)
             statTile("HIGHEST", stats.formattedHigh, color: LiquidGlass.appleAmber)
             VStack(alignment: .leading, spacing: 3) {
                 Text("DEAL VERDICT")
@@ -474,7 +468,7 @@ public struct ItemDetailView: View {
 
             if viewModel.viewLayout.showTargetProgressBar && item.hasTargetPrice {
                 ProgressView(value: item.targetProgressPercent, total: 100)
-                    .tint(item.isTargetHit ? LiquidGlass.appleGreen : LiquidGlass.appleBlue)
+                    .tint(item.isTargetHit ? LiquidGlass.appleGreen : accent.primary)
             }
         }
         .glassCard(cornerRadius: 13, padding: 12)

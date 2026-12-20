@@ -21,7 +21,10 @@ let package = Package(
         .executableTarget(
             name: "DiscountReminderApp",
             dependencies: ["DiscountReminderCore"],
-            path: "Sources/DiscountReminderApp"
+            path: "Sources/DiscountReminderApp",
+            resources: [
+                .copy("Resources/Themes")
+            ]
         ),
         .testTarget(
             name: "DiscountReminderCoreTests",

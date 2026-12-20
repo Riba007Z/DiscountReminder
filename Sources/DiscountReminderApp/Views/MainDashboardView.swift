@@ -6,6 +6,7 @@ public struct MainDashboardView: View {
     @ObservedObject var viewModel: DashboardViewModel
     let isMenuBarPopover: Bool
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.accentPalette) private var accent
 
     public init(viewModel: DashboardViewModel, isMenuBarPopover: Bool) {
         self.viewModel = viewModel
@@ -54,6 +55,11 @@ public struct MainDashboardView: View {
                 .ignoresSafeArea()
             LiquidGlass.windowSheen
                 .ignoresSafeArea()
+                .overlay(
+                    accent.primary.opacity(0.05)
+                        .ignoresSafeArea()
+                        .allowsHitTesting(false)
+                )
 
             VStack(spacing: 0) {
                 topToolbar
@@ -235,21 +241,8 @@ public struct MainDashboardView: View {
             }
 
             HStack(spacing: 7) {
-                Image(systemName: "tag.fill")
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(Color.white)
-                    .padding(6)
-                    .background(
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .fill(
-                                LinearGradient(
-                                    colors: [LiquidGlass.appleBlue, LiquidGlass.appleGreen],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                )
-                            )
-                    )
-                Text("DiscountReminder")
+                WishPalLogoView(palette: viewModel.settings.accentPalette, size: 26)
+                Text("WishPal")
                     .font(.system(size: 14, weight: .semibold))
                 Text("v\(DashboardViewModel.appVersion)")
                     .font(.system(size: 10.5, weight: .medium))
@@ -335,13 +328,7 @@ public struct MainDashboardView: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
-        .background(
-            LinearGradient(
-                colors: [Color.white.opacity(0.08), Color.white.opacity(0.02)],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-        )
+        .background(viewModel.activeAccent.headerGlow)
     }
 
     // MARK: - Collapsible Unified Search / Paste URL Bar
@@ -352,7 +339,7 @@ public struct MainDashboardView: View {
 
         return HStack(spacing: 10) {
             Image(systemName: isURL ? "link" : "magnifyingglass")
-                .foregroundStyle(isURL ? LiquidGlass.appleBlue : Color.secondary)
+                .foregroundStyle(isURL ? accent.primary : Color.secondary)
 
             TextField("Search product name (e.g. Sony XM5) or paste URL…", text: $viewModel.newItemURL)
                 .textFieldStyle(.plain)
@@ -466,7 +453,7 @@ public struct MainDashboardView: View {
                 value: Double(viewModel.refreshCompleted),
                 total: max(1, Double(viewModel.refreshTotal))
             )
-            .tint(LiquidGlass.appleBlue)
+            .tint(accent.primary)
             .frame(width: 140)
 
             Text("Checking \(viewModel.refreshCompleted)/\(viewModel.refreshTotal): \(viewModel.refreshCurrentTitle)")
@@ -483,7 +470,7 @@ public struct MainDashboardView: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 6)
-        .background(LiquidGlass.appleBlue.opacity(0.10))
+        .background(accent.soft)
     }
 
     private func statusBanner(_ message: String, isError: Bool) -> some View {
@@ -511,16 +498,16 @@ public struct MainDashboardView: View {
     private func updateBanner(_ info: UpdateCheckResult) -> some View {
         HStack(spacing: 10) {
             Image(systemName: "arrow.down.circle.fill")
-                .foregroundStyle(LiquidGlass.appleBlue)
+                .foregroundStyle(accent.primary)
 
             if viewModel.isDownloadingUpdate {
                 ProgressView(value: viewModel.updateDownloadProgress, total: 1.0)
-                    .tint(LiquidGlass.appleBlue)
+                    .tint(accent.primary)
                     .frame(width: 140)
                 Text("Downloading \(info.latestTag)… \(Int((viewModel.updateDownloadProgress * 100).rounded()))%")
                     .font(.system(size: 12, weight: .semibold))
             } else {
-                Text("DiscountReminder \(info.latestTag) is available")
+                Text("WishPal \(info.latestTag) is available")
                     .font(.system(size: 12, weight: .semibold))
             }
 
@@ -551,6 +538,6 @@ public struct MainDashboardView: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 7)
-        .background(LiquidGlass.appleBlue.opacity(0.15))
+        .background(accent.soft)
     }
 }

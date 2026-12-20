@@ -22,9 +22,19 @@ struct DiscountReminderApp: App {
                     height: CGFloat(max(520, min(760, viewModel.settings.widgetHeight)))
                 )
                 .preferredColorScheme(viewModel.preferredColorScheme)
+                .environment(\.accentPalette, viewModel.activeAccent)
         } label: {
             HStack(spacing: 4) {
-                Image(systemName: "tag.fill")
+                if let icon = menuBarLogoImage() {
+                    Image(nsImage: icon)
+                        .resizable()
+                        .interpolation(.high)
+                        .scaledToFit()
+                        .frame(width: 18, height: 18)
+                        .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+                } else {
+                    Image(systemName: "tag.fill")
+                }
                 if viewModel.unreadCount > 0 {
                     Text(viewModel.unreadCount > 9 ? "9+" : "\(viewModel.unreadCount)")
                         .font(.system(size: 11, weight: .bold))
@@ -33,10 +43,11 @@ struct DiscountReminderApp: App {
         }
         .menuBarExtraStyle(.window)
 
-        Window("DiscountReminder", id: "main-window") {
+        Window("WishPal", id: "main-window") {
             MainDashboardView(viewModel: viewModel, isMenuBarPopover: false)
                 .frame(minWidth: 820, minHeight: 540)
                 .preferredColorScheme(viewModel.preferredColorScheme)
+                .environment(\.accentPalette, viewModel.activeAccent)
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1080, height: 700)
@@ -97,5 +108,17 @@ struct DiscountReminderApp: App {
                 .keyboardShortcut(",", modifiers: .command)
             }
         }
+    }
+
+    private func menuBarLogoImage() -> NSImage? {
+        guard let source = AccentPaletteCatalog.logoImage(for: viewModel.settings.accentPalette) else {
+            return nil
+        }
+        guard let copy = source.copy() as? NSImage else {
+            return source
+        }
+        copy.isTemplate = false
+        copy.size = NSSize(width: 18, height: 18)
+        return copy
     }
 }

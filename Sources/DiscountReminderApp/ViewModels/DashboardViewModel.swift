@@ -28,7 +28,8 @@ private final class WeakDashboardBox: @unchecked Sendable {
 
 @MainActor
 public final class DashboardViewModel: ObservableObject {
-    public static let appVersion = "0.8.0"
+    public static let appVersion = "0.8.1"
+    private var lastAppliedDockPalette: AccentPalette?
 
     // MARK: - Core dependencies
     public let repo: DiscountRepository
@@ -196,13 +197,14 @@ public final class DashboardViewModel: ObservableObject {
         )
 
         reloadAll()
+        applyDockIcon(for: settings.accentPalette)
         if let first = filteredItems.first {
             selectedItemId = first.id
         }
         notificationManager.requestAuthorizationIfPossible()
         extensionBridge?.start()
         scheduler?.start(intervalHours: settings.checkIntervalHours)
-        AppLogger.info("DiscountReminder v\(Self.appVersion) launched with \(allItems.count) tracked item(s)")
+        AppLogger.info("WishPal v\(Self.appVersion) launched with \(allItems.count) tracked item(s) [palette: \(settings.accentPalette.rawValue)]")
 
         Task {
             let refreshed = await LiveCurrencyService.refreshRates()
@@ -233,6 +235,10 @@ public final class DashboardViewModel: ObservableObject {
         case .light: return .light
         case .system: return nil
         }
+    }
+
+    public var activeAccent: AccentPaletteInfo {
+        AccentPaletteCatalog.get(settings.accentPalette)
     }
 
     public var uiScaleLabel: String {
@@ -391,6 +397,9 @@ public final class DashboardViewModel: ObservableObject {
         notifications = (try? repo.getNotifications(limit: 50)) ?? []
         unreadCount = (try? repo.getUnreadNotificationCount()) ?? 0
         settings = (try? repo.getSettings()) ?? .default
+        if lastAppliedDockPalette != settings.accentPalette {
+            applyDockIcon(for: settings.accentPalette)
+        }
         if selectedItemId != nil && !allItems.contains(where: { $0.id == selectedItemId }) {
             selectedItemId = filteredItems.first?.id
         } else {
@@ -1258,6 +1267,19 @@ public final class DashboardViewModel: ObservableObject {
         }
     }
 
+    public func setAccentPalette(_ palette: AccentPalette) {
+        settings.accentPalette = palette
+        try? repo.saveAccentPalette(palette)
+        applyDockIcon(for: palette)
+        AppLogger.info("Accent palette switched to \(palette.rawValue)")
+    }
+
+    private func applyDockIcon(for palette: AccentPalette) {
+        guard let image = AccentPaletteCatalog.logoImage(for: palette) else { return }
+        NSApp?.applicationIconImage = image
+        lastAppliedDockPalette = palette
+    }
+
     public func setLaunchAtLogin(_ enabled: Bool) {
         let result = LaunchAtLoginService.setEnabled(enabled)
         switch result {
@@ -1332,7 +1354,7 @@ public final class DashboardViewModel: ObservableObject {
 
     // MARK: - Backup / CSV / System Actions
 
-    public func exportJSONBackup(onlyGroupId: Int64? = nil, suggestedName: String = "DiscountReminder-Backup.json") {
+    public func exportJSONBackup(onlyGroupId: Int64? = nil, suggestedName: String = "WishPal-Backup.json") {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.json]
         panel.nameFieldStringValue = suggestedName
@@ -1364,7 +1386,7 @@ public final class DashboardViewModel: ObservableObject {
     public func exportWishlistCSV() {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.commaSeparatedText]
-        panel.nameFieldStringValue = "DiscountReminder-Wishlist.csv"
+        panel.nameFieldStringValue = "WishPal-Wishlist.csv"
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
             let csv = try BackupService.exportWishlistCSV(repo: repo)

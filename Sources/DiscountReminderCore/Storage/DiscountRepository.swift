@@ -668,8 +668,16 @@ public final class DiscountRepository: @unchecked Sendable {
             chartHeight: Int(dict["chart_height"] ?? "") ?? 220,
             sidebarWidth: Int(dict["sidebar_width"] ?? "") ?? 250,
             viewLayout: ViewLayoutPreferences.fromJSON(dict["view_layout_json"]),
-            launchAtLogin: (dict["launch_at_login"] ?? "false").lowercased() == "true"
+            launchAtLogin: (dict["launch_at_login"] ?? "false").lowercased() == "true",
+            accentPalette: AccentPalette.parse(dict["accent_palette"])
         )
+    }
+
+    public func saveAccentPalette(_ palette: AccentPalette) throws {
+        try db.run("""
+            INSERT INTO app_settings (key, value) VALUES (?, ?)
+            ON CONFLICT(key) DO UPDATE SET value = excluded.value;
+            """, [.text("accent_palette"), .text(palette.rawValue)])
     }
 
     public func saveSettings(_ settings: AppSettings) throws {
@@ -690,7 +698,8 @@ public final class DiscountRepository: @unchecked Sendable {
             ("chart_height", "\(settings.chartHeight)"),
             ("sidebar_width", "\(settings.sidebarWidth)"),
             ("view_layout_json", settings.viewLayout.toJSON()),
-            ("launch_at_login", settings.launchAtLogin ? "true" : "false")
+            ("launch_at_login", settings.launchAtLogin ? "true" : "false"),
+            ("accent_palette", settings.accentPalette.rawValue)
         ]
         for (key, value) in entries {
             try db.run("""

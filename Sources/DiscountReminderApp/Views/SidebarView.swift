@@ -45,6 +45,7 @@ private final class SidebarUIState: ObservableObject {
 public struct SidebarView: View {
     @ObservedObject var viewModel: DashboardViewModel
     @StateObject private var uiState = SidebarUIState()
+    @Environment(\.accentPalette) private var accent
     @FocusState private var isSearchFocused: Bool
     @FocusState private var isNewGroupNameFocused: Bool
     @FocusState private var focusedRenameGroupId: Int64?
@@ -139,11 +140,11 @@ public struct SidebarView: View {
                             .background(
                                 Capsule().fill(
                                     viewModel.isMultiSelectMode
-                                        ? LiquidGlass.appleBlue.opacity(0.25)
+                                        ? accent.soft
                                         : Color.primary.opacity(0.08)
                                 )
                             )
-                            .foregroundStyle(viewModel.isMultiSelectMode ? LiquidGlass.appleBlue : Color.primary)
+                            .foregroundStyle(viewModel.isMultiSelectMode ? accent.primary : Color.primary)
                     }
                     .buttonStyle(.plain)
                     .help("Multi-select bulk actions")
@@ -164,11 +165,11 @@ public struct SidebarView: View {
                                 .background(
                                     Capsule().fill(
                                         isGroupedViewEnabled
-                                            ? LiquidGlass.appleBlue.opacity(0.28)
+                                            ? accent.primary
                                             : Color.clear
                                     )
                                 )
-                                .foregroundStyle(isGroupedViewEnabled ? Color.white : Color.secondary)
+                                .foregroundStyle(isGroupedViewEnabled ? accent.buttonForeground : Color.secondary)
                         }
                         .buttonStyle(.plain)
                         .help("Grouped folder view")
@@ -185,11 +186,11 @@ public struct SidebarView: View {
                                 .background(
                                     Capsule().fill(
                                         !isGroupedViewEnabled
-                                            ? LiquidGlass.appleBlue.opacity(0.28)
+                                            ? accent.primary
                                             : Color.clear
                                     )
                                 )
-                                .foregroundStyle(!isGroupedViewEnabled ? Color.white : Color.secondary)
+                                .foregroundStyle(!isGroupedViewEnabled ? accent.buttonForeground : Color.secondary)
                         }
                         .buttonStyle(.plain)
                         .help("Flat list view")
@@ -212,11 +213,11 @@ public struct SidebarView: View {
                             .background(
                                 Capsule().fill(
                                     uiState.isCreatingGroup
-                                        ? LiquidGlass.appleBlue.opacity(0.25)
+                                        ? accent.soft
                                         : Color.primary.opacity(0.08)
                                 )
                             )
-                            .foregroundStyle(uiState.isCreatingGroup ? LiquidGlass.appleBlue : Color.primary)
+                            .foregroundStyle(uiState.isCreatingGroup ? accent.primary : Color.primary)
                     }
                     .buttonStyle(.plain)
                     .help("Quick-create new group")
@@ -395,7 +396,7 @@ public struct SidebarView: View {
         )
         .overlay(
             RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(LiquidGlass.appleBlue.opacity(0.35), lineWidth: 0.75)
+                .strokeBorder(accent.primary.opacity(0.42), lineWidth: 0.75)
         )
     }
 
@@ -430,7 +431,7 @@ public struct SidebarView: View {
                 }
                 .font(.system(size: 10.5, weight: .medium))
                 .buttonStyle(.plain)
-                .foregroundStyle(LiquidGlass.appleBlue)
+                .foregroundStyle(accent.primary)
 
                 Text("·")
                     .foregroundStyle(Color.secondary)
@@ -547,7 +548,7 @@ public struct SidebarView: View {
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 7)
-        .background(LiquidGlass.appleBlue.opacity(0.14))
+        .background(accent.soft)
     }
 
     // MARK: - Empty State
@@ -829,7 +830,7 @@ public struct SidebarView: View {
                     let safe = group.name.replacingOccurrences(of: " ", with: "-")
                     viewModel.exportJSONBackup(
                         onlyGroupId: group.id,
-                        suggestedName: "DiscountReminder-\(safe).json"
+                        suggestedName: "WishPal-\(safe).json"
                     )
                 } label: {
                     Label("Export Group JSON", systemImage: "square.and.arrow.up")
@@ -948,12 +949,12 @@ public struct SidebarView: View {
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
             .background(
-                Capsule().fill(isActive ? LiquidGlass.appleBlue.opacity(0.28) : Color.primary.opacity(0.07))
+                Capsule().fill(isActive ? accent.primary : Color.primary.opacity(0.07))
             )
             .overlay(
-                Capsule().strokeBorder(isActive ? LiquidGlass.appleBlue.opacity(0.6) : Color.white.opacity(0.10), lineWidth: 0.75)
+                Capsule().strokeBorder(isActive ? accent.primary.opacity(0.85) : Color.white.opacity(0.10), lineWidth: 0.75)
             )
-            .foregroundStyle(isActive ? Color.white : Color.primary)
+            .foregroundStyle(isActive ? accent.buttonForeground : Color.primary)
         }
         .buttonStyle(.plain)
     }
@@ -968,7 +969,7 @@ public struct SidebarView: View {
             if viewModel.isMultiSelectMode {
                 Image(systemName: isBulkChecked ? "checkmark.circle.fill" : "circle")
                     .font(.system(size: 15))
-                    .foregroundStyle(isBulkChecked ? LiquidGlass.appleBlue : Color.secondary)
+                    .foregroundStyle(isBulkChecked ? accent.primary : Color.secondary)
             }
 
             // Thumbnail
@@ -1060,12 +1061,12 @@ public struct SidebarView: View {
         .padding(8)
         .background(
             RoundedRectangle(cornerRadius: 11, style: .continuous)
-                .fill(isSelected ? LiquidGlass.appleBlue.opacity(0.22) : Color.white.opacity(0.04))
+                .fill(isSelected ? accent.soft : Color.white.opacity(0.04))
         )
         .overlay(
             RoundedRectangle(cornerRadius: 11, style: .continuous)
                 .strokeBorder(
-                    isSelected ? LiquidGlass.appleBlue.opacity(0.65) : Color.white.opacity(0.08),
+                    isSelected ? accent.primary.opacity(0.72) : Color.white.opacity(0.08),
                     lineWidth: isSelected ? 1.1 : 0.75
                 )
         )

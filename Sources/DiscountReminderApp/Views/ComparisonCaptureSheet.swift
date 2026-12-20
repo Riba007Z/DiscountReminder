@@ -162,6 +162,7 @@ public struct ComparisonCaptureSheet: View {
     let quickLinks: [QuickSearchLink]
     let onImportOffers: ([(seller: String, priceCents: Int, currency: String, url: String)], String) -> Void
     let onClose: () -> Void
+    @Environment(\.accentPalette) private var accent
 
     @StateObject private var controller: ComparisonWebViewController
 
@@ -308,7 +309,7 @@ public struct ComparisonCaptureSheet: View {
                                 )
                             } label: {
                                 Image(systemName: "plus.circle.fill")
-                                    .foregroundStyle(LiquidGlass.appleBlue)
+                                    .foregroundStyle(accent.primary)
                             }
                             .buttonStyle(.plain)
                             .help("Import only this offer")

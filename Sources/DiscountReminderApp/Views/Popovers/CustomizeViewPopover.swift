@@ -3,6 +3,7 @@ import SwiftUI
 
 public struct CustomizeViewPopover: View {
     @ObservedObject var viewModel: DashboardViewModel
+    @Environment(\.accentPalette) private var accent
 
     public init(viewModel: DashboardViewModel) {
         self.viewModel = viewModel
@@ -21,10 +22,10 @@ public struct CustomizeViewPopover: View {
                     Spacer()
                     Text(activeTier)
                         .font(.system(size: 10.5, weight: .semibold))
-                        .foregroundStyle(LiquidGlass.appleBlue)
+                        .foregroundStyle(accent.primary)
                         .padding(.horizontal, 7)
                         .padding(.vertical, 2)
-                        .background(Capsule().fill(LiquidGlass.appleBlue.opacity(0.18)))
+                        .background(Capsule().fill(accent.soft))
                 }
 
                 // Preset Picker
@@ -74,9 +75,9 @@ public struct CustomizeViewPopover: View {
                 .padding(.vertical, 5)
                 .background(
                     RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .fill(isSelected ? LiquidGlass.appleBlue : Color.clear)
+                        .fill(isSelected ? accent.primary : Color.clear)
                 )
-                .foregroundStyle(isSelected ? Color.white : Color.primary)
+                .foregroundStyle(isSelected ? accent.buttonForeground : Color.primary)
         }
         .buttonStyle(.plain)
     }

@@ -3,6 +3,7 @@ import SwiftUI
 
 public struct SearchResultsPanel: View {
     @ObservedObject var viewModel: DashboardViewModel
+    @Environment(\.accentPalette) private var accent
 
     public init(viewModel: DashboardViewModel) {
         self.viewModel = viewModel
@@ -47,7 +48,7 @@ public struct SearchResultsPanel: View {
                         .foregroundStyle(Color.secondary)
                     Image(systemName: "magnifyingglass")
                         .font(.system(size: 11.5, weight: .semibold))
-                        .foregroundStyle(LiquidGlass.appleBlue)
+                        .foregroundStyle(accent.primary)
                     if viewModel.lastProductSearchQuery.isEmpty {
                         Text("Search Results")
                             .font(.system(size: 12.5, weight: .semibold))

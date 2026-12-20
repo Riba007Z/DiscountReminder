@@ -56,12 +56,14 @@ final class DiscountRepositoryTests: XCTestCase {
         XCTAssertEqual(memberships[itemId]?.contains(group.id), true)
 
         var settings = try repo.getSettings()
+        XCTAssertEqual(settings.accentPalette, .emeraldTeal)
         settings.checkIntervalHours = 12
         settings.theme = .dark
         settings.historicalLowOnly = true
         settings.displayCurrency = "USD"
         settings.minDropPercent = 10
         settings.viewLayout = .standard
+        settings.accentPalette = .sunsetCoral
         try repo.saveSettings(settings)
 
         let reloaded = try repo.getSettings()
@@ -71,6 +73,27 @@ final class DiscountRepositoryTests: XCTestCase {
         XCTAssertEqual(reloaded.displayCurrency, "USD")
         XCTAssertEqual(reloaded.minDropPercent, 10)
         XCTAssertEqual(reloaded.viewLayout, .standard)
+        XCTAssertEqual(reloaded.accentPalette, .sunsetCoral)
+
+        try repo.saveAccentPalette(.electricViolet)
+        XCTAssertEqual(try repo.getSettings().accentPalette, .electricViolet)
+    }
+
+    func testAccentPalettePersistenceAndParsing() throws {
+        XCTAssertEqual(AccentPalette.allCases.count, 8)
+        XCTAssertEqual(AccentPalette.parse(nil), .emeraldTeal)
+        XCTAssertEqual(AccentPalette.parse("unknown"), .emeraldTeal)
+        XCTAssertEqual(AccentPalette.parse("obsidianemerald"), .obsidianEmerald)
+        XCTAssertEqual(AccentPalette.parse("MONO_LIGHT"), .emeraldTeal)
+        XCTAssertEqual(AccentPalette.parse("monolight"), .monoLight)
+
+        let repo = try DiscountRepository(databasePath: ":memory:")
+        XCTAssertEqual(try repo.getSettings().accentPalette, .emeraldTeal)
+
+        for palette in AccentPalette.allCases {
+            try repo.saveAccentPalette(palette)
+            XCTAssertEqual(try repo.getSettings().accentPalette, palette)
+        }
     }
 
     func testNotificationsAndSources() throws {

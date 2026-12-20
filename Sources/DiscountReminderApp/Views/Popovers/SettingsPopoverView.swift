@@ -4,6 +4,7 @@ import SwiftUI
 
 public struct SettingsPopoverView: View {
     @ObservedObject var viewModel: DashboardViewModel
+    @Environment(\.accentPalette) private var accent
 
     public init(viewModel: DashboardViewModel) {
         self.viewModel = viewModel
@@ -109,6 +110,67 @@ public struct SettingsPopoverView: View {
 
                 // Appearance & Locale
                 sectionHeader("APPEARANCE & REGION")
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Text("Logo & Color Theme")
+                            .font(.system(size: 12))
+                        Spacer()
+                        Text(viewModel.activeAccent.name)
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .foregroundStyle(accent.primary)
+                            .lineLimit(1)
+                    }
+
+                    LazyVGrid(
+                        columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4),
+                        spacing: 6
+                    ) {
+                        ForEach(AccentPaletteCatalog.all) { info in
+                            let isSelected = viewModel.settings.accentPalette == info.palette
+                            Button {
+                                viewModel.setAccentPalette(info.palette)
+                            } label: {
+                                VStack(spacing: 4) {
+                                    ZStack(alignment: .topTrailing) {
+                                        WishPalLogoView(palette: info.palette, size: 28)
+                                        if isSelected {
+                                            Circle()
+                                                .fill(info.primary)
+                                                .frame(width: 8, height: 8)
+                                                .overlay(
+                                                    Circle()
+                                                        .strokeBorder(Color.black.opacity(0.35), lineWidth: 0.75)
+                                                )
+                                                .offset(x: 3, y: -3)
+                                        }
+                                    }
+                                    Text(shortPaletteLabel(info.name))
+                                        .font(.system(size: 9.5, weight: isSelected ? .semibold : .medium))
+                                        .foregroundStyle(isSelected ? Color.primary : Color.secondary)
+                                        .lineLimit(1)
+                                        .minimumScaleFactor(0.72)
+                                }
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 6)
+                                .padding(.horizontal, 3)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                        .fill(isSelected ? info.soft : Color.primary.opacity(0.05))
+                                )
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                        .strokeBorder(
+                                            isSelected ? info.primary : Color.white.opacity(0.10),
+                                            lineWidth: isSelected ? 1.4 : 0.75
+                                        )
+                                )
+                            }
+                            .buttonStyle(.plain)
+                            .help(info.name)
+                        }
+                    }
+                }
+
                 labeledPicker(
                     "Theme",
                     selection: Binding(
@@ -153,7 +215,7 @@ public struct SettingsPopoverView: View {
                         Spacer()
                         Text(viewModel.uiScaleLabel)
                             .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(LiquidGlass.appleBlue)
+                            .foregroundStyle(accent.primary)
                     }
                     Slider(
                         value: Binding(
@@ -262,7 +324,7 @@ public struct SettingsPopoverView: View {
 
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
-                        Text("DiscountReminder v\(DashboardViewModel.appVersion)")
+                        Text("WishPal v\(DashboardViewModel.appVersion)")
                             .font(.system(size: 11))
                             .foregroundStyle(Color.secondary)
                         Spacer()
@@ -289,7 +351,7 @@ public struct SettingsPopoverView: View {
 
                     if viewModel.isDownloadingUpdate {
                         ProgressView(value: viewModel.updateDownloadProgress, total: 1.0)
-                            .tint(LiquidGlass.appleBlue)
+                            .tint(accent.primary)
                     }
                     if let status = viewModel.updateStatusText {
                         Text(status)
@@ -301,7 +363,7 @@ public struct SettingsPopoverView: View {
 
                 HStack {
                     Spacer()
-                    Button("Quit DiscountReminder") {
+                    Button("Quit WishPal") {
                         NSApp.terminate(nil)
                     }
                     .font(.system(size: 11.5))
@@ -312,6 +374,20 @@ public struct SettingsPopoverView: View {
             .padding(14)
         }
         .glassPopover(cornerRadius: 16)
+    }
+
+    private func shortPaletteLabel(_ fullName: String) -> String {
+        switch fullName {
+        case "Emerald Teal": return "Emerald"
+        case "Obsidian Emerald": return "Obsidian"
+        case "Sunset Coral": return "Coral"
+        case "Royal Blue": return "Royal"
+        case "Electric Violet": return "Violet"
+        case "Amber Gold": return "Amber"
+        case "Mono Black": return "Mono Dark"
+        case "Mono White": return "Mono Light"
+        default: return fullName
+        }
     }
 
     private func sectionHeader(_ text: String) -> some View {

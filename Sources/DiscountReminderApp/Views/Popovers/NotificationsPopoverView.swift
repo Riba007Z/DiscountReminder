@@ -3,6 +3,7 @@ import SwiftUI
 
 public struct NotificationsPopoverView: View {
     @ObservedObject var viewModel: DashboardViewModel
+    @Environment(\.accentPalette) private var accent
 
     public init(viewModel: DashboardViewModel) {
         self.viewModel = viewModel
@@ -20,7 +21,7 @@ public struct NotificationsPopoverView: View {
                     }
                     .font(.system(size: 11, weight: .medium))
                     .buttonStyle(.plain)
-                    .foregroundStyle(LiquidGlass.appleBlue)
+                    .foregroundStyle(accent.primary)
                 }
                 if !viewModel.notifications.isEmpty {
                     Button("Clear") {
@@ -82,7 +83,7 @@ public struct NotificationsPopoverView: View {
 
                                     if !note.isRead {
                                         Circle()
-                                            .fill(LiquidGlass.appleBlue)
+                                            .fill(accent.primary)
                                             .frame(width: 7, height: 7)
                                             .padding(.top, 6)
                                     }
@@ -90,7 +91,7 @@ public struct NotificationsPopoverView: View {
                                 .padding(8)
                                 .background(
                                     RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                        .fill(note.isRead ? Color.primary.opacity(0.03) : LiquidGlass.appleBlue.opacity(0.12))
+                                        .fill(note.isRead ? Color.primary.opacity(0.03) : accent.soft)
                                 )
                             }
                             .buttonStyle(.plain)
@@ -107,7 +108,7 @@ public struct NotificationsPopoverView: View {
         switch kind {
         case .historicalLow: return LiquidGlass.appleAmber
         case .targetHit: return LiquidGlass.appleGreen
-        case .backInStock: return LiquidGlass.appleBlue
+        case .backInStock: return accent.primary
         case .priceDrop: return LiquidGlass.appleGreen
         }
     }

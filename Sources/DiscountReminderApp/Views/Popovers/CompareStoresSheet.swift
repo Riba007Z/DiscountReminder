@@ -11,6 +11,7 @@ public struct CompareStoresSheet: View {
     @ObservedObject var viewModel: DashboardViewModel
     let item: TrackedItem
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accentPalette) private var accent
 
     @StateObject private var state = CompareStoresState()
 
@@ -261,7 +262,7 @@ public struct CompareStoresSheet: View {
                         } label: {
                             Image(systemName: "safari")
                                 .font(.system(size: 11))
-                                .foregroundStyle(LiquidGlass.appleBlue)
+                                .foregroundStyle(accent.primary)
                         }
                         .buttonStyle(.plain)
                         .help("Open \(link.label) in built-in browser to capture all offers")

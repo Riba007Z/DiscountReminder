@@ -1,4 +1,5 @@
 import AppKit
+import DiscountReminderCore
 import SwiftUI
 
 // MARK: - Native AppKit Vibrancy Backdrop
@@ -154,18 +155,31 @@ public extension View {
     }
 }
 
+private struct AccentPaletteInfoKey: EnvironmentKey {
+    static let defaultValue: AccentPaletteInfo = AccentPaletteCatalog.get(.emeraldTeal)
+}
+
+public extension EnvironmentValues {
+    var accentPalette: AccentPaletteInfo {
+        get { self[AccentPaletteInfoKey.self] }
+        set { self[AccentPaletteInfoKey.self] = newValue }
+    }
+}
+
 public struct ApplePrimaryPillButtonStyle: ButtonStyle {
+    @Environment(\.accentPalette) private var accent
+
     public init() {}
 
     public func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.system(size: 12.5, weight: .semibold))
-            .foregroundStyle(.white)
+            .foregroundStyle(accent.buttonForeground)
             .padding(.horizontal, 13)
             .padding(.vertical, 6)
             .background(
                 Capsule()
-                    .fill(configuration.isPressed ? LiquidGlass.appleBlueHover.opacity(0.85) : LiquidGlass.appleBlue)
+                    .fill(configuration.isPressed ? accent.primary.opacity(0.85) : accent.primary)
             )
             .overlay(
                 Capsule()
@@ -177,6 +191,7 @@ public struct ApplePrimaryPillButtonStyle: ButtonStyle {
 }
 
 public struct AppleGlassButtonStyle: ButtonStyle {
+    @Environment(\.accentPalette) private var accent
     public var isActive: Bool
 
     public init(isActive: Bool = false) {
@@ -192,18 +207,18 @@ public struct AppleGlassButtonStyle: ButtonStyle {
                 Capsule()
                     .fill(
                         isActive
-                            ? LiquidGlass.appleBlue.opacity(0.24)
+                            ? accent.soft
                             : Color.primary.opacity(configuration.isPressed ? 0.14 : 0.08)
                     )
             )
             .overlay(
                 Capsule()
                     .strokeBorder(
-                        isActive ? LiquidGlass.appleBlue.opacity(0.55) : Color.white.opacity(0.18),
+                        isActive ? accent.primary.opacity(0.55) : Color.white.opacity(0.18),
                         lineWidth: 0.75
                     )
             )
-            .foregroundStyle(isActive ? LiquidGlass.appleBlue : Color.primary)
+            .foregroundStyle(isActive ? accent.primary : Color.primary)
             .scaleEffect(configuration.isPressed ? 0.97 : 1.0)
             .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
     }
