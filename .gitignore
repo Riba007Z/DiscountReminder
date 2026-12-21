@@ -9,3 +9,5 @@ installer/output/
 *.db-shm
 *.db-wal
 .superpowers/
+web/node_modules/
+web/dist/

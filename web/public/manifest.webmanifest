@@ -1,0 +1,18 @@
+{
+  "name": "WishPal",
+  "short_name": "WishPal",
+  "description": "Track prices across stores, compare deals on one chart, and get notified on price drops.",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#111214",
+  "theme_color": "#10b981",
+  "icons": [
+    {
+      "src": "/icons/themes/emerald_teal.png",
+      "sizes": "256x256",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

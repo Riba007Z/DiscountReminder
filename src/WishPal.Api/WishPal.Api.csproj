@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>WishPal.Api</RootNamespace>
+    <AssemblyName>WishPal.Api</AssemblyName>
+    <Version>0.8.0-alpha</Version>
+    <Product>WishPal Web API</Product>
+    <Copyright>Copyright © 2026 WishPal</Copyright>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\DiscountReminder.Core\DiscountReminder.Core.csproj" />
+  </ItemGroup>
+
+</Project>
