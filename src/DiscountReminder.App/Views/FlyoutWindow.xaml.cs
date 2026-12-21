@@ -77,6 +77,9 @@ public partial class FlyoutWindow : FluentWindow
         }
         else if (!_viewModel.IsExpandedAppMode)
         {
+            WindowState = WindowState.Normal;
+            Topmost = true;
+            ShowInTaskbar = false;
             ApplyWindowSize(_viewModel.SelectedWidgetWidth, _viewModel.SelectedWidgetHeight, repositionWidget: true);
         }
         else if (WindowState == WindowState.Minimized)
@@ -85,6 +88,17 @@ public partial class FlyoutWindow : FluentWindow
         }
 
         Show();
+        if (!_viewModel.IsExpandedAppMode && !_viewModel.PermanentFullScreen)
+        {
+            FlyoutPositioner.PositionAboveTaskbar(this);
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
+            {
+                if (!_viewModel.IsExpandedAppMode && !_viewModel.PermanentFullScreen && IsVisible)
+                {
+                    FlyoutPositioner.PositionAboveTaskbar(this);
+                }
+            });
+        }
         Activate();
         _ = _viewModel.LoadAsync();
     }
@@ -118,7 +132,7 @@ public partial class FlyoutWindow : FluentWindow
 
     private void ApplyWindowSize(int width, int height, bool repositionWidget)
     {
-        var workArea = SystemParameters.WorkArea;
+        var workArea = FlyoutPositioner.GetActiveWorkAreaDips();
         var targetW = Math.Clamp(width, 680, Math.Max(680, (int)workArea.Width - 24));
         var targetH = Math.Clamp(height, 460, Math.Max(460, (int)workArea.Height - 24));
 
@@ -140,7 +154,7 @@ public partial class FlyoutWindow : FluentWindow
 
     private void ApplyExpandedMode(bool expanded)
     {
-        var workArea = SystemParameters.WorkArea;
+        var workArea = FlyoutPositioner.GetActiveWorkAreaDips();
         _suppressResizeSave = true;
         try
         {

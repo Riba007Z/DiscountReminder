@@ -1,5 +1,5 @@
 #define MyAppName "WishPal"
-#define MyAppVersion "0.7.5"
+#define MyAppVersion "0.7.6"
 #define MyAppPublisher "Riba007Z"
 #define MyAppURL "https://github.com/Riba007Z/WishPal"
 #define MyAppExeName "DiscountReminder.exe"
@@ -45,6 +45,7 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 
 [InstallDelete]
 Type: files; Name: "{autodesktop}\DiscountReminder.lnk"
+Type: files; Name: "{userprograms}\DiscountReminder.lnk"
 Type: files; Name: "{userprograms}\DiscountReminder\DiscountReminder.lnk"
 Type: files; Name: "{userprograms}\DiscountReminder\Uninstall DiscountReminder.lnk"
 Type: dirifempty; Name: "{userprograms}\DiscountReminder"

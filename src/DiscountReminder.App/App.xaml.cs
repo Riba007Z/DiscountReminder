@@ -263,6 +263,21 @@ public partial class App : Application
                 TrayIconBadgeRenderer.ApplyWindowTaskbarIcon(_flyoutWindow, info.IconPackUri);
             }
 
+            try
+            {
+                using var icoStream = GetResourceStream(new Uri(info.IcoPackUri, UriKind.Absolute))?.Stream;
+                if (icoStream is not null)
+                {
+                    using var ms = new MemoryStream();
+                    icoStream.CopyTo(ms);
+                    ShortcutIconUpdater.UpdateForPalette(info, ms.ToArray());
+                }
+            }
+            catch
+            {
+                // Keep existing shortcut icons if theme resource cannot be read
+            }
+
             UpdateTrayBadge(_lastUnreadCount);
         });
     }
