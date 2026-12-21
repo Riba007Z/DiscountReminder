@@ -591,6 +591,7 @@
       </a>
       <nav>
         <a href="#features">Features</a>
+        <a href="downloads.html">Downloads</a>
         <a href="#privacy">Privacy</a>
         <a href="https://github.com/Riba007Z/WishPal">GitHub</a>
       </nav>
@@ -634,7 +635,7 @@
           <div class="status-note" id="osNote">
             Detected: <strong id="detectedOsText">Windows</strong>
             <span class="dot-sep" aria-hidden="true"></span>
-            <span id="releaseSubtext">Windows 10/11 (64-bit) installer · Direct download</span>
+            <a href="downloads.html" id="allDownloadsLink" style="color: var(--accent); font-weight: 500; text-decoration: underline; text-underline-offset: 3px;">All downloads</a>
           </div>
 
           <div class="download-feedback" id="downloadFeedback" role="status" aria-live="polite"></div>
@@ -862,7 +863,6 @@
       const primaryLink = document.getElementById('primaryDownload');
       const primaryLabel = document.getElementById('primaryDownloadLabel');
       const detectedOsText = document.getElementById('detectedOsText');
-      const releaseSubtext = document.getElementById('releaseSubtext');
       const versionLabel = document.getElementById('versionLabel');
       const feedback = document.getElementById('downloadFeedback');
 
@@ -878,23 +878,18 @@
         if (os === 'windows') {
           detectedOsText.textContent = 'Windows';
           primaryLabel.textContent = `Download for Windows (${currentTag})`;
-          releaseSubtext.textContent = 'Windows 10/11 (64-bit) installer · Starts downloading immediately';
         } else if (os === 'macos') {
           detectedOsText.textContent = 'macOS';
           primaryLabel.textContent = `Download Windows Installer (${currentTag})`;
-          releaseSubtext.textContent = 'Native macOS app is in progress · Windows 10/11 installer available now';
         } else if (os === 'linux') {
           detectedOsText.textContent = 'Linux';
           primaryLabel.textContent = `Download Windows Installer (${currentTag})`;
-          releaseSubtext.textContent = 'Currently built for Windows 10/11 (macOS in progress)';
         } else if (os === 'mobile') {
           detectedOsText.textContent = 'Mobile';
           primaryLabel.textContent = `Download for Windows (${currentTag})`;
-          releaseSubtext.textContent = 'Desktop app for Windows 10/11 · Open this page on your PC to install';
         } else {
           detectedOsText.textContent = 'Desktop';
           primaryLabel.textContent = `Download for Windows (${currentTag})`;
-          releaseSubtext.textContent = 'Windows 10/11 (64-bit) installer · Starts downloading immediately';
         }
       }
 
