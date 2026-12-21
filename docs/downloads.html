@@ -333,18 +333,20 @@
       <article class="card full" id="card-web">
         <div class="card-head">
           <h2>Web App (All Devices)</h2>
-          <span class="badge badge-accent">Zero-click setup</span>
+          <span class="badge badge-accent">1-click download</span>
         </div>
         <p>
-          Works right in your browser on iPhone, iPad, Android, macOS, Linux, and Windows — and installs to your Home Screen or Desktop like an app. No setup wizard, login, or App Store fee.
+          Self-contained WishPal Web App bundle — no .NET SDK, Node.js, or setup wizard needed. Opens automatically in your browser and installs to your Home Screen or Desktop like an app.
         </p>
         <ol class="steps">
-          <li><strong>iPhone / iPad (Safari):</strong> Open WishPal Web → tap <strong>Share</strong> → <strong>Add to Home Screen</strong>.</li>
-          <li><strong>Android (Chrome):</strong> Open WishPal Web → tap <strong>Install WishPal</strong> at the top of the screen.</li>
-          <li><strong>Desktop (Chrome / Edge / Self-hosted):</strong> Run <code>Run-WishPal-Web.bat</code> (auto-builds and opens in your browser) or click the install icon in the address bar.</li>
+          <li><strong>1-Click Run (Windows):</strong> Download, extract, and double-click <code>WishPal.Api.exe</code> — WishPal opens straight in your browser automatically.</li>
+          <li><strong>iPhone / iPad (Safari):</strong> Open your WishPal Web URL → tap <strong>Share</strong> → <strong>Add to Home Screen</strong>.</li>
+          <li><strong>Android / Desktop (Chrome / Edge):</strong> Tap <strong>Install WishPal</strong> inside the app for a standalone window and icon.</li>
         </ol>
         <div class="actions">
-          <span class="btn btn-disabled">Hosted URL coming soon</span>
+          <a class="btn btn-primary" id="dlWebApp" href="https://github.com/Riba007Z/WishPal/releases/download/v0.8.0-preview-3/WishPal-WebApp-0.8.0-preview-3.zip" download>
+            Download Web App (<span id="webAppName">WishPal-WebApp-0.8.0-preview-3.zip</span>)
+          </a>
           <a class="btn" href="https://github.com/Riba007Z/WishPal/tree/web-app">View Web App branch</a>
         </div>
       </article>
@@ -440,8 +442,10 @@
 
       const dlInstaller = document.getElementById('dlInstaller');
       const dlPortable = document.getElementById('dlPortable');
+      const dlWebApp = document.getElementById('dlWebApp');
       const installerNameEl = document.getElementById('installerName');
       const portableNameEl = document.getElementById('portableName');
+      const webAppNameEl = document.getElementById('webAppName');
       const versionLabel = document.getElementById('versionLabel');
       const feedback = document.getElementById('downloadFeedback');
 
@@ -449,6 +453,8 @@
       let installerFile = 'WishPal-Setup-0.7.7.exe';
       let portableUrl = dlPortable.href;
       let portableFile = 'WishPal.exe';
+      let webAppUrl = dlWebApp.href;
+      let webAppFile = 'WishPal-WebApp-0.8.0-preview-3.zip';
 
       function triggerDirectDownload(url, fileName) {
         const a = document.createElement('a');
@@ -470,6 +476,11 @@
       dlPortable.addEventListener('click', (e) => {
         e.preventDefault();
         triggerDirectDownload(portableUrl, portableFile);
+      });
+
+      dlWebApp.addEventListener('click', (e) => {
+        e.preventDefault();
+        triggerDirectDownload(webAppUrl, webAppFile);
       });
 
       fetch('https://api.github.com/repos/Riba007Z/WishPal/releases/latest', {
@@ -503,6 +514,30 @@
         })
         .catch(() => {
           // Keep fallback links when offline or rate-limited
+        });
+
+      fetch('https://api.github.com/repos/Riba007Z/WishPal/releases?per_page=10', {
+        headers: { 'Accept': 'application/vnd.github+json' }
+      })
+        .then(r => r.ok ? r.json() : null)
+        .then(releases => {
+          if (!Array.isArray(releases)) return;
+          for (const rel of releases) {
+            if (!Array.isArray(rel.assets)) continue;
+            const webAsset = rel.assets.find(a =>
+              typeof a.name === 'string' && /webapp.*\.zip$/i.test(a.name) && a.browser_download_url
+            );
+            if (webAsset) {
+              webAppUrl = webAsset.browser_download_url;
+              webAppFile = webAsset.name;
+              dlWebApp.href = webAppUrl;
+              webAppNameEl.textContent = webAppFile;
+              break;
+            }
+          }
+        })
+        .catch(() => {
+          // Keep fallback link when offline or rate-limited
         });
     })();
   </script>
