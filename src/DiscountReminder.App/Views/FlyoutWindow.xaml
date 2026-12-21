@@ -1127,6 +1127,10 @@
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>
+                                    <CheckBox Content="Verified stores only (hide unverified domains in search; direct URL paste still works)"
+                                              IsChecked="{Binding SearchVerifiedStoresOnly}"
+                                              FontSize="11"
+                                              Margin="2,4,0,0" />
                                 </StackPanel>
                             </Border>
 
@@ -1437,13 +1441,20 @@
                                 </WrapPanel>
                             </Border>
 
-                            <ui:Button Content="Open in Browser Window (Capture Price)"
-                                       Command="{Binding OpenBrowserCaptureCommand}"
-                                       Appearance="Secondary"
-                                       Padding="10,6"
+                            <WrapPanel Orientation="Horizontal"
                                        Margin="0,8,0,0"
-                                       HorizontalAlignment="Left"
-                                       Visibility="{Binding CanOpenBrowserCapture, Converter={StaticResource BoolToVis}}" />
+                                       Visibility="{Binding CanOpenBrowserCapture, Converter={StaticResource BoolToVis}}">
+                                <ui:Button Content="Open in Browser Window (Capture Price)"
+                                           Command="{Binding OpenBrowserCaptureCommand}"
+                                           Appearance="Secondary"
+                                           Padding="10,6"
+                                           Margin="0,0,6,4" />
+                                <ui:Button Content="Report Unsupported Store"
+                                           Command="{Binding ReportUnsupportedStoreCommand}"
+                                           Appearance="Secondary"
+                                           Padding="10,6"
+                                           Margin="0,0,0,4" />
+                            </WrapPanel>
                         </StackPanel>
                     </Border>
 
@@ -1453,21 +1464,64 @@
                             BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
                             BorderThickness="1"
                             CornerRadius="12"
-                            Padding="24,36"
+                            Padding="24,32"
                             HorizontalAlignment="Stretch">
-                        <StackPanel HorizontalAlignment="Center">
-                            <ui:SymbolIcon Symbol="Tag24" FontSize="36" Foreground="{DynamicResource AppAccentBrush}" Margin="0,0,0,10" />
-                            <TextBlock Text="Start tracking your wishlist"
-                                       FontSize="16"
+                        <StackPanel HorizontalAlignment="Center" MaxWidth="420">
+                            <ui:SymbolIcon Symbol="Tag24" FontSize="36" Foreground="{DynamicResource AppAccentBrush}" Margin="0,0,0,10" HorizontalAlignment="Center" />
+                            <TextBlock Text="Welcome to WishPal"
+                                       FontSize="17"
                                        FontWeight="SemiBold"
                                        HorizontalAlignment="Center" />
-                            <TextBlock Text="Paste any product link above from Amazon or any other webshop. DiscountReminder will record daily prices, compare other stores, and alert you on sales and historical lows."
+                            <TextBlock Text="Track prices across stores locally on your PC — no account needed."
                                        FontSize="12.5"
                                        Opacity="0.7"
                                        TextAlignment="Center"
                                        TextWrapping="Wrap"
-                                       MaxWidth="380"
-                                       Margin="0,6,0,0" />
+                                       Margin="0,4,0,16" />
+
+                            <StackPanel Margin="4,0,4,0">
+                                <Grid Margin="0,0,0,10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <Border Grid.Column="0" Width="22" Height="22" CornerRadius="11" Background="{DynamicResource AppAccentSoftBrush}" VerticalAlignment="Top" Margin="0,1,10,0">
+                                        <TextBlock Text="1" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource AppAccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <StackPanel Grid.Column="1">
+                                        <TextBlock Text="Search or paste any product URL" FontSize="12.5" FontWeight="SemiBold" />
+                                        <TextBlock Text="Add items from Amazon or any other webshop using the bar above." FontSize="11.5" Opacity="0.68" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </Grid>
+
+                                <Grid Margin="0,0,0,10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <Border Grid.Column="0" Width="22" Height="22" CornerRadius="11" Background="{DynamicResource AppAccentSoftBrush}" VerticalAlignment="Top" Margin="0,1,10,0">
+                                        <TextBlock Text="2" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource AppAccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <StackPanel Grid.Column="1">
+                                        <TextBlock Text="Click the graph to set a target price" FontSize="12.5" FontWeight="SemiBold" />
+                                        <TextBlock Text="Compare other stores on the same chart and organize items into groups." FontSize="11.5" Opacity="0.68" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </Grid>
+
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <Border Grid.Column="0" Width="22" Height="22" CornerRadius="11" Background="{DynamicResource AppAccentSoftBrush}" VerticalAlignment="Top" Margin="0,1,10,0">
+                                        <TextBlock Text="3" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource AppAccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <StackPanel Grid.Column="1">
+                                        <TextBlock Text="Get notified on drops" FontSize="12.5" FontWeight="SemiBold" />
+                                        <TextBlock Text="WishPal checks prices in the background and alerts you on sales, target hits, and historical lows." FontSize="11.5" Opacity="0.68" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </Grid>
+                            </StackPanel>
                         </StackPanel>
                     </Border>
 
@@ -2991,6 +3045,13 @@
                                     <ui:Button Content="Open Logs"
                                                Command="{Binding OpenLogsFolderCommand}"
                                                ToolTip="Open crash &amp; diagnostic log folder"
+                                               Appearance="Secondary"
+                                               FontSize="11"
+                                               Padding="8,4"
+                                               Margin="0,0,5,5" />
+                                    <ui:Button Content="Report Store"
+                                               Command="{Binding ReportUnsupportedStoreCommand}"
+                                               ToolTip="Report an unsupported store domain"
                                                Appearance="Secondary"
                                                FontSize="11"
                                                Padding="8,4"

@@ -117,6 +117,7 @@ public sealed partial class ProductSearchService
         string query,
         ProductCategory category = ProductCategory.All,
         int maxResults = 5,
+        bool verifiedStoresOnly = false,
         CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(query))
@@ -134,7 +135,7 @@ public sealed partial class ProductSearchService
                 tasks.Add(SearchBlueTomatoAsync(query, ct));
                 tasks.Add(SearchShopifySuggestAsync("www.skiessentials.com", "skiessentials.com", "USD", query, ct));
                 tasks.Add(SearchBilligerAsync(query, ct));
-                tasks.Add(SearchDuckDuckGoAsync($"{query} buy", query, ct));
+                if (!verifiedStoresOnly) tasks.Add(SearchDuckDuckGoAsync($"{query} buy", query, ct));
                 break;
 
             case ProductCategory.Audio:
@@ -144,7 +145,7 @@ public sealed partial class ProductSearchService
                 tasks.Add(SearchShopifySuggestAsync("www.linsoul.com", "linsoul.com", "USD", query, ct));
                 tasks.Add(SearchThomannAsync(query, ct));
                 tasks.Add(SearchBilligerAsync(query, ct));
-                tasks.Add(SearchDuckDuckGoAsync($"{query} buy", query, ct));
+                if (!verifiedStoresOnly) tasks.Add(SearchDuckDuckGoAsync($"{query} buy", query, ct));
                 break;
 
             case ProductCategory.Tech:
@@ -154,7 +155,7 @@ public sealed partial class ProductSearchService
                 tasks.Add(SearchAlternateAsync(query, ct));
                 tasks.Add(SearchBilligerAsync(query, ct));
                 tasks.Add(SearchHarveyNormanAsync(query, ct));
-                tasks.Add(SearchDuckDuckGoAsync($"{query} buy", query, ct));
+                if (!verifiedStoresOnly) tasks.Add(SearchDuckDuckGoAsync($"{query} buy", query, ct));
                 break;
 
             case ProductCategory.Home:
@@ -162,7 +163,7 @@ public sealed partial class ProductSearchService
                 tasks.Add(SearchAmazonStoreAsync("amazon.com", "USD", "en-US,en;q=0.9", query, ct));
                 tasks.Add(SearchBilligerAsync(query, ct));
                 tasks.Add(SearchHarveyNormanAsync(query, ct));
-                tasks.Add(SearchDuckDuckGoAsync($"{query} buy", query, ct));
+                if (!verifiedStoresOnly) tasks.Add(SearchDuckDuckGoAsync($"{query} buy", query, ct));
                 break;
 
             case ProductCategory.Fashion:
@@ -170,7 +171,7 @@ public sealed partial class ProductSearchService
                 tasks.Add(SearchAmazonStoreAsync("amazon.com", "USD", "en-US,en;q=0.9", query, ct));
                 tasks.Add(SearchBlueTomatoAsync(query, ct));
                 tasks.Add(SearchBilligerAsync(query, ct));
-                tasks.Add(SearchDuckDuckGoAsync($"{query} buy", query, ct));
+                if (!verifiedStoresOnly) tasks.Add(SearchDuckDuckGoAsync($"{query} buy", query, ct));
                 break;
 
             default: // All (universal)
@@ -178,7 +179,7 @@ public sealed partial class ProductSearchService
                 tasks.Add(SearchAmazonStoreAsync("amazon.com", "USD", "en-US,en;q=0.9", query, ct));
                 tasks.Add(SearchBilligerAsync(query, ct));
                 tasks.Add(SearchAlternateAsync(query, ct));
-                tasks.Add(SearchDuckDuckGoAsync($"{query} buy", query, ct));
+                if (!verifiedStoresOnly) tasks.Add(SearchDuckDuckGoAsync($"{query} buy", query, ct));
                 break;
         }
 

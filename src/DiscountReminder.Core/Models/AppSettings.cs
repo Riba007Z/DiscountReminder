@@ -36,9 +36,10 @@ public sealed record AppSettings(
     int ChartHeight = 210,
     int SidebarWidth = 240,
     ViewLayoutPreferences? ViewLayout = null,
-    AccentPalette AccentPalette = AccentPalette.EmeraldTeal)
+    AccentPalette AccentPalette = AccentPalette.EmeraldTeal,
+    bool SearchVerifiedStoresOnly = false)
 {
     public ViewLayoutPreferences EffectiveViewLayout => ViewLayout ?? ViewLayoutPreferences.Advanced;
 
-    public static AppSettings Default => new(24, AppThemePreference.System, false, "Auto", false, 5, WishlistSortOption.RecentlyAdded, 0, 820, 560, false, "EUR", 3, 210, 240, ViewLayoutPreferences.Advanced, AccentPalette.EmeraldTeal);
+    public static AppSettings Default => new(24, AppThemePreference.System, false, "Auto", false, 5, WishlistSortOption.RecentlyAdded, 0, 820, 560, false, "EUR", 3, 210, 240, ViewLayoutPreferences.Advanced, AccentPalette.EmeraldTeal, false);
 }

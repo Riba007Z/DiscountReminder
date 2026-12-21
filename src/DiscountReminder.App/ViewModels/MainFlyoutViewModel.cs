@@ -378,6 +378,12 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
         _ = AutoSaveSettingsAsync();
     }
 
+    partial void OnSearchVerifiedStoresOnlyChanged(bool value)
+    {
+        if (_suppressSettingsAutoSave) return;
+        _ = AutoSaveSettingsAsync();
+    }
+
     private void ScheduleWindowSizeAutoSave()
     {
         if (_suppressSettingsAutoSave) return;
@@ -433,7 +439,8 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
             clampedChart,
             clampedSidebar,
             CurrentViewLayout,
-            SelectedAccentPalette);
+            SelectedAccentPalette,
+            SearchVerifiedStoresOnly);
 
         await _repo.SaveSettingsAsync(updated);
         if (reschedule)
@@ -649,6 +656,9 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
 
     [ObservableProperty]
     private bool _manualBrowserCapture;
+
+    [ObservableProperty]
+    private bool _searchVerifiedStoresOnly;
 
     [ObservableProperty]
     private bool _hasItems;
@@ -1089,6 +1099,36 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
     }
 
     [RelayCommand]
+    private void ReportUnsupportedStore()
+    {
+        var domain = string.Empty;
+        var candidate = ProductSearchService.IsLikelyUrl(UrlInput)
+            ? UrlInput.Trim()
+            : SelectedItem?.Url?.Trim();
+
+        if (!string.IsNullOrWhiteSpace(candidate))
+        {
+            var normalized = candidate.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
+                || candidate.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
+                ? candidate
+                : $"https://{candidate}";
+
+            if (Uri.TryCreate(normalized, UriKind.Absolute, out var uri) && !string.IsNullOrWhiteSpace(uri.Host))
+            {
+                domain = uri.Host;
+            }
+        }
+
+        var title = string.IsNullOrWhiteSpace(domain)
+            ? "Unsupported store request"
+            : $"Unsupported store: {domain}";
+        var body = $"Domain: {(string.IsNullOrWhiteSpace(domain) ? "(enter store domain)" : domain)}\nWishPal version: {CurrentAppVersionText}";
+        var issueUrl = $"https://github.com/Riba007Z/WishPal/issues/new?title={Uri.EscapeDataString(title)}&body={Uri.EscapeDataString(body)}";
+
+        Process.Start(new ProcessStartInfo(issueUrl) { UseShellExecute = true });
+    }
+
+    [RelayCommand]
     private void OpenItemInBrowser(TrackedItem? item)
     {
         if (item is null || !Uri.TryCreate(item.Url, UriKind.Absolute, out _)) return;
@@ -1224,6 +1264,7 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
                 AccentPaletteChanged?.Invoke(settings.AccentPalette);
                 HistoricalLowOnly = settings.HistoricalLowOnly;
                 ManualBrowserCapture = settings.ManualBrowserCapture;
+                SearchVerifiedStoresOnly = settings.SearchVerifiedStoresOnly;
                 StartWithWindows = _startupService.IsEnabled();
             }
             finally
@@ -1315,7 +1356,7 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
                     ? $"Searching new & used stores for \"{input}\"..."
                     : $"Searching {SelectedCategory} & used stores for \"{input}\"...";
 
-                var retailTask = _searchService.SearchByNameAsync(input, SelectedCategory, SelectedMaxResults);
+                var retailTask = _searchService.SearchByNameAsync(input, SelectedCategory, SelectedMaxResults, SearchVerifiedStoresOnly);
                 var usedTask = _searchService.SearchUsedByNameAsync(input, SelectedMaxResults);
                 await Task.WhenAll(retailTask, usedTask);
 

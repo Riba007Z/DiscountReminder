@@ -3,180 +3,939 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>DiscountReminder — Windows 11 System Tray Price Tracker</title>
-  <meta name="description" content="Track prices across global webshops, plot multi-store daily history graphs, set interactive target price alerts, and compare deals right from your Windows 11 taskbar." />
+  <title>WishPal — Desktop Price Tracker</title>
+  <meta name="description" content="A quiet, local-first Windows price tracker. Monitor webshop prices, compare stores on one chart, and get notified when something drops." />
+  <link rel="icon" type="image/png" href="assets/themes/emerald_teal.png" id="favicon" />
   <style>
     :root {
-      --bg: #0f1115;
-      --card: #171a21;
-      --border: #262b36;
-      --text: #f3f4f6;
-      --muted: #9ca3af;
-      --emerald: #10b981;
-      --blue: #3b82f6;
-      --amber: #f59e0b;
+      --bg: #f7f7f5;
+      --surface: #ffffff;
+      --surface-muted: #efefec;
+      --border: #e2e2dd;
+      --text: #161614;
+      --muted: #5c5c56;
+      --accent: #10b981;
+      --accent-soft: rgba(16, 185, 129, 0.12);
+      --accent-fg: #ffffff;
+      --chart-grid: #e8e8e3;
+      --chart-secondary: #0ea5e9;
+      --shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 14px 34px rgba(0, 0, 0, 0.06);
+      --badge-bg: #efefec;
+      --badge-fg: #4a4a44;
     }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #111211;
+        --surface: #181918;
+        --surface-muted: #202220;
+        --border: #2a2c2a;
+        --text: #f0f0ec;
+        --muted: #9a9b95;
+        --chart-grid: #252725;
+        --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 18px 42px rgba(0, 0, 0, 0.4);
+        --badge-bg: #232523;
+        --badge-fg: #b8b9b2;
+      }
+    }
+
     * { box-sizing: border-box; }
+
+    html { scroll-behavior: smooth; }
+
     body {
       margin: 0;
-      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
-      background: radial-gradient(circle at top right, #162436 0%, var(--bg) 45%);
+      font-family: "Inter", "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif;
+      background: var(--bg);
       color: var(--text);
-      line-height: 1.6;
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
     }
-    .wrap { max-width: 980px; margin: 0 auto; padding: 36px 22px 72px; }
+
+    a { color: inherit; }
+
+    .container {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    /* Header */
     header {
+      border-bottom: 1px solid var(--border);
+      background: var(--bg);
+    }
+
+    .nav {
       display: flex;
-      justify-content: space-between;
       align-items: center;
-      margin-bottom: 56px;
+      justify-content: space-between;
+      height: 64px;
     }
-    .logo { font-size: 19px; font-weight: 700; color: var(--emerald); text-decoration: none; }
-    nav a { color: var(--muted); text-decoration: none; margin-left: 20px; font-size: 14px; }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      text-decoration: none;
+      font-weight: 650;
+      font-size: 16px;
+      letter-spacing: -0.015em;
+    }
+
+    .brand img {
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+      display: block;
+    }
+
+    nav {
+      display: flex;
+      align-items: center;
+      gap: 24px;
+      font-size: 14px;
+      color: var(--muted);
+    }
+
+    nav a {
+      text-decoration: none;
+      transition: color 0.12s ease;
+    }
+
     nav a:hover { color: var(--text); }
-    .hero { text-align: center; max-width: 720px; margin: 0 auto 56px; }
-    .pill {
-      display: inline-block;
-      padding: 4px 12px;
-      border-radius: 999px;
-      background: rgba(16, 185, 129, 0.14);
-      color: var(--emerald);
-      font-size: 12.5px;
-      font-weight: 600;
-      margin-bottom: 14px;
+
+    /* Hero */
+    .hero {
+      padding: 64px 0 44px;
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 28px;
     }
-    h1 { font-size: clamp(32px, 5vw, 48px); line-height: 1.15; margin: 0 0 16px; letter-spacing: -0.02em; }
-    .sub { color: var(--muted); font-size: 17px; margin: 0 0 28px; }
-    .cta-row { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+
+    .hero-top {
+      max-width: 650px;
+    }
+
+    .eyebrow {
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--muted);
+      margin-bottom: 14px;
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .dot-sep {
+      width: 3px;
+      height: 3px;
+      border-radius: 50%;
+      background: var(--border);
+    }
+
+    h1 {
+      font-size: clamp(34px, 5vw, 50px);
+      line-height: 1.08;
+      letter-spacing: -0.03em;
+      font-weight: 700;
+      margin: 0 0 18px;
+    }
+
+    .lead {
+      font-size: 17px;
+      line-height: 1.6;
+      color: var(--muted);
+      margin: 0 0 28px;
+      max-width: 560px;
+    }
+
+    .download-block {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 12px;
+    }
+
+    .cta-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+    }
+
     .btn {
       display: inline-flex;
       align-items: center;
-      gap: 8px;
-      padding: 12px 22px;
-      border-radius: 10px;
+      gap: 9px;
+      padding: 11px 18px;
+      border-radius: 8px;
+      font-size: 14.5px;
       font-weight: 600;
-      font-size: 15px;
       text-decoration: none;
-      transition: transform 0.12s ease, opacity 0.12s ease;
+      border: 1px solid transparent;
+      cursor: pointer;
+      transition: opacity 0.12s ease, border-color 0.12s ease, background 0.12s ease;
     }
-    .btn:hover { transform: translateY(-1px); opacity: 0.94; }
-    .btn-primary { background: var(--emerald); color: #052e16; }
-    .btn-secondary { background: var(--card); color: var(--text); border: 1px solid var(--border); }
-    .grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-      gap: 16px;
-      margin-bottom: 56px;
+
+    .btn:hover { opacity: 0.9; }
+
+    .btn-primary {
+      background: var(--accent);
+      color: var(--accent-fg);
     }
-    .card {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 20px;
+
+    .btn-secondary {
+      background: var(--surface);
+      color: var(--text);
+      border-color: var(--border);
     }
-    .card h3 { margin: 0 0 8px; font-size: 16px; }
-    .card p { margin: 0; color: var(--muted); font-size: 14px; }
-    .section {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 24px;
-      margin-bottom: 20px;
+
+    .btn-secondary:hover {
+      border-color: var(--muted);
+      opacity: 1;
     }
-    .section h2 { margin: 0 0 10px; font-size: 19px; }
-    .section p { margin: 0 0 10px; color: var(--muted); font-size: 14.5px; }
-    footer {
-      text-align: center;
+
+    .btn-disabled {
+      background: var(--surface-muted);
       color: var(--muted);
-      font-size: 13px;
-      margin-top: 40px;
+      border-color: var(--border);
+      cursor: default;
     }
-    footer a { color: var(--emerald); text-decoration: none; }
+
+    .btn-disabled:hover { opacity: 1; }
+
+    .btn svg {
+      width: 16px;
+      height: 16px;
+      flex-shrink: 0;
+    }
+
+    .status-note {
+      font-size: 13px;
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .status-note strong {
+      color: var(--text);
+      font-weight: 500;
+    }
+
+    .download-feedback {
+      font-size: 13px;
+      color: var(--accent);
+      min-height: 18px;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+      background: var(--badge-bg);
+      color: var(--badge-fg);
+      border: 1px solid var(--border);
+    }
+
+    /* Interactive Window Preview */
+    .preview-section {
+      padding: 16px 0 64px;
+    }
+
+    .app-frame {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      box-shadow: var(--shadow);
+      overflow: hidden;
+    }
+
+    .app-titlebar {
+      height: 40px;
+      border-bottom: 1px solid var(--border);
+      padding: 0 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12.5px;
+      background: var(--surface-muted);
+    }
+
+    .app-titlebar-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 600;
+    }
+
+    .app-titlebar-left img {
+      width: 18px;
+      height: 18px;
+      border-radius: 4px;
+    }
+
+    .app-titlebar-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      color: var(--muted);
+      font-size: 11.5px;
+    }
+
+    .app-body {
+      display: grid;
+      grid-template-columns: 230px 1fr;
+      min-height: 300px;
+    }
+
+    .app-sidebar {
+      border-right: 1px solid var(--border);
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .sidebar-heading {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      font-weight: 600;
+      margin-bottom: 2px;
+    }
+
+    .list-item {
+      padding: 9px 10px;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      font-size: 12.5px;
+    }
+
+    .list-item.active {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+    }
+
+    .list-item-name {
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .list-item-meta {
+      margin-top: 2px;
+      display: flex;
+      justify-content: space-between;
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+
+    .price-drop {
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    .app-main {
+      padding: 18px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .product-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .product-title {
+      font-size: 16px;
+      font-weight: 650;
+      margin: 0 0 2px;
+      letter-spacing: -0.01em;
+    }
+
+    .product-store {
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+
+    .product-price {
+      text-align: right;
+    }
+
+    .product-price strong {
+      font-size: 22px;
+      font-weight: 700;
+      color: var(--accent);
+      letter-spacing: -0.02em;
+    }
+
+    .product-price span {
+      display: block;
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+
+    .chart-box {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px 14px 10px;
+      background: var(--bg);
+    }
+
+    .chart-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11.5px;
+      color: var(--muted);
+      margin-bottom: 8px;
+    }
+
+    .chart-legend {
+      display: flex;
+      gap: 14px;
+      align-items: center;
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .swatch-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+
+    .chart-svg {
+      width: 100%;
+      height: 148px;
+      display: block;
+    }
+
+    /* Theme Picker below frame */
+    .theme-bar {
+      margin-top: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .theme-swatches {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .theme-btn {
+      width: 30px;
+      height: 30px;
+      padding: 2px;
+      border-radius: 8px;
+      border: 1.5px solid transparent;
+      background: transparent;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: border-color 0.12s ease, transform 0.12s ease;
+    }
+
+    .theme-btn:hover { transform: translateY(-1px); }
+
+    .theme-btn.active {
+      border-color: var(--text);
+    }
+
+    .theme-btn img {
+      width: 100%;
+      height: 100%;
+      border-radius: 5px;
+      display: block;
+    }
+
+    /* Hairline Features */
+    .section {
+      padding: 48px 0;
+      border-top: 1px solid var(--border);
+    }
+
+    .section-title {
+      font-size: 22px;
+      font-weight: 650;
+      letter-spacing: -0.02em;
+      margin: 0 0 8px;
+    }
+
+    .section-sub {
+      color: var(--muted);
+      font-size: 15px;
+      margin: 0 0 32px;
+      max-width: 560px;
+    }
+
+    .feature-list {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 28px 40px;
+    }
+
+    .feature h3 {
+      font-size: 15.5px;
+      font-weight: 600;
+      margin: 0 0 6px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .feature p {
+      margin: 0;
+      font-size: 14px;
+      color: var(--muted);
+      line-height: 1.55;
+    }
+
+    /* Info columns */
+    .two-col {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 40px;
+    }
+
+    .prose p {
+      margin: 0 0 12px;
+      font-size: 14px;
+      color: var(--muted);
+      line-height: 1.6;
+    }
+
+    .prose p:last-child { margin-bottom: 0; }
+
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12.5px;
+      background: var(--surface-muted);
+      padding: 2px 5px;
+      border-radius: 4px;
+      border: 1px solid var(--border);
+      color: var(--text);
+    }
+
+    /* Footer */
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 28px 0 40px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    footer .links {
+      display: flex;
+      gap: 18px;
+      flex-wrap: wrap;
+    }
+
+    footer a {
+      text-decoration: none;
+    }
+
+    footer a:hover {
+      color: var(--text);
+      text-decoration: underline;
+    }
+
+    @media (max-width: 720px) {
+      .hero { padding-top: 44px; }
+      .app-body { grid-template-columns: 1fr; }
+      .app-sidebar { border-right: none; border-bottom: 1px solid var(--border); }
+      .feature-list, .two-col { grid-template-columns: 1fr; gap: 24px; }
+      nav { gap: 16px; }
+    }
   </style>
 </head>
 <body>
-  <div class="wrap">
-    <header>
-      <a class="logo" href="#">DiscountReminder</a>
+  <header>
+    <div class="container nav">
+      <a class="brand" href="#">
+        <img id="navLogo" src="assets/themes/emerald_teal.png" alt="WishPal logo" />
+        <span>WishPal</span>
+      </a>
       <nav>
         <a href="#features">Features</a>
         <a href="#privacy">Privacy</a>
-        <a href="https://github.com/Riba007Z/DiscountReminder">GitHub</a>
+        <a href="https://github.com/Riba007Z/WishPal">GitHub</a>
       </nav>
-    </header>
+    </div>
+  </header>
 
+  <main class="container">
     <section class="hero">
-      <div class="pill">Free &amp; Open-Source · Windows 11</div>
-      <h1>Track prices from any webshop right in your taskbar.</h1>
-      <p class="sub">
-        Daily price history graphs, multi-store overlays, interactive stock-style target alerts,
-        custom groups with budget totals, and a 1-click Chrome/Edge companion extension — all stored locally on your PC.
-      </p>
-      <div class="cta-row">
-        <a class="btn btn-primary" href="https://github.com/Riba007Z/DiscountReminder/releases/latest">
-          Download for Windows (Installer)
-        </a>
-        <a class="btn btn-secondary" href="https://github.com/Riba007Z/DiscountReminder/releases/latest/download/DiscountReminder-BrowserExtension.zip">
-          Chrome / Edge Extension (.zip)
-        </a>
-        <a class="btn btn-secondary" href="https://github.com/Riba007Z/DiscountReminder">
-          View Source on GitHub
-        </a>
+      <div class="hero-top">
+        <div class="eyebrow">
+          <span>Free &amp; open source</span>
+          <span class="dot-sep" aria-hidden="true"></span>
+          <span id="versionLabel">v0.7.7</span>
+          <span class="dot-sep" aria-hidden="true"></span>
+          <span>Local-first</span>
+        </div>
+
+        <h1>Keep an eye on prices without keeping tabs open.</h1>
+        <p class="lead">
+          WishPal sits in your Windows system tray, tracks product pages from Amazon and other webshops,
+          overlays competing stores on a single chart, and alerts you when something hits your target price.
+        </p>
+
+        <div class="download-block">
+          <div class="cta-row" id="ctaRow">
+            <a class="btn btn-primary" id="primaryDownload" href="https://github.com/Riba007Z/WishPal/releases/latest/download/WishPal-Setup-0.7.7.exe" download>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <polyline points="7 10 12 15 17 10" />
+                <line x1="12" y1="15" x2="12" y2="3" />
+              </svg>
+              <span id="primaryDownloadLabel">Download for Windows</span>
+            </a>
+
+            <span class="btn btn-disabled" aria-disabled="true" title="Browser companion extension is currently in development">
+              Browser Extension
+              <span class="badge">In progress</span>
+            </span>
+          </div>
+
+          <div class="status-note" id="osNote">
+            Detected: <strong id="detectedOsText">Windows</strong>
+            <span class="dot-sep" aria-hidden="true"></span>
+            <span id="releaseSubtext">Windows 10/11 (64-bit) installer · Direct download</span>
+          </div>
+
+          <div class="download-feedback" id="downloadFeedback" role="status" aria-live="polite"></div>
+        </div>
       </div>
     </section>
 
-    <section id="features" class="grid">
-      <div class="card">
-        <h3>📈 Multi-Store Price Graphs</h3>
-        <p>Overlay prices from multiple stores on a single daily history chart with a color-coded legend, 30-day averages, and deal verdict badges.</p>
+    <section class="preview-section" aria-label="WishPal interface preview">
+      <div class="app-frame">
+        <div class="app-titlebar">
+          <div class="app-titlebar-left">
+            <img id="previewLogo" src="assets/themes/emerald_teal.png" alt="" />
+            <span>WishPal</span>
+          </div>
+          <div class="app-titlebar-right">
+            <span>All stores synced locally</span>
+          </div>
+        </div>
+
+        <div class="app-body">
+          <aside class="app-sidebar">
+            <div class="sidebar-heading">My List · €206.48</div>
+            <div class="list-item active">
+              <div class="list-item-name">Logitech MX Keys Mini</div>
+              <div class="list-item-meta">
+                <span>amazon.de</span>
+                <span class="price-drop">€78.30 (-24%)</span>
+              </div>
+            </div>
+            <div class="list-item">
+              <div class="list-item-name">MikroTik hEX S (E60iUGS)</div>
+              <div class="list-item-meta">
+                <span>amazon.de</span>
+                <span>€72.65</span>
+              </div>
+            </div>
+            <div class="list-item">
+              <div class="list-item-name">Sony WH-CH720N</div>
+              <div class="list-item-meta">
+                <span>2 stores</span>
+                <span class="price-drop">€55.53</span>
+              </div>
+            </div>
+          </aside>
+
+          <div class="app-main">
+            <div class="product-head">
+              <div>
+                <h2 class="product-title">Logitech MX Keys Mini</h2>
+                <div class="product-store">Tracked across amazon.de and 1 other store · Priority 4/5</div>
+              </div>
+              <div class="product-price">
+                <strong>€78.30</strong>
+                <span>Target alert: €75.00</span>
+              </div>
+            </div>
+
+            <div class="chart-box">
+              <div class="chart-header">
+                <span>Price history (90D)</span>
+                <div class="chart-legend">
+                  <span class="legend-item"><i class="swatch-dot" id="legendPrimary" style="background: var(--accent);"></i>amazon.de</span>
+                  <span class="legend-item"><i class="swatch-dot" style="background: #3898ff;"></i>Other store</span>
+                </div>
+              </div>
+
+              <svg class="chart-svg" viewBox="0 0 560 148" preserveAspectRatio="none" aria-label="Sample price history chart">
+                <line x1="0" y1="20" x2="560" y2="20" stroke="var(--chart-grid)" stroke-width="1" />
+                <line x1="0" y1="60" x2="560" y2="60" stroke="var(--chart-grid)" stroke-width="1" />
+                <line x1="0" y1="100" x2="560" y2="100" stroke="var(--chart-grid)" stroke-width="1" />
+                <line x1="0" y1="138" x2="560" y2="138" stroke="var(--chart-grid)" stroke-width="1" />
+
+                <!-- Target line -->
+                <line x1="0" y1="116" x2="560" y2="116" stroke="#f59e0b" stroke-width="1.25" stroke-dasharray="5 5" />
+
+                <!-- Secondary store -->
+                <polyline fill="none" stroke="#3898ff" stroke-width="2" stroke-linejoin="round"
+                  points="0,42 70,42 120,56 210,56 270,38 350,38 410,68 490,68 560,72" />
+
+                <!-- Primary store -->
+                <polyline id="chartPrimaryLine" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linejoin="round"
+                  points="0,28 80,28 150,48 230,44 300,74 370,64 435,96 500,90 560,102" />
+                <circle id="chartPrimaryDot" cx="560" cy="102" r="4" fill="var(--accent)" />
+              </svg>
+            </div>
+          </div>
+        </div>
       </div>
-      <div class="card">
-        <h3>🎯 Interactive Target Price Alerts</h3>
-        <p>Click or drag directly on the chart to place a target alert line — just like a trading terminal — and get Windows toast notifications the moment it hits.</p>
+
+      <div class="theme-bar">
+        <span>Preview matched icon &amp; color themes: <strong id="activeThemeName" style="color: var(--text);">Emerald Teal</strong></span>
+        <div class="theme-swatches" id="themeSwatches" role="group" aria-label="Theme swatches"></div>
       </div>
-      <div class="card">
-        <h3>🗂️ Groups, Priorities &amp; Budgets</h3>
-        <p>Organize items into drag-and-drop folders, pin favourites, set 1–5 color-coded priorities, and see per-group &amp; full list budget totals automatically.</p>
-      </div>
-      <div class="card">
-        <h3>🔍 New &amp; Used Marketplace Search</h3>
-        <p>Search by product name or URL across global retail stores and second-hand marketplaces (Willhaben, Kleinanzeigen, Bolha, eBay, Vinted).</p>
-      </div>
-      <div class="card">
-        <h3>🧩 Chrome &amp; Edge Extension</h3>
-        <p>Send any product page directly from your browser tab to DiscountReminder in 1 click over localhost — no copy-pasting required.</p>
-      </div>
-      <div class="card">
-        <h3>🔄 Auto-Updates &amp; Full Backup</h3>
-        <p>1-click in-app updates via GitHub Releases, Ctrl+Z undo for accidental deletes, and full JSON/CSV export &amp; import.</p>
+    </section>
+
+    <section id="features" class="section">
+      <h2 class="section-title">What WishPal does</h2>
+      <p class="section-sub">Built for people who want a reliable desktop list instead of another shopping account.</p>
+
+      <div class="feature-list">
+        <div class="feature">
+          <h3>Multi-store charts &amp; target alerts</h3>
+          <p>Overlay competing retailers on the same interactive history graph. Scroll to zoom, right-drag to pan, and click directly on the chart to set a target alert line.</p>
+        </div>
+        <div class="feature">
+          <h3>Groups, favourites &amp; priorities</h3>
+          <p>Organize items with drag-and-drop folders, pin favourites to the top, assign 1–5 priority bars, and track per-group and total list sums (with group exclusions).</p>
+        </div>
+        <div class="feature">
+          <h3>Retail &amp; second-hand search</h3>
+          <p>Search by product name or paste any URL. Filter to verified stores in search if you prefer, and browse second-hand listings on Willhaben, Kleinanzeigen, Bolha, eBay, and Vinted.</p>
+        </div>
+        <div class="feature">
+          <h3>8 matched themes &amp; live icon sync</h3>
+          <p>Switch between Emerald Teal, Obsidian Emerald, Sunset Coral, Royal Blue, Electric Violet, Amber Gold, Mono Black, and Mono White — updating the app, tray badge, taskbar, and shortcuts together.</p>
+        </div>
+        <div class="feature">
+          <h3>Browser Extension <span class="badge">In progress</span></h3>
+          <p>A lightweight companion extension for Chrome and Edge to send the current product tab directly to WishPal in one click is currently being built.</p>
+        </div>
+        <div class="feature">
+          <h3>Local storage, backup &amp; updates</h3>
+          <p>Includes Ctrl+Z undo, JSON/CSV import and export, a Report Store button for missing shops, and one-click in-app updates when a new release ships.</p>
+        </div>
       </div>
     </section>
 
     <section id="privacy" class="section">
-      <h2>Privacy Policy</h2>
-      <p>
-        DiscountReminder is a local-first Windows desktop application. Your tracked items, groups, priorities, target alerts,
-        and daily price history are stored exclusively in a local SQLite database on your own device (<code>%LocalAppData%\DiscountReminder\prices.db</code>).
-      </p>
-      <p>
-        We do not collect personal data, require an account, run analytics/telemetry, or transmit your shopping list to any third-party server.
-        The optional Chrome/Edge companion extension communicates strictly with your own local app at <code>127.0.0.1</code>.
-      </p>
-    </section>
+      <div class="two-col">
+        <div class="prose">
+          <h2 class="section-title">Privacy</h2>
+          <p>
+            WishPal stores your wishlist, price history, groups, and settings locally in a SQLite database at
+            <code>%LocalAppData%\DiscountReminder\prices.db</code>. There are no accounts, no cloud servers, and no usage telemetry.
+          </p>
+          <p>
+            Outbound requests are only made to the store pages you track or search, plus GitHub Releases to check for updates.
+            If you uninstall WishPal, you can choose whether to keep or delete your saved wishlist data.
+          </p>
+        </div>
 
-    <section class="section">
-      <h2>Affiliate Disclosure</h2>
-      <p>
-        DiscountReminder is free to use. In future versions, some outbound store links may include affiliate tracking parameters
-        from participating retail partners (such as Amazon, CJ Affiliate, Awin, or Dognet). If you choose to make a purchase through
-        an affiliate link, we may earn a small commission at no additional cost to you.
-      </p>
+        <div class="prose">
+          <h2 class="section-title">Affiliate note</h2>
+          <p>
+            WishPal is free and open source under the MIT License. Some outbound links to supported retailers may include
+            affiliate parameters at no extra cost to you.
+          </p>
+          <p>
+            That never alters prices shown in the app, and nothing from your local wishlist is ever shared with third parties.
+          </p>
+        </div>
+      </div>
     </section>
+  </main>
 
-    <footer>
-      Built by <a href="https://github.com/Riba007Z">Riba007Z</a> ·
-      <a href="https://github.com/Riba007Z/DiscountReminder/releases/latest">Latest Release</a>
-    </footer>
-  </div>
+  <footer class="container">
+    <span>WishPal · MIT License · Copyright © 2026 Riba007Z</span>
+    <div class="links">
+      <a href="https://github.com/Riba007Z/WishPal">Source on GitHub</a>
+      <a href="https://github.com/Riba007Z/WishPal/releases/latest">Releases</a>
+      <a href="https://github.com/Riba007Z/WishPal/issues/new?title=Unsupported+store+request">Report a store</a>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      const themes = [
+        { key: 'emerald_teal', name: 'Emerald Teal', accent: '#10b981', fg: '#ffffff', soft: 'rgba(16, 185, 129, 0.14)' },
+        { key: 'obsidian_emerald', name: 'Obsidian Emerald', accent: '#16c987', fg: '#0c1218', soft: 'rgba(22, 201, 135, 0.14)' },
+        { key: 'sunset_coral', name: 'Sunset Coral', accent: '#ff764e', fg: '#ffffff', soft: 'rgba(255, 118, 78, 0.15)' },
+        { key: 'royal_blue', name: 'Royal Blue', accent: '#3898ff', fg: '#ffffff', soft: 'rgba(56, 152, 255, 0.15)' },
+        { key: 'electric_violet', name: 'Electric Violet', accent: '#a855f7', fg: '#ffffff', soft: 'rgba(168, 85, 247, 0.15)' },
+        { key: 'amber_gold', name: 'Amber Gold', accent: '#f59e0b', fg: '#140e08', soft: 'rgba(245, 158, 11, 0.15)' },
+        { key: 'mono_dark', name: 'Mono Black', accent: '#27272a', fg: '#f4f4f5', soft: 'rgba(113, 113, 122, 0.18)' },
+        { key: 'mono_light', name: 'Mono White', accent: '#d4d4d8', fg: '#18181b', soft: 'rgba(161, 161, 170, 0.2)' }
+      ];
+
+      const swatchesEl = document.getElementById('themeSwatches');
+      const navLogo = document.getElementById('navLogo');
+      const previewLogo = document.getElementById('previewLogo');
+      const favicon = document.getElementById('favicon');
+      const activeThemeName = document.getElementById('activeThemeName');
+
+      function applyTheme(t, btn) {
+        const iconPath = `assets/themes/${t.key}.png`;
+        document.documentElement.style.setProperty('--accent', t.accent);
+        document.documentElement.style.setProperty('--accent-fg', t.fg);
+        document.documentElement.style.setProperty('--accent-soft', t.soft);
+        navLogo.src = iconPath;
+        previewLogo.src = iconPath;
+        favicon.href = iconPath;
+        activeThemeName.textContent = t.name;
+
+        swatchesEl.querySelectorAll('.theme-btn').forEach(b => b.classList.remove('active'));
+        if (btn) btn.classList.add('active');
+      }
+
+      themes.forEach((t, idx) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'theme-btn' + (idx === 0 ? ' active' : '');
+        btn.title = t.name;
+        btn.setAttribute('aria-label', `Preview ${t.name} theme`);
+        const img = document.createElement('img');
+        img.src = `assets/themes/${t.key}.png`;
+        img.alt = t.name;
+        btn.appendChild(img);
+        btn.addEventListener('click', () => applyTheme(t, btn));
+        swatchesEl.appendChild(btn);
+      });
+
+      function detectOS() {
+        const uaData = navigator.userAgentData;
+        const platform = (uaData && uaData.platform ? uaData.platform : navigator.platform || '').toLowerCase();
+        const ua = (navigator.userAgent || '').toLowerCase();
+
+        if (/android|iphone|ipad|ipod|mobile/.test(ua)) return 'mobile';
+        if (platform.includes('win') || ua.includes('windows')) return 'windows';
+        if (platform.includes('mac') || ua.includes('mac os x') || ua.includes('macintosh')) return 'macos';
+        if (platform.includes('linux') || ua.includes('linux')) return 'linux';
+        return 'other';
+      }
+
+      const os = detectOS();
+      const primaryLink = document.getElementById('primaryDownload');
+      const primaryLabel = document.getElementById('primaryDownloadLabel');
+      const detectedOsText = document.getElementById('detectedOsText');
+      const releaseSubtext = document.getElementById('releaseSubtext');
+      const versionLabel = document.getElementById('versionLabel');
+      const feedback = document.getElementById('downloadFeedback');
+
+      let directUrl = 'https://github.com/Riba007Z/WishPal/releases/latest/download/WishPal-Setup-0.7.7.exe';
+      let currentTag = 'v0.7.7';
+      let currentFile = 'WishPal-Setup-0.7.7.exe';
+
+      function renderDownloadUI() {
+        versionLabel.textContent = currentTag;
+        primaryLink.href = directUrl;
+        primaryLink.setAttribute('download', currentFile);
+
+        if (os === 'windows') {
+          detectedOsText.textContent = 'Windows';
+          primaryLabel.textContent = `Download for Windows (${currentTag})`;
+          releaseSubtext.textContent = 'Windows 10/11 (64-bit) installer · Starts downloading immediately';
+        } else if (os === 'macos') {
+          detectedOsText.textContent = 'macOS';
+          primaryLabel.textContent = `Download Windows Installer (${currentTag})`;
+          releaseSubtext.textContent = 'Native macOS app is in progress · Windows 10/11 installer available now';
+        } else if (os === 'linux') {
+          detectedOsText.textContent = 'Linux';
+          primaryLabel.textContent = `Download Windows Installer (${currentTag})`;
+          releaseSubtext.textContent = 'Currently built for Windows 10/11 (macOS in progress)';
+        } else if (os === 'mobile') {
+          detectedOsText.textContent = 'Mobile';
+          primaryLabel.textContent = `Download for Windows (${currentTag})`;
+          releaseSubtext.textContent = 'Desktop app for Windows 10/11 · Open this page on your PC to install';
+        } else {
+          detectedOsText.textContent = 'Desktop';
+          primaryLabel.textContent = `Download for Windows (${currentTag})`;
+          releaseSubtext.textContent = 'Windows 10/11 (64-bit) installer · Starts downloading immediately';
+        }
+      }
+
+      renderDownloadUI();
+
+      primaryLink.addEventListener('click', (e) => {
+        // Trigger direct file download via hidden anchor so the current page stays put
+        e.preventDefault();
+        const a = document.createElement('a');
+        a.href = directUrl;
+        a.setAttribute('download', currentFile);
+        a.rel = 'noopener';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        feedback.textContent = `Starting download of ${currentFile}…`;
+        setTimeout(() => { feedback.textContent = ''; }, 6000);
+      });
+
+      fetch('https://api.github.com/repos/Riba007Z/WishPal/releases/latest', {
+        headers: { 'Accept': 'application/vnd.github+json' }
+      })
+        .then(r => r.ok ? r.json() : null)
+        .then(data => {
+          if (!data || !Array.isArray(data.assets)) return;
+          const setupAsset = data.assets.find(a =>
+            typeof a.name === 'string' &&
+            /setup.*\.exe$/i.test(a.name) &&
+            typeof a.browser_download_url === 'string'
+          );
+          if (data.tag_name) currentTag = data.tag_name;
+          if (setupAsset) {
+            directUrl = setupAsset.browser_download_url;
+            currentFile = setupAsset.name;
+          }
+          renderDownloadUI();
+        })
+        .catch(() => {
+          // Keep safe fallback URL when offline or rate-limited
+        });
+    })();
+  </script>
 </body>
 </html>

@@ -399,8 +399,11 @@ public sealed class DiscountRepository
             && Enum.TryParse<AccentPalette>(ap, ignoreCase: true, out var parsedAp)
             ? parsedAp
             : AccentPalette.EmeraldTeal;
+        var searchVerifiedStoresOnly = dict.TryGetValue("search_verified_stores_only", out var svso)
+            && bool.TryParse(svso, out var parsedSvso)
+            && parsedSvso;
 
-        return new AppSettings(interval, theme, historicalLowOnly, regionCode, manualBrowser, maxResults, sortOption, minDrop, widgetWidth, widgetHeight, permanentFullScreen, displayCurrency, uiScaleLevel, chartHeight, sidebarWidth, viewLayout, accentPalette);
+        return new AppSettings(interval, theme, historicalLowOnly, regionCode, manualBrowser, maxResults, sortOption, minDrop, widgetWidth, widgetHeight, permanentFullScreen, displayCurrency, uiScaleLevel, chartHeight, sidebarWidth, viewLayout, accentPalette, searchVerifiedStoresOnly);
     }
 
     public async Task SaveWindowSizeAsync(int width, int height, CancellationToken ct = default)
@@ -474,6 +477,7 @@ public sealed class DiscountRepository
             await UpsertSettingAsync(conn, tx, "view_layout_json", settings.ViewLayout.ToJson(), ct);
         }
         await UpsertSettingAsync(conn, tx, "accent_palette", settings.AccentPalette.ToString(), ct);
+        await UpsertSettingAsync(conn, tx, "search_verified_stores_only", settings.SearchVerifiedStoresOnly ? "true" : "false", ct);
 
         await tx.CommitAsync(ct);
     }

@@ -5,7 +5,8 @@ namespace DiscountReminder.App.Services;
 public sealed class StartupRegistrationService
 {
     private const string RunKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
-    private const string ValueName = "DiscountReminder";
+    private const string ValueName = "WishPal";
+    private const string LegacyValueName = "DiscountReminder";
 
     public bool IsEnabled()
     {
@@ -13,7 +14,8 @@ public sealed class StartupRegistrationService
         {
             using var key = Registry.CurrentUser.OpenSubKey(RunKeyPath, writable: false);
             var value = key?.GetValue(ValueName) as string;
-            return !string.IsNullOrWhiteSpace(value);
+            var legacyValue = key?.GetValue(LegacyValueName) as string;
+            return !string.IsNullOrWhiteSpace(value) || !string.IsNullOrWhiteSpace(legacyValue);
         }
         catch
         {
@@ -30,6 +32,8 @@ public sealed class StartupRegistrationService
             {
                 return;
             }
+
+            key.DeleteValue(LegacyValueName, throwOnMissingValue: false);
 
             if (enabled)
             {

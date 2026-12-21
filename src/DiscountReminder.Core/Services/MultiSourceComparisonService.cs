@@ -89,7 +89,7 @@ public sealed partial class MultiSourceComparisonService : IPriceComparisonServi
 
         var billigerTask = _billiger.FindTopOffersAsync(productTitle, referencePriceCents, ct);
         var categorySearchTask = category is ProductCategory.Sports or ProductCategory.Audio or ProductCategory.Fashion
-            ? _searchService.SearchByNameAsync(query, category, settings.MaxResultsCount, ct)
+            ? _searchService.SearchByNameAsync(query, category, settings.MaxResultsCount, ct: ct)
             : Task.FromResult<IReadOnlyList<ProductSearchCandidate>>([]);
         var alternateTask = category is ProductCategory.All or ProductCategory.Tech or ProductCategory.Gaming
             ? FetchAlternateOfferAsync(query, ct)

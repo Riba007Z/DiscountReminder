@@ -208,6 +208,23 @@ public sealed class DiscountRepositoryTests : IDisposable
         Assert.Empty(await _repo.GetItemSourcesAsync(itemId));
     }
 
+    [Fact]
+    public async Task SaveSettings_And_GetSettings_PersistsSearchVerifiedStoresOnly()
+    {
+        var defaults = await _repo.GetSettingsAsync();
+        Assert.False(defaults.SearchVerifiedStoresOnly);
+
+        var updated = defaults with { SearchVerifiedStoresOnly = true };
+        await _repo.SaveSettingsAsync(updated);
+
+        var reloaded = await _repo.GetSettingsAsync();
+        Assert.True(reloaded.SearchVerifiedStoresOnly);
+
+        await _repo.SaveSettingsAsync(reloaded with { SearchVerifiedStoresOnly = false });
+        var reverted = await _repo.GetSettingsAsync();
+        Assert.False(reverted.SearchVerifiedStoresOnly);
+    }
+
     public void Dispose()
     {
         SqliteConnection.ClearAllPools();
