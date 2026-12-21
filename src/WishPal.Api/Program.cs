@@ -114,7 +114,7 @@ api.MapGet("/health", () => Results.Ok(new
 {
     status = "ok",
     app = "WishPal.Api",
-    version = "0.8.0-preview-3",
+    version = "0.8.0-preview-4",
     isolationMode = singleUserMode ? "single-user" : "per-client"
 }));
 
@@ -401,13 +401,25 @@ if (app.Urls.Count == 0 && string.IsNullOrWhiteSpace(Environment.GetEnvironmentV
 
 var inContainer = string.Equals(Environment.GetEnvironmentVariable("DOTNET_RUNNING_IN_CONTAINER"), "true", StringComparison.OrdinalIgnoreCase);
 var disableBrowserEnv = string.Equals(Environment.GetEnvironmentVariable("WISHPAL_NO_BROWSER"), "1", StringComparison.OrdinalIgnoreCase);
-if (OperatingSystem.IsWindows() && !inContainer && !disableBrowserEnv && !noBrowserFlag && string.IsNullOrWhiteSpace(portEnv))
+if (!inContainer && !disableBrowserEnv && !noBrowserFlag && string.IsNullOrWhiteSpace(portEnv))
 {
     app.Lifetime.ApplicationStarted.Register(() =>
     {
         try
         {
-            Process.Start(new ProcessStartInfo("http://localhost:5088") { UseShellExecute = true });
+            const string url = "http://localhost:5088";
+            if (OperatingSystem.IsWindows())
+            {
+                Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+            }
+            else if (OperatingSystem.IsMacOS())
+            {
+                Process.Start("open", url);
+            }
+            else if (OperatingSystem.IsLinux())
+            {
+                Process.Start("xdg-open", url);
+            }
         }
         catch
         {

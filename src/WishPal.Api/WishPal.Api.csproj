@@ -6,7 +6,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>WishPal.Api</RootNamespace>
     <AssemblyName>WishPal.Api</AssemblyName>
-    <Version>0.8.0-preview-3</Version>
+    <Version>0.8.0-preview-4</Version>
     <Product>WishPal Web API</Product>
     <Copyright>Copyright © 2026 WishPal</Copyright>
   </PropertyGroup>

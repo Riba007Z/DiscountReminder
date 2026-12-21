@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Downloads — WishPal</title>
-  <meta name="description" content="Download WishPal for Windows, or install the WishPal Web App on iPhone, iPad, Android, macOS, and Linux." />
+  <meta name="description" content="Download WishPal installers for Windows, macOS, and Linux, or add the Web App on iPhone, iPad, and Android." />
   <link rel="icon" type="image/png" href="assets/themes/emerald_teal.png" />
   <style>
     :root {
@@ -242,16 +242,6 @@
     }
     .btn-disabled:hover { border-color: var(--border); }
 
-    .steps {
-      margin: 0;
-      padding-left: 18px;
-      color: var(--muted);
-      font-size: 13.5px;
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-    }
-
     footer {
       border-top: 1px solid var(--border);
       padding: 28px 0 40px;
@@ -305,80 +295,80 @@
         <span>Free &amp; open source (MIT)</span>
       </div>
       <h1>Download WishPal</h1>
-      <p class="lead">Choose the native Windows app or install the WishPal Web App on any phone, tablet, or computer — no account or paid store required.</p>
+      <p class="lead">One-click installers that place WishPal in the right spot and launch it automatically — no extracting files or terminal commands.</p>
       <div class="download-feedback" id="downloadFeedback" role="status" aria-live="polite"></div>
     </section>
 
     <section class="grid" aria-label="All download options">
-      <!-- Windows -->
+      <!-- Windows Native -->
       <article class="card full" id="card-windows">
         <div class="card-head">
-          <h2>Windows 10 / 11 (64-bit)</h2>
+          <h2>Windows 10 / 11 (64-bit) — Native Desktop</h2>
           <span class="badge badge-accent" id="winBadge">Available now</span>
         </div>
         <p>
-          Full native desktop app with system tray flyout, live themed icons, Windows notifications, local SQLite storage, and automatic in-app updates.
+          Full native desktop app with system tray flyout, live themed icons, Windows notifications, local SQLite storage, and automatic in-app updates. Click <strong>Install</strong> and WishPal launches automatically.
         </p>
         <div class="actions">
           <a class="btn btn-primary" id="dlInstaller" href="https://github.com/Riba007Z/WishPal/releases/latest/download/WishPal-Setup-0.7.7.exe" download>
             Download Installer (<span id="installerName">WishPal-Setup-0.7.7.exe</span>)
           </a>
           <a class="btn" id="dlPortable" href="https://github.com/Riba007Z/WishPal/releases/latest/download/WishPal.exe" download>
-            Portable Executable (<span id="portableName">WishPal.exe</span>)
+            Portable (<span id="portableName">WishPal.exe</span>)
           </a>
         </div>
       </article>
 
-      <!-- Web App (PWA) -->
+      <!-- WishPal Web Installers (Cross-Platform) -->
       <article class="card full" id="card-web">
         <div class="card-head">
-          <h2>Web App (All Devices)</h2>
-          <span class="badge badge-accent">1-click download</span>
+          <h2>WishPal Web App — Platform Installers</h2>
+          <span class="badge badge-accent">No setup wizard</span>
         </div>
         <p>
-          Self-contained WishPal Web App bundle — no .NET SDK, Node.js, or setup wizard needed. Opens automatically in your browser and installs to your Home Screen or Desktop like an app.
+          Real installers for Windows, macOS, and Linux — installs automatically to your apps folder, creates the shortcut, and opens WishPal straight in your browser.
         </p>
-        <ol class="steps">
-          <li><strong>1-Click Run (Windows):</strong> Download, extract, and double-click <code>WishPal.Api.exe</code> — WishPal opens straight in your browser automatically.</li>
-          <li><strong>iPhone / iPad (Safari):</strong> Open your WishPal Web URL → tap <strong>Share</strong> → <strong>Add to Home Screen</strong>.</li>
-          <li><strong>Android / Desktop (Chrome / Edge):</strong> Tap <strong>Install WishPal</strong> inside the app for a standalone window and icon.</li>
-        </ol>
         <div class="actions">
-          <a class="btn btn-primary" id="dlWebApp" href="https://github.com/Riba007Z/WishPal/releases/download/v0.8.0-preview-3/WishPal-WebApp-0.8.0-preview-3.zip" download>
-            Download Web App (<span id="webAppName">WishPal-WebApp-0.8.0-preview-3.zip</span>)
+          <a class="btn" id="dlWebWin" href="https://github.com/Riba007Z/WishPal/releases/download/v0.8.0-preview-4/WishPal-Web-Setup-0.8.0-preview-4.exe" download>
+            Windows Web Setup (<span id="webWinName">WishPal-Web-Setup-0.8.0-preview-4.exe</span>)
           </a>
-          <a class="btn" href="https://github.com/Riba007Z/WishPal/tree/web-app">View Web App branch</a>
+          <a class="btn" id="dlWebMac" href="https://github.com/Riba007Z/WishPal/releases/download/v0.8.0-preview-4/WishPal-Web-macOS-0.8.0-preview-4.dmg" download>
+            macOS Installer (<span id="webMacName">WishPal-Web-macOS-0.8.0-preview-4.dmg</span>)
+          </a>
+          <a class="btn" id="dlWebLinux" href="https://github.com/Riba007Z/WishPal/releases/download/v0.8.0-preview-4/WishPal-Web-Linux-0.8.0-preview-4.deb" download>
+            Linux Installer (<span id="webLinuxName">WishPal-Web-Linux-0.8.0-preview-4.deb</span>)
+          </a>
         </div>
       </article>
 
-      <!-- macOS -->
+      <!-- macOS Native -->
       <article class="card" id="card-macos">
         <div class="card-head">
-          <h2>macOS (Native)</h2>
+          <h2>macOS (Native SwiftUI)</h2>
           <span class="badge">In progress</span>
         </div>
-        <p>A native macOS port is currently in development on the <code>apple</code> branch. Use the WishPal Web App in Safari or Chrome in the meantime.</p>
+        <p>A native macOS port is in development on the <code>apple</code> branch. In the meantime, install <strong>WishPal Web</strong> via the <code>.dmg</code> above and drag it to Applications.</p>
         <div class="actions">
           <a class="btn" href="https://github.com/Riba007Z/WishPal/tree/apple">View apple branch</a>
         </div>
       </article>
 
-      <!-- Linux -->
+      <!-- Linux Native -->
       <article class="card" id="card-linux">
         <div class="card-head">
-          <h2>Linux (Native)</h2>
-          <span class="badge">Coming soon</span>
+          <h2>Linux (Desktop)</h2>
+          <span class="badge badge-accent">.deb installer above</span>
         </div>
-        <p>Packaged Linux desktop builds (<code>.AppImage</code> / <code>.deb</code>) are planned after v1.0.0. Use the installable Web App in the meantime.</p>
+        <p>Double-click the <code>.deb</code> installer above on Ubuntu, Debian, Mint, or Pop!_OS — it installs into your application menu automatically.</p>
       </article>
 
       <!-- Android & iOS -->
       <article class="card" id="card-mobile">
         <div class="card-head">
-          <h2>Android &amp; iOS (Native Apps)</h2>
+          <h2>Android &amp; iOS (Mobile)</h2>
           <span class="badge">Coming soon</span>
         </div>
-        <p>Dedicated store apps will follow once v1.0.0 ships. Right now, the Web App adds straight to your Home Screen with full-screen mode and zero fees.</p>
+        <p>Apple and Android require either App Store apps or a hosted URL (<em>Share → Add to Home Screen</em>). Hosted Web App + direct Android <code>.apk</code> are planned next.</p>
       </article>
 
       <!-- Browser Extension -->
@@ -422,6 +412,12 @@
       const webCard = document.getElementById('card-web');
       const winBadge = document.getElementById('winBadge');
 
+      const dlInstaller = document.getElementById('dlInstaller');
+      const dlPortable = document.getElementById('dlPortable');
+      const dlWebWin = document.getElementById('dlWebWin');
+      const dlWebMac = document.getElementById('dlWebMac');
+      const dlWebLinux = document.getElementById('dlWebLinux');
+
       if (os === 'windows') {
         osText.textContent = 'Windows';
         winCard.classList.add('recommended');
@@ -429,59 +425,49 @@
       } else if (os === 'macos') {
         osText.textContent = 'macOS';
         webCard.classList.add('recommended');
+        dlWebMac.classList.add('btn-primary');
       } else if (os === 'linux') {
         osText.textContent = 'Linux';
         webCard.classList.add('recommended');
+        dlWebLinux.classList.add('btn-primary');
       } else if (os === 'mobile') {
         osText.textContent = 'Mobile';
-        webCard.classList.add('recommended');
+        document.getElementById('card-mobile').classList.add('recommended');
       } else {
         osText.textContent = 'Desktop';
         winCard.classList.add('recommended');
       }
 
-      const dlInstaller = document.getElementById('dlInstaller');
-      const dlPortable = document.getElementById('dlPortable');
-      const dlWebApp = document.getElementById('dlWebApp');
       const installerNameEl = document.getElementById('installerName');
       const portableNameEl = document.getElementById('portableName');
-      const webAppNameEl = document.getElementById('webAppName');
+      const webWinNameEl = document.getElementById('webWinName');
+      const webMacNameEl = document.getElementById('webMacName');
+      const webLinuxNameEl = document.getElementById('webLinuxName');
       const versionLabel = document.getElementById('versionLabel');
       const feedback = document.getElementById('downloadFeedback');
 
-      let installerUrl = dlInstaller.href;
-      let installerFile = 'WishPal-Setup-0.7.7.exe';
-      let portableUrl = dlPortable.href;
-      let portableFile = 'WishPal.exe';
-      let webAppUrl = dlWebApp.href;
-      let webAppFile = 'WishPal-WebApp-0.8.0-preview-3.zip';
-
-      function triggerDirectDownload(url, fileName) {
-        const a = document.createElement('a');
-        a.href = url;
-        a.setAttribute('download', fileName);
-        a.rel = 'noopener';
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        feedback.textContent = `Starting download of ${fileName}…`;
-        setTimeout(() => { feedback.textContent = ''; }, 6000);
+      function bindDirectDownload(anchor, fallbackName) {
+        anchor.addEventListener('click', (e) => {
+          e.preventDefault();
+          const url = anchor.href;
+          const fileName = anchor.getAttribute('download') || fallbackName;
+          const a = document.createElement('a');
+          a.href = url;
+          a.setAttribute('download', fileName);
+          a.rel = 'noopener';
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          feedback.textContent = `Starting download of ${fileName}…`;
+          setTimeout(() => { feedback.textContent = ''; }, 6000);
+        });
       }
 
-      dlInstaller.addEventListener('click', (e) => {
-        e.preventDefault();
-        triggerDirectDownload(installerUrl, installerFile);
-      });
-
-      dlPortable.addEventListener('click', (e) => {
-        e.preventDefault();
-        triggerDirectDownload(portableUrl, portableFile);
-      });
-
-      dlWebApp.addEventListener('click', (e) => {
-        e.preventDefault();
-        triggerDirectDownload(webAppUrl, webAppFile);
-      });
+      bindDirectDownload(dlInstaller, 'WishPal-Setup-0.7.7.exe');
+      bindDirectDownload(dlPortable, 'WishPal.exe');
+      bindDirectDownload(dlWebWin, 'WishPal-Web-Setup-0.8.0-preview-4.exe');
+      bindDirectDownload(dlWebMac, 'WishPal-Web-macOS-0.8.0-preview-4.dmg');
+      bindDirectDownload(dlWebLinux, 'WishPal-Web-Linux-0.8.0-preview-4.deb');
 
       fetch('https://api.github.com/repos/Riba007Z/WishPal/releases/latest', {
         headers: { 'Accept': 'application/vnd.github+json' }
@@ -492,29 +478,24 @@
           if (data.tag_name) versionLabel.textContent = data.tag_name;
 
           const setupAsset = data.assets.find(a =>
-            typeof a.name === 'string' && /setup.*\.exe$/i.test(a.name) && a.browser_download_url
+            typeof a.name === 'string' && /^wishpal-setup.*\.exe$/i.test(a.name) && a.browser_download_url
           );
           const portableAsset = data.assets.find(a =>
             typeof a.name === 'string' && /^wishpal\.exe$/i.test(a.name) && a.browser_download_url
           );
 
           if (setupAsset) {
-            installerUrl = setupAsset.browser_download_url;
-            installerFile = setupAsset.name;
-            dlInstaller.href = installerUrl;
-            installerNameEl.textContent = installerFile;
+            dlInstaller.href = setupAsset.browser_download_url;
+            dlInstaller.setAttribute('download', setupAsset.name);
+            installerNameEl.textContent = setupAsset.name;
           }
-
           if (portableAsset) {
-            portableUrl = portableAsset.browser_download_url;
-            portableFile = portableAsset.name;
-            dlPortable.href = portableUrl;
-            portableNameEl.textContent = portableFile;
+            dlPortable.href = portableAsset.browser_download_url;
+            dlPortable.setAttribute('download', portableAsset.name);
+            portableNameEl.textContent = portableAsset.name;
           }
         })
-        .catch(() => {
-          // Keep fallback links when offline or rate-limited
-        });
+        .catch(() => {});
 
       fetch('https://api.github.com/repos/Riba007Z/WishPal/releases?per_page=10', {
         headers: { 'Accept': 'application/vnd.github+json' }
@@ -522,23 +503,25 @@
         .then(r => r.ok ? r.json() : null)
         .then(releases => {
           if (!Array.isArray(releases)) return;
+          let foundWin = false, foundMac = false, foundLinux = false;
           for (const rel of releases) {
             if (!Array.isArray(rel.assets)) continue;
-            const webAsset = rel.assets.find(a =>
-              typeof a.name === 'string' && /webapp.*\.zip$/i.test(a.name) && a.browser_download_url
-            );
-            if (webAsset) {
-              webAppUrl = webAsset.browser_download_url;
-              webAppFile = webAsset.name;
-              dlWebApp.href = webAppUrl;
-              webAppNameEl.textContent = webAppFile;
-              break;
+            if (!foundWin) {
+              const w = rel.assets.find(a => typeof a.name === 'string' && /^wishpal-web-setup.*\.exe$/i.test(a.name) && a.browser_download_url);
+              if (w) { dlWebWin.href = w.browser_download_url; dlWebWin.setAttribute('download', w.name); webWinNameEl.textContent = w.name; foundWin = true; }
             }
+            if (!foundMac) {
+              const m = rel.assets.find(a => typeof a.name === 'string' && /^wishpal-web-macos.*\.dmg$/i.test(a.name) && a.browser_download_url);
+              if (m) { dlWebMac.href = m.browser_download_url; dlWebMac.setAttribute('download', m.name); webMacNameEl.textContent = m.name; foundMac = true; }
+            }
+            if (!foundLinux) {
+              const l = rel.assets.find(a => typeof a.name === 'string' && /^wishpal-web-linux.*\.deb$/i.test(a.name) && a.browser_download_url);
+              if (l) { dlWebLinux.href = l.browser_download_url; dlWebLinux.setAttribute('download', l.name); webLinuxNameEl.textContent = l.name; foundLinux = true; }
+            }
+            if (foundWin && foundMac && foundLinux) break;
           }
         })
-        .catch(() => {
-          // Keep fallback link when offline or rate-limited
-        });
+        .catch(() => {});
     })();
   </script>
 </body>
