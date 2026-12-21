@@ -10,10 +10,30 @@ import type {
   TrackedItemSource
 } from './types';
 
+const CLIENT_ID_STORAGE_KEY = 'wishpal_client_id';
+
+function getClientId(): string {
+  try {
+    const existing = localStorage.getItem(CLIENT_ID_STORAGE_KEY);
+    if (existing && /^[a-zA-Z0-9_-]{8,64}$/.test(existing)) {
+      return existing;
+    }
+    const generated =
+      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : `wp-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+    localStorage.setItem(CLIENT_ID_STORAGE_KEY, generated);
+    return generated;
+  } catch {
+    return 'wp-fallback-session';
+  }
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const resp = await fetch(path, {
     headers: {
       'Content-Type': 'application/json',
+      'X-WishPal-Client': getClientId(),
       ...(init?.headers ?? {})
     },
     ...init

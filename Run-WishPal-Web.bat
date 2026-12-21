@@ -17,5 +17,6 @@ if not exist "web\dist\index.html" (
 )
 
 echo Starting WishPal Web App on http://localhost:5088 ...
+set WISHPAL_SINGLE_USER=1
 start "" cmd /c "timeout /t 3 /nobreak >nul && start http://localhost:5088"
 dotnet run --project src\WishPal.Api --urls http://0.0.0.0:5088

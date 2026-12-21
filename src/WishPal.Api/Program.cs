@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -7,8 +8,11 @@ using DiscountReminder.Core.Scraping;
 using DiscountReminder.Core.Services;
 using DiscountReminder.Core.Storage;
 using Microsoft.Extensions.FileProviders;
+using WishPal.Api;
 
-var builder = WebApplication.CreateBuilder(args);
+var noBrowserFlag = args.Any(a => string.Equals(a, "--no-browser", StringComparison.OrdinalIgnoreCase));
+var filteredArgs = args.Where(a => !string.Equals(a, "--no-browser", StringComparison.OrdinalIgnoreCase)).ToArray();
+var builder = WebApplication.CreateBuilder(filteredArgs);
 
 var dataDir = Environment.GetEnvironmentVariable("WISHPAL_DATA_DIR");
 if (string.IsNullOrWhiteSpace(dataDir))
@@ -25,8 +29,12 @@ if (string.IsNullOrWhiteSpace(dbPath))
     dbPath = Path.Combine(dataDir, "prices.db");
 }
 
-var connectionString = $"Data Source={dbPath}";
-DatabaseInitializer.Initialize(connectionString);
+var singleUserMode = string.Equals(
+    Environment.GetEnvironmentVariable("WISHPAL_SINGLE_USER"),
+    "1",
+    StringComparison.OrdinalIgnoreCase);
+
+DatabaseInitializer.Initialize($"Data Source={dbPath}");
 
 builder.Services.ConfigureHttpJsonOptions(options =>
 {
@@ -59,7 +67,6 @@ builder.Services.AddSingleton(_ => new HttpClient(new SocketsHttpHandler
     Timeout = TimeSpan.FromSeconds(20)
 });
 
-builder.Services.AddSingleton(_ => new DiscountRepository(connectionString));
 builder.Services.AddSingleton<AmazonDeShopProvider>();
 builder.Services.AddSingleton<IShopProvider>(sp => sp.GetRequiredService<AmazonDeShopProvider>());
 builder.Services.AddSingleton<UniversalShopProvider>();
@@ -67,11 +74,19 @@ builder.Services.AddSingleton<IShopProvider>(sp => sp.GetRequiredService<Univers
 builder.Services.AddSingleton<ShopRegistry>();
 builder.Services.AddSingleton<ProductSearchService>();
 builder.Services.AddSingleton<BilligerComparisonService>();
-builder.Services.AddSingleton<IPriceComparisonService, MultiSourceComparisonService>();
 builder.Services.AddSingleton<IToastNotifier, WebToastNotifier>();
-builder.Services.AddSingleton<PriceCheckService>();
-builder.Services.AddSingleton<DailyCheckScheduler>();
-builder.Services.AddHostedService<SchedulerHostedService>();
+builder.Services.AddSingleton(sp => new UserWorkspaceStore(
+    dataDir,
+    dbPath,
+    singleUserMode,
+    sp.GetRequiredService<ShopRegistry>(),
+    sp.GetRequiredService<AmazonDeShopProvider>(),
+    sp.GetRequiredService<UniversalShopProvider>(),
+    sp.GetRequiredService<ProductSearchService>(),
+    sp.GetRequiredService<BilligerComparisonService>(),
+    sp.GetRequiredService<HttpClient>(),
+    sp.GetRequiredService<IToastNotifier>()));
+builder.Services.AddHostedService<MultiWorkspaceSchedulerService>();
 builder.Services.AddSingleton(_ =>
     AffiliateLinkService.LoadFromFileOrDefault(Path.Combine(dataDir, "affiliates.json")));
 
@@ -95,11 +110,18 @@ if (webDistPath is not null)
 
 var api = app.MapGroup("/api");
 
-api.MapGet("/health", () => Results.Ok(new { status = "ok", app = "WishPal.Api", version = "0.8.0-preview-2" }));
-
-api.MapGet("/dashboard", async (DiscountRepository repo, CancellationToken ct) =>
+api.MapGet("/health", () => Results.Ok(new
 {
-    var snapshot = await repo.GetDashboardSnapshotAsync(ct);
+    status = "ok",
+    app = "WishPal.Api",
+    version = "0.8.0-preview-3",
+    isolationMode = singleUserMode ? "single-user" : "per-client"
+}));
+
+api.MapGet("/dashboard", async (HttpContext ctx, UserWorkspaceStore store, CancellationToken ct) =>
+{
+    var ws = store.GetForRequest(ctx);
+    var snapshot = await ws.Repository.GetDashboardSnapshotAsync(ct);
     var memberships = snapshot.Memberships.ToDictionary(
         kv => kv.Key.ToString(),
         kv => kv.Value.OrderBy(id => id).ToArray());
@@ -115,8 +137,9 @@ api.MapGet("/dashboard", async (DiscountRepository repo, CancellationToken ct) =
     });
 });
 
-api.MapGet("/items/{id:long}/history", async (long id, DiscountRepository repo, CancellationToken ct) =>
+api.MapGet("/items/{id:long}/history", async (long id, HttpContext ctx, UserWorkspaceStore store, CancellationToken ct) =>
 {
+    var repo = store.GetForRequest(ctx).Repository;
     var item = await repo.GetItemByIdAsync(id, ct);
     if (item is null)
     {
@@ -139,14 +162,14 @@ api.MapGet("/items/{id:long}/history", async (long id, DiscountRepository repo, 
     return Results.Ok(new { item, points, sources = sourcePayloads });
 });
 
-api.MapPost("/items", async (AddItemRequest req, PriceCheckService checker, CancellationToken ct) =>
+api.MapPost("/items", async (AddItemRequest req, HttpContext ctx, UserWorkspaceStore store, CancellationToken ct) =>
 {
     if (string.IsNullOrWhiteSpace(req.Url))
     {
         return Results.BadRequest(new { error = "Product URL is required." });
     }
 
-    var result = await checker.AddItemAsync(req.Url.Trim(), req.Category ?? ProductCategory.All, ct);
+    var result = await store.GetForRequest(ctx).Checker.AddItemAsync(req.Url.Trim(), req.Category ?? ProductCategory.All, ct);
     if (!result.IsSuccess)
     {
         return Results.BadRequest(new { error = result.ErrorMessage ?? "Could not track item." });
@@ -155,27 +178,29 @@ api.MapPost("/items", async (AddItemRequest req, PriceCheckService checker, Canc
     return Results.Ok(new { item = result.Item, isDuplicate = result.IsDuplicate });
 });
 
-api.MapPost("/items/{id:long}/check", async (long id, PriceCheckService checker, DiscountRepository repo, CancellationToken ct) =>
+api.MapPost("/items/{id:long}/check", async (long id, HttpContext ctx, UserWorkspaceStore store, CancellationToken ct) =>
 {
-    var item = await repo.GetItemByIdAsync(id, ct);
+    var ws = store.GetForRequest(ctx);
+    var item = await ws.Repository.GetItemByIdAsync(id, ct);
     if (item is null)
     {
         return Results.NotFound(new { error = "Item not found." });
     }
 
-    var ok = await checker.CheckItemAsync(id, ct);
-    var updated = await repo.GetItemByIdAsync(id, ct);
+    var ok = await ws.Checker.CheckItemAsync(id, ct);
+    var updated = await ws.Repository.GetItemByIdAsync(id, ct);
     return Results.Ok(new { success = ok, item = updated });
 });
 
-api.MapPost("/items/check-all", async (PriceCheckService checker, CancellationToken ct) =>
+api.MapPost("/items/check-all", async (HttpContext ctx, UserWorkspaceStore store, CancellationToken ct) =>
 {
-    await checker.CheckDueItemsAsync(forceAll: true, ct: ct);
+    await store.GetForRequest(ctx).Checker.CheckDueItemsAsync(forceAll: true, ct: ct);
     return Results.Ok(new { success = true });
 });
 
-api.MapPatch("/items/{id:long}", async (long id, UpdateItemRequest req, DiscountRepository repo, CancellationToken ct) =>
+api.MapPatch("/items/{id:long}", async (long id, UpdateItemRequest req, HttpContext ctx, UserWorkspaceStore store, CancellationToken ct) =>
 {
+    var repo = store.GetForRequest(ctx).Repository;
     var item = await repo.GetItemByIdAsync(id, ct);
     if (item is null)
     {
@@ -201,33 +226,34 @@ api.MapPatch("/items/{id:long}", async (long id, UpdateItemRequest req, Discount
     return Results.Ok(new { item = updated });
 });
 
-api.MapDelete("/items/{id:long}", async (long id, DiscountRepository repo, CancellationToken ct) =>
+api.MapDelete("/items/{id:long}", async (long id, HttpContext ctx, UserWorkspaceStore store, CancellationToken ct) =>
 {
-    await repo.DeleteItemAsync(id, ct);
+    await store.GetForRequest(ctx).Repository.DeleteItemAsync(id, ct);
     return Results.Ok(new { deleted = true });
 });
 
-api.MapPost("/items/{id:long}/compare", async (long id, DiscountRepository repo, IPriceComparisonService comparison, AffiliateLinkService affiliates, CancellationToken ct) =>
+api.MapPost("/items/{id:long}/compare", async (long id, HttpContext ctx, UserWorkspaceStore store, AffiliateLinkService affiliates, CancellationToken ct) =>
 {
-    var item = await repo.GetItemByIdAsync(id, ct);
+    var ws = store.GetForRequest(ctx);
+    var item = await ws.Repository.GetItemByIdAsync(id, ct);
     if (item is null)
     {
         return Results.NotFound(new { error = "Item not found." });
     }
 
-    var result = await comparison.FindTopOffersAsync(item, ct);
+    var result = await ws.Comparison.FindTopOffersAsync(item, ct);
     var decoratedOffers = result.TopOffers.Select(o => o with { OfferPageUrl = affiliates.DecorateOutboundUrl(o.OfferPageUrl) }).ToList();
     return Results.Ok(result with { TopOffers = decoratedOffers });
 });
 
-api.MapPost("/items/{id:long}/sources", async (long id, AddSourceRequest req, PriceCheckService checker, CancellationToken ct) =>
+api.MapPost("/items/{id:long}/sources", async (long id, AddSourceRequest req, HttpContext ctx, UserWorkspaceStore store, CancellationToken ct) =>
 {
     if (string.IsNullOrWhiteSpace(req.Url))
     {
         return Results.BadRequest(new { error = "Source URL is required." });
     }
 
-    var source = await checker.AddItemGraphSourceAsync(
+    var source = await store.GetForRequest(ctx).Checker.AddItemGraphSourceAsync(
         id,
         req.SourceName,
         req.Url.Trim(),
@@ -243,9 +269,9 @@ api.MapPost("/items/{id:long}/sources", async (long id, AddSourceRequest req, Pr
     return Results.Ok(new { source });
 });
 
-api.MapDelete("/sources/{sourceId:long}", async (long sourceId, DiscountRepository repo, CancellationToken ct) =>
+api.MapDelete("/sources/{sourceId:long}", async (long sourceId, HttpContext ctx, UserWorkspaceStore store, CancellationToken ct) =>
 {
-    await repo.DeleteItemSourceAsync(sourceId, ct);
+    await store.GetForRequest(ctx).Repository.DeleteItemSourceAsync(sourceId, ct);
     return Results.Ok(new { deleted = true });
 });
 
@@ -283,13 +309,14 @@ api.MapGet("/search", async (
     });
 });
 
-api.MapPost("/groups", async (CreateGroupRequest req, DiscountRepository repo, CancellationToken ct) =>
+api.MapPost("/groups", async (CreateGroupRequest req, HttpContext ctx, UserWorkspaceStore store, CancellationToken ct) =>
 {
     if (string.IsNullOrWhiteSpace(req.Name))
     {
         return Results.BadRequest(new { error = "Group name is required." });
     }
 
+    var repo = store.GetForRequest(ctx).Repository;
     var group = await repo.CreateGroupAsync(req.Name.Trim(), ct);
     if (!string.IsNullOrWhiteSpace(req.ColorHex))
     {
@@ -300,8 +327,9 @@ api.MapPost("/groups", async (CreateGroupRequest req, DiscountRepository repo, C
     return Results.Ok(new { group });
 });
 
-api.MapPatch("/groups/{id:long}", async (long id, UpdateGroupRequest req, DiscountRepository repo, CancellationToken ct) =>
+api.MapPatch("/groups/{id:long}", async (long id, UpdateGroupRequest req, HttpContext ctx, UserWorkspaceStore store, CancellationToken ct) =>
 {
+    var repo = store.GetForRequest(ctx).Repository;
     if (!string.IsNullOrWhiteSpace(req.Name))
         await repo.RenameGroupAsync(id, req.Name.Trim(), ct);
     if (req.ExcludeFromTotal.HasValue)
@@ -314,34 +342,34 @@ api.MapPatch("/groups/{id:long}", async (long id, UpdateGroupRequest req, Discou
     return updated is null ? Results.NotFound() : Results.Ok(new { group = updated });
 });
 
-api.MapDelete("/groups/{id:long}", async (long id, DiscountRepository repo, CancellationToken ct) =>
+api.MapDelete("/groups/{id:long}", async (long id, HttpContext ctx, UserWorkspaceStore store, CancellationToken ct) =>
 {
-    await repo.DeleteGroupAsync(id, ct);
+    await store.GetForRequest(ctx).Repository.DeleteGroupAsync(id, ct);
     return Results.Ok(new { deleted = true });
 });
 
-api.MapPut("/groups/{groupId:long}/items/{itemId:long}", async (long groupId, long itemId, MembershipRequest req, DiscountRepository repo, CancellationToken ct) =>
+api.MapPut("/groups/{groupId:long}/items/{itemId:long}", async (long groupId, long itemId, MembershipRequest req, HttpContext ctx, UserWorkspaceStore store, CancellationToken ct) =>
 {
-    await repo.SetItemGroupMembershipAsync(itemId, groupId, req.IsMember, ct);
+    await store.GetForRequest(ctx).Repository.SetItemGroupMembershipAsync(itemId, groupId, req.IsMember, ct);
     return Results.Ok(new { updated = true });
 });
 
-api.MapPost("/notifications/read-all", async (DiscountRepository repo, CancellationToken ct) =>
+api.MapPost("/notifications/read-all", async (HttpContext ctx, UserWorkspaceStore store, CancellationToken ct) =>
 {
-    await repo.MarkAllNotificationsReadAsync(ct);
+    await store.GetForRequest(ctx).Repository.MarkAllNotificationsReadAsync(ct);
     return Results.Ok(new { updated = true });
 });
 
-api.MapPost("/notifications/{id:long}/read", async (long id, DiscountRepository repo, CancellationToken ct) =>
+api.MapPost("/notifications/{id:long}/read", async (long id, HttpContext ctx, UserWorkspaceStore store, CancellationToken ct) =>
 {
-    await repo.MarkNotificationReadAsync(id, ct);
+    await store.GetForRequest(ctx).Repository.MarkNotificationReadAsync(id, ct);
     return Results.Ok(new { updated = true });
 });
 
-api.MapPut("/settings", async (AppSettings settings, DiscountRepository repo, DailyCheckScheduler scheduler, CancellationToken ct) =>
+api.MapPut("/settings", async (AppSettings settings, HttpContext ctx, UserWorkspaceStore store, CancellationToken ct) =>
 {
+    var repo = store.GetForRequest(ctx).Repository;
     await repo.SaveSettingsAsync(settings, ct);
-    scheduler.Reschedule();
     var saved = await repo.GetSettingsAsync(ct);
     return Results.Ok(new { settings = saved });
 });
@@ -362,6 +390,30 @@ if (webDistPath is not null)
             await ctx.Response.SendFileAsync(indexFile);
         });
     }
+}
+
+var portEnv = Environment.GetEnvironmentVariable("PORT");
+if (app.Urls.Count == 0 && string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("ASPNETCORE_URLS")) && !args.Any(a => a.StartsWith("--urls", StringComparison.OrdinalIgnoreCase)))
+{
+    var port = !string.IsNullOrWhiteSpace(portEnv) ? portEnv : "5088";
+    app.Urls.Add($"http://0.0.0.0:{port}");
+}
+
+var inContainer = string.Equals(Environment.GetEnvironmentVariable("DOTNET_RUNNING_IN_CONTAINER"), "true", StringComparison.OrdinalIgnoreCase);
+var disableBrowserEnv = string.Equals(Environment.GetEnvironmentVariable("WISHPAL_NO_BROWSER"), "1", StringComparison.OrdinalIgnoreCase);
+if (OperatingSystem.IsWindows() && !inContainer && !disableBrowserEnv && !noBrowserFlag && string.IsNullOrWhiteSpace(portEnv))
+{
+    app.Lifetime.ApplicationStarted.Register(() =>
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo("http://localhost:5088") { UseShellExecute = true });
+        }
+        catch
+        {
+            // Keep server running even if default browser cannot be launched
+        }
+    });
 }
 
 app.Run();
@@ -389,28 +441,60 @@ sealed class WebToastNotifier : IToastNotifier
         int newPriceCents,
         int? discountPercent)
     {
-        // Alerts are persisted to SQLite by PriceCheckService and surfaced via the Web App Alerts tab.
+        // Alerts are persisted to SQLite by PriceCheckService and surfaced in the Web App Alerts tab.
     }
 }
 
-sealed class SchedulerHostedService : IHostedService
+sealed class MultiWorkspaceSchedulerService : BackgroundService
 {
-    private readonly DailyCheckScheduler _scheduler;
+    private readonly UserWorkspaceStore _store;
 
-    public SchedulerHostedService(DailyCheckScheduler scheduler)
+    public MultiWorkspaceSchedulerService(UserWorkspaceStore store)
     {
-        _scheduler = scheduler;
+        _store = store;
     }
 
-    public Task StartAsync(CancellationToken cancellationToken)
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        _scheduler.Start(TimeSpan.FromSeconds(20));
-        return Task.CompletedTask;
-    }
+        try
+        {
+            await Task.Delay(TimeSpan.FromSeconds(30), stoppingToken);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
 
-    public Task StopAsync(CancellationToken cancellationToken)
-    {
-        _scheduler.Dispose();
-        return Task.CompletedTask;
+        while (!stoppingToken.IsCancellationRequested)
+        {
+            try
+            {
+                foreach (var ws in _store.GetAllActive())
+                {
+                    if (stoppingToken.IsCancellationRequested) break;
+                    try
+                    {
+                        await ws.Checker.CheckDueItemsAsync(forceAll: false, ct: stoppingToken);
+                    }
+                    catch
+                    {
+                        // Keep checking remaining workspaces
+                    }
+                }
+            }
+            catch
+            {
+                // Keep background service alive
+            }
+
+            try
+            {
+                await Task.Delay(TimeSpan.FromMinutes(30), stoppingToken);
+            }
+            catch (OperationCanceledException)
+            {
+                break;
+            }
+        }
     }
 }

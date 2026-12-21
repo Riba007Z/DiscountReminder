@@ -14,6 +14,10 @@ AppSupportURL={#MyAppURL}
 DefaultDirName={localappdata}\Programs\WishPal
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
+DisableWelcomePage=yes
+DisableDirPage=yes
+DisableReadyPage=yes
+DisableFinishedPage=yes
 PrivilegesRequired=lowest
 OutputDir=output
 OutputBaseFilename=WishPal-Setup-{#MyAppVersion}
@@ -56,8 +60,7 @@ Type: files; Name: "{localappdata}\Programs\DiscountReminder\unins000.dat"
 Type: dirifempty; Name: "{localappdata}\Programs\DiscountReminder"
 
 [Run]
-Filename: "{app}\{#MyAppExeName}"; Description: "Launch {#MyAppName}"; Flags: nowait postinstall skipifsilent
-Filename: "{app}\{#MyAppExeName}"; Flags: nowait postinstall skipifnotsilent
+Filename: "{app}\{#MyAppExeName}"; Description: "Launch {#MyAppName}"; Flags: nowait postinstall
 
 [Code]
 function PrepareToInstall(var NeedsRestart: Boolean): String;
