@@ -43,6 +43,7 @@ public struct CustomizeViewPopover: View {
                     Text("SIDEBAR").font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary)
                     toggleRow("Filter pills bar", keyPath: \.showSidebarFilterBar)
                     toggleRow("Priority bars on rows", keyPath: \.showSidebarPriorityBars)
+                    toggleRow("Quick actions on list items", keyPath: \.showSidebarItemQuickActions)
                     toggleRow("Bottom total footer", keyPath: \.showBottomTotalFooter)
                 }
 
@@ -50,6 +51,20 @@ public struct CustomizeViewPopover: View {
 
                 Group {
                     Text("DETAIL & CHART").font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary)
+                    toggleRow("Show price graph", keyPath: \.showPriceGraph)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Graph theme")
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                        HStack(spacing: 4) {
+                            graphThemeButton("Default", "System")
+                            graphThemeButton("Dark", "Dark")
+                            graphThemeButton("Light", "Light")
+                        }
+                        .padding(2)
+                        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.primary.opacity(0.08)))
+                    }
+                    .padding(.vertical, 2)
                     toggleRow("Priority picker", keyPath: \.showPriorityPicker)
                     toggleRow("Price stats strip", keyPath: \.showPriceStatsStrip)
                     toggleRow("Target alert bar", keyPath: \.showTargetAlertBar)
@@ -78,6 +93,26 @@ public struct CustomizeViewPopover: View {
                         .fill(isSelected ? accent.primary : Color.clear)
                 )
                 .foregroundStyle(isSelected ? accent.buttonForeground : Color.primary)
+                .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func graphThemeButton(_ title: String, _ value: String) -> some View {
+        let isSelected = ViewLayoutPreferences.normalizeGraphTheme(viewModel.settings.viewLayout.graphTheme) == value
+        return Button {
+            viewModel.selectGraphTheme(value)
+        } label: {
+            Text(title)
+                .font(.system(size: 11, weight: isSelected ? .semibold : .medium))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 4)
+                .background(
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .fill(isSelected ? accent.primary : Color.clear)
+                )
+                .foregroundStyle(isSelected ? accent.buttonForeground : Color.primary)
+                .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
         }
         .buttonStyle(.plain)
     }

@@ -768,6 +768,23 @@ public struct SidebarView: View {
 
                     Spacer(minLength: 4)
 
+                    Button {
+                        viewModel.updateGroup(
+                            group,
+                            name: group.name,
+                            colorHex: group.colorHex,
+                            excludeFromTotal: !group.excludeFromTotal
+                        )
+                    } label: {
+                        Image(systemName: group.excludeFromTotal ? "eye.slash" : "eye")
+                            .font(.system(size: 10, weight: .medium))
+                            .foregroundStyle(group.excludeFromTotal ? LiquidGlass.appleAmber : Color.secondary.opacity(0.75))
+                            .padding(3)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help(group.excludeFromTotal ? "Excluded from bottom total — click to include" : "Included in bottom total — click to exclude")
+
                     Text(formattedTotal(for: items))
                         .font(.system(size: 10.5, weight: .semibold, design: .rounded))
                         .foregroundStyle(isTargeted ? groupColor : Color.secondary)
@@ -1054,7 +1071,7 @@ public struct SidebarView: View {
                         .foregroundStyle(Color.secondary.opacity(0.75))
                         .lineLimit(1)
                     Spacer()
-                    if uiState.hoveredItemId == item.id && !viewModel.isMultiSelectMode {
+                    if !viewModel.isMultiSelectMode && !viewModel.viewLayout.showSidebarItemQuickActions && uiState.hoveredItemId == item.id {
                         Button {
                             viewModel.deleteItem(item)
                         } label: {
@@ -1075,6 +1092,61 @@ public struct SidebarView: View {
                             }
                         }
                     }
+                }
+
+                if viewModel.viewLayout.showSidebarItemQuickActions && !viewModel.isMultiSelectMode {
+                    HStack(spacing: 6) {
+                        Button {
+                            viewModel.toggleFavorite(item)
+                        } label: {
+                            Image(systemName: item.isFavorite ? "star.fill" : "star")
+                                .font(.system(size: 10))
+                                .foregroundStyle(item.isFavorite ? LiquidGlass.appleAmber : Color.secondary)
+                                .padding(2)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .help(item.isFavorite ? "Remove favorite" : "Add to favorites")
+
+                        Button {
+                            viewModel.openInBrowser(item.url)
+                        } label: {
+                            Image(systemName: "arrow.up.right.square")
+                                .font(.system(size: 10))
+                                .foregroundStyle(Color.secondary)
+                                .padding(2)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .help("Open in store")
+
+                        Button {
+                            viewModel.refreshItem(item)
+                        } label: {
+                            Image(systemName: "arrow.clockwise")
+                                .font(.system(size: 10))
+                                .foregroundStyle(Color.secondary)
+                                .padding(2)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .help("Refresh price")
+
+                        Spacer(minLength: 4)
+
+                        Button {
+                            viewModel.deleteItem(item)
+                        } label: {
+                            Image(systemName: "trash")
+                                .font(.system(size: 10))
+                                .foregroundStyle(LiquidGlass.appleRed.opacity(0.9))
+                                .padding(2)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .help("Delete \(item.title)")
+                    }
+                    .padding(.top, 1)
                 }
             }
         }

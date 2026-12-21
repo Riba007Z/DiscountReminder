@@ -221,8 +221,29 @@ public struct PriceHistoryChartView: View {
     @ObservedObject var viewModel: DashboardViewModel
     let item: TrackedItem
     @Environment(\.accentPalette) private var accent
+    @Environment(\.colorScheme) private var colorScheme
 
     @StateObject private var interaction = ChartInteractionState()
+
+    private var isGraphDark: Bool {
+        viewModel.isEffectiveGraphDark(systemColorScheme: colorScheme)
+    }
+
+    private var graphCanvasColor: Color {
+        isGraphDark ? Color(hex: "#161922") : Color.white
+    }
+
+    private var graphAxisLabelColor: Color {
+        isGraphDark ? Color(hex: "#CBD5E1") : Color(hex: "#334155")
+    }
+
+    private var graphGridColor: Color {
+        isGraphDark ? Color.white.opacity(0.10) : Color(hex: "#0F172A").opacity(0.10)
+    }
+
+    private var graphCrosshairColor: Color {
+        isGraphDark ? Color.white.opacity(0.45) : Color(hex: "#0F172A").opacity(0.40)
+    }
 
     private static let minChartHeight: CGFloat = 150
     private static let maxChartHeight: CGFloat = 520
@@ -698,13 +719,13 @@ public struct PriceHistoryChartView: View {
                 if let hovered = hoveredPoint {
                     RuleMark(x: .value("Selected", hovered.date))
                         .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
-                        .foregroundStyle(Color.white.opacity(0.45))
+                        .foregroundStyle(graphCrosshairColor)
 
                     PointMark(
                         x: .value("Selected", hovered.date),
                         y: .value("Price", hovered.price)
                     )
-                    .foregroundStyle(Color.white)
+                    .foregroundStyle(isGraphDark ? Color.white : Color(hex: "#0F172A"))
                     .symbolSize(52)
                 }
             }
@@ -715,24 +736,24 @@ public struct PriceHistoryChartView: View {
             }
             .chartYAxis {
                 AxisMarks(position: .leading) { value in
-                    AxisGridLine().foregroundStyle(Color.white.opacity(0.08))
+                    AxisGridLine().foregroundStyle(graphGridColor)
                     AxisValueLabel {
                         if let doubleVal = value.as(Double.self) {
                             Text(CurrencyFormatter.formatCents(Int((doubleVal * 100).rounded()), currency: item.currency))
                                 .font(.system(size: 10))
-                                .foregroundStyle(Color.secondary)
+                                .foregroundStyle(graphAxisLabelColor)
                         }
                     }
                 }
             }
             .chartXAxis {
                 AxisMarks { value in
-                    AxisGridLine().foregroundStyle(Color.white.opacity(0.05))
+                    AxisGridLine().foregroundStyle(graphGridColor.opacity(0.75))
                     AxisValueLabel {
                         if let d = value.as(Date.self) {
                             Text(d, format: .dateTime.month(.abbreviated).day())
                                 .font(.system(size: 10))
-                                .foregroundStyle(Color.secondary)
+                                .foregroundStyle(graphAxisLabelColor)
                         }
                     }
                 }
@@ -917,6 +938,20 @@ public struct PriceHistoryChartView: View {
                 )
             )
             .frame(height: currentChartHeight)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 6)
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(graphCanvasColor)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(
+                        isGraphDark ? Color.white.opacity(0.08) : Color(hex: "#0F172A").opacity(0.10),
+                        lineWidth: 0.75
+                    )
+            )
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
 
             if let hovered = hoveredPoint {
                 VStack(alignment: .leading, spacing: 2) {

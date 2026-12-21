@@ -287,6 +287,11 @@ public struct SettingsPopoverView: View {
                 .controlSize(.small)
                 .font(.system(size: 12))
 
+                Text("All settings apply & save automatically.")
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(Color.secondary.opacity(0.75))
+                    .frame(maxWidth: .infinity, alignment: .center)
+
                 Divider().overlay(Color.white.opacity(0.08))
 
                 // Data & Backups
@@ -324,7 +329,7 @@ public struct SettingsPopoverView: View {
 
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
-                        Text("WishPal v\(DashboardViewModel.appVersion)")
+                        Text("WishPal \(DashboardViewModel.appVersionDisplay)")
                             .font(.system(size: 11))
                             .foregroundStyle(Color.secondary)
                         Spacer()

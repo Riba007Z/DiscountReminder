@@ -34,7 +34,9 @@ public struct ItemDetailView: View {
                             targetAlertBar(item)
                         }
 
-                        PriceHistoryChartView(viewModel: viewModel, item: item)
+                        if viewModel.viewLayout.showPriceGraph {
+                            PriceHistoryChartView(viewModel: viewModel, item: item)
+                        }
 
                         if viewModel.viewLayout.showDailyHistoryLog {
                             historyLogSection(item)
@@ -245,7 +247,7 @@ public struct ItemDetailView: View {
 
                         if item.isTargetHit {
                             badge("Target Hit", symbol: "target", color: LiquidGlass.appleGreen)
-                        } else if item.isAtHistoricalLow {
+                        } else if viewModel.isSelectedItemTrueHistoricalLow {
                             badge("Historical Low", symbol: "star.fill", color: LiquidGlass.appleAmber)
                         }
 

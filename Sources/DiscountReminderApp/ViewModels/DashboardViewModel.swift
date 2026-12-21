@@ -28,7 +28,14 @@ private final class WeakDashboardBox: @unchecked Sendable {
 
 @MainActor
 public final class DashboardViewModel: ObservableObject {
-    public static let appVersion = "0.7.3"
+    public static let appVersion = "0.7.6"
+    public static var appBuildNumber: Int {
+        Int((Bundle.main.infoDictionary?["CFBundleVersion"] as? String) ?? "") ?? 0
+    }
+    public static var appVersionDisplay: String {
+        let build = appBuildNumber
+        return build > 1 ? "v\(appVersion) (build \(build))" : "v\(appVersion)"
+    }
     private var lastAppliedDockPalette: AccentPalette?
 
     // MARK: - Core dependencies
@@ -372,6 +379,28 @@ public final class DashboardViewModel: ObservableObject {
             currentPriceCents: item.currentPriceCents,
             currency: item.currency
         )
+    }
+
+    public var isSelectedItemTrueHistoricalLow: Bool {
+        selectedItemStats.verdict == .bestPriceEver
+    }
+
+    public func isEffectiveGraphDark(systemColorScheme: ColorScheme) -> Bool {
+        switch ViewLayoutPreferences.normalizeGraphTheme(settings.viewLayout.graphTheme) {
+        case "Dark": return true
+        case "Light": return false
+        default:
+            switch settings.theme {
+            case .dark: return true
+            case .light: return false
+            case .system: return systemColorScheme == .dark
+            }
+        }
+    }
+
+    public func selectGraphTheme(_ theme: String) {
+        let normalized = ViewLayoutPreferences.normalizeGraphTheme(theme)
+        updateSettings { $0.viewLayout.graphTheme = normalized }
     }
 
     public var filteredChartHistory: [PricePoint] {
@@ -1615,13 +1644,11 @@ public final class DashboardViewModel: ObservableObject {
         }
 
         if let info = await updateService.checkForUpdate(currentVersion: Self.appVersion) {
-            let localBuild = Int((Bundle.main.infoDictionary?["CFBundleVersion"] as? String) ?? "") ?? 0
-            let storedBuild = UserDefaults.standard.integer(forKey: Self.lastBuildNumberKey)
-            let effectiveLocalBuild = max(localBuild, storedBuild)
+            let localBuild = Self.appBuildNumber
 
             let isBuildNewer: Bool
             if let remoteBuild = info.buildNumber, remoteBuild > 0 {
-                isBuildNewer = remoteBuild > effectiveLocalBuild
+                isBuildNewer = remoteBuild > localBuild
             } else {
                 isBuildNewer = false
             }
@@ -1633,13 +1660,11 @@ public final class DashboardViewModel: ObservableObject {
                 let localDate = (try? FileManager.default.attributesOfItem(atPath: exeURL.path)[.modificationDate] as? Date) ?? .distantPast
                 let baseline = storedTs > 0 ? Date(timeIntervalSince1970: storedTs) : localDate
                 isAssetNewer = assetDate.timeIntervalSince(baseline) > 30
-            } else if info.latestTag == "macos-latest", let assetDate = info.publishedAt,
-                      let remoteBuild = info.buildNumber, remoteBuild == effectiveLocalBuild {
-                let storedTs = UserDefaults.standard.double(forKey: Self.lastReleaseDateKey)
-                isAssetNewer = storedTs > 0 && assetDate.timeIntervalSince(Date(timeIntervalSince1970: storedTs)) > 30
             } else {
                 isAssetNewer = false
             }
+
+            AppLogger.info("Update check: local=\(Self.appVersion) (build \(localBuild)), remote=\(info.displayLabel), versionNewer=\(info.isUpdateAvailable), buildNewer=\(isBuildNewer), assetNewer=\(isAssetNewer)")
 
             if info.isUpdateAvailable || isBuildNewer || isAssetNewer {
                 let effective = UpdateCheckResult(
@@ -1659,10 +1684,10 @@ public final class DashboardViewModel: ObservableObject {
                 }
                 return
             } else {
-                let buildLabel = effectiveLocalBuild > 1 ? " (build \(effectiveLocalBuild))" : ""
-                updateStatusText = "Up to date (v\(Self.appVersion)\(buildLabel))"
+                updateInfo = nil
+                updateStatusText = "Up to date (\(Self.appVersionDisplay))"
                 if !silent {
-                    showStatus("You're on the latest version (v\(Self.appVersion)\(buildLabel))")
+                    showStatus("You're on the latest version (\(Self.appVersionDisplay))")
                 }
                 return
             }
@@ -1698,14 +1723,14 @@ public final class DashboardViewModel: ObservableObject {
                         weakBox.value?.updateDownloadProgress = progress
                     }
                 }
+                weakBox.value?.updateStatusText = "Installing and relaunching…"
+                try MacAutoUpdater.installArchiveAndRelaunch(archiveURL: archiveURL)
                 if let assetDate = info.publishedAt {
                     UserDefaults.standard.set(assetDate.timeIntervalSince1970, forKey: Self.lastReleaseDateKey)
                 }
                 if let build = info.buildNumber {
                     UserDefaults.standard.set(build, forKey: Self.lastBuildNumberKey)
                 }
-                weakBox.value?.updateStatusText = "Installing and relaunching…"
-                try MacAutoUpdater.installArchiveAndRelaunch(archiveURL: archiveURL)
             } catch {
                 AppLogger.error("Update failed: \(error.localizedDescription)")
                 weakBox.value?.isDownloadingUpdate = false

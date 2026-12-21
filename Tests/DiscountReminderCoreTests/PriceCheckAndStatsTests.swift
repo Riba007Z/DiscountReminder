@@ -124,16 +124,44 @@ final class PriceCheckAndStatsTests: XCTestCase {
             PricePoint(itemId: 1, recordedDate: "2026-12-02", priceCents: 28000),
             PricePoint(itemId: 1, recordedDate: "2026-12-03", priceCents: 20000)
         ]
-        let great = PriceStatsCalculator.calculate(history: history, currentPriceCents: 20000)
+        let bestEver = PriceStatsCalculator.calculate(history: history, currentPriceCents: 20000)
+        XCTAssertEqual(bestEver.verdict, .bestPriceEver)
+        XCTAssertEqual(bestEver.lowCents, 20000)
+        XCTAssertEqual(bestEver.highCents, 30000)
+
+        let great = PriceStatsCalculator.calculate(history: history, currentPriceCents: 22000)
         XCTAssertEqual(great.verdict, .greatDeal)
-        XCTAssertEqual(great.lowCents, 20000)
-        XCTAssertEqual(great.highCents, 30000)
 
         let above = PriceStatsCalculator.calculate(history: history, currentPriceCents: 30000)
         XCTAssertEqual(above.verdict, .aboveAverage)
 
         let fair = PriceStatsCalculator.calculate(history: history, currentPriceCents: 26000)
         XCTAssertEqual(fair.verdict, .fairPrice)
+
+        // Single data point is NOT a true historical low
+        let single = PriceStatsCalculator.calculate(
+            history: [PricePoint(itemId: 1, recordedDate: "2026-12-01", priceCents: 29900)],
+            currentPriceCents: 29900
+        )
+        XCTAssertEqual(single.verdict, .insufficientData)
+    }
+
+    func testViewLayoutPreferencesBackwardCompatibilityAndGraphTheme() {
+        // Legacy JSON from v0.7.3 lacks new keys; decodeIfPresent must succeed cleanly
+        let legacyJSON = """
+        {"ShowSidebarFilterBar":true,"ShowSidebarPriorityBars":false,"ShowBottomTotalFooter":true,"ShowPriorityPicker":false,"ShowTargetProgressBar":true,"ShowItemNotes":false,"ShowPriceStatsStrip":true,"ShowTargetAlertBar":true,"ShowGraphLegend":true,"ShowDailyHistoryLog":false}
+        """
+        let decoded = ViewLayoutPreferences.fromJSON(legacyJSON)
+        XCTAssertTrue(decoded.showPriceGraph)
+        XCTAssertEqual(decoded.graphTheme, "System")
+
+        var custom = ViewLayoutPreferences.standard
+        custom.graphTheme = "Dark"
+        XCTAssertEqual(custom.activeTierName, "Standard")
+
+        let roundTripped = ViewLayoutPreferences.fromJSON(custom.toJSON())
+        XCTAssertEqual(roundTripped.graphTheme, "Dark")
+        XCTAssertEqual(roundTripped.showSidebarItemQuickActions, false)
     }
 
     func testBackupExportImportAndCSV() throws {

@@ -2,6 +2,7 @@ import Foundation
 
 public enum DealVerdictKind: String, Sendable {
     case insufficientData
+    case bestPriceEver
     case greatDeal
     case fairPrice
     case aboveAverage
@@ -83,6 +84,19 @@ public enum PriceStatsCalculator {
         }
 
         let pctVsAvg = Int(((Double(current - avg) / Double(avg)) * 100.0).rounded())
+
+        if current <= low && high > low {
+            return PriceStatsSummary(
+                lowCents: low,
+                avgCents: avg,
+                highCents: high,
+                percentVsAvg: pctVsAvg,
+                verdict: .bestPriceEver,
+                verdictLabel: "Best Price Ever",
+                verdictColorHex: "#30D158",
+                currency: currency
+            )
+        }
 
         if pctVsAvg <= -6 {
             return PriceStatsSummary(

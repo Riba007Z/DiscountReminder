@@ -50,7 +50,7 @@ public struct UpdateCheckResult: Sendable {
 public final class GitHubUpdateService: @unchecked Sendable {
     private static let defaultReleaseAPIs: [URL] = [
         URL(string: "https://api.github.com/repos/po6431/DiscountReminder/releases/latest")!,
-        URL(string: "https://api.github.com/repos/Riba007Z/DiscountReminder/releases/latest")!
+        URL(string: "https://api.github.com/repos/Riba007Z/WishPal/releases/latest")!
     ]
 
     private let session: URLSession
