@@ -1,7 +1,7 @@
 {
   "name": "wishpal-web",
   "private": true,
-  "version": "0.8.0-alpha",
+  "version": "0.8.0-preview-2",
   "type": "module",
   "scripts": {
     "dev": "vite --host",

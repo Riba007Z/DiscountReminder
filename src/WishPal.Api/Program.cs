@@ -95,7 +95,7 @@ if (webDistPath is not null)
 
 var api = app.MapGroup("/api");
 
-api.MapGet("/health", () => Results.Ok(new { status = "ok", app = "WishPal.Api", version = "0.8.0-alpha" }));
+api.MapGet("/health", () => Results.Ok(new { status = "ok", app = "WishPal.Api", version = "0.8.0-preview-2" }));
 
 api.MapGet("/dashboard", async (DiscountRepository repo, CancellationToken ct) =>
 {
