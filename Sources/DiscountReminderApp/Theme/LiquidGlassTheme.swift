@@ -8,15 +8,18 @@ public struct VisualEffectBackdrop: NSViewRepresentable {
     public var material: NSVisualEffectView.Material
     public var blendingMode: NSVisualEffectView.BlendingMode
     public var state: NSVisualEffectView.State
+    public var appearance: NSAppearance?
 
     public init(
-        material: NSVisualEffectView.Material = .hudWindow,
+        material: NSVisualEffectView.Material = .windowBackground,
         blendingMode: NSVisualEffectView.BlendingMode = .behindWindow,
-        state: NSVisualEffectView.State = .active
+        state: NSVisualEffectView.State = .active,
+        appearance: NSAppearance? = nil
     ) {
         self.material = material
         self.blendingMode = blendingMode
         self.state = state
+        self.appearance = appearance
     }
 
     public func makeNSView(context: Context) -> NSVisualEffectView {
@@ -24,6 +27,7 @@ public struct VisualEffectBackdrop: NSViewRepresentable {
         view.material = material
         view.blendingMode = blendingMode
         view.state = state
+        view.appearance = appearance
         view.isEmphasized = true
         return view
     }
@@ -32,6 +36,37 @@ public struct VisualEffectBackdrop: NSViewRepresentable {
         nsView.material = material
         nsView.blendingMode = blendingMode
         nsView.state = state
+        if nsView.appearance?.name != appearance?.name {
+            nsView.appearance = appearance
+        }
+    }
+}
+
+// MARK: - Exact NSWindow Accessor
+
+public struct WindowAccessor: NSViewRepresentable {
+    public let onResolve: (NSWindow) -> Void
+
+    public init(onResolve: @escaping (NSWindow) -> Void) {
+        self.onResolve = onResolve
+    }
+
+    public func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        DispatchQueue.main.async {
+            if let window = view.window {
+                onResolve(window)
+            }
+        }
+        return view
+    }
+
+    public func updateNSView(_ nsView: NSView, context: Context) {
+        DispatchQueue.main.async {
+            if let window = nsView.window {
+                onResolve(window)
+            }
+        }
     }
 }
 
@@ -51,8 +86,8 @@ public extension Color {
             self.init(.sRGB, red: r, green: g, blue: b, opacity: a)
         } else {
             let r = Double((rgb & 0xFF0000) >> 16) / 255.0
-            let g = Double((rgb & 0x00FF00) >> 8) / 255.0
-            let b = Double(rgb & 0x0000FF) / 255.0
+            let g = Double((rgb & 0x0000FF00) >> 8) / 255.0
+            let b = Double(rgb & 0x000000FF) / 255.0
             self.init(.sRGB, red: r, green: g, blue: b, opacity: 1.0)
         }
     }
@@ -78,6 +113,25 @@ public enum LiquidGlass {
         endPoint: .bottomTrailing
     )
 
+    public static func adaptiveBorder(for colorScheme: ColorScheme) -> LinearGradient {
+        if colorScheme == .dark {
+            return specularBorder
+        }
+        return LinearGradient(
+            colors: [
+                Color.black.opacity(0.12),
+                Color.black.opacity(0.06),
+                Color.black.opacity(0.10)
+            ],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+        )
+    }
+
+    public static func adaptiveDivider(for colorScheme: ColorScheme) -> Color {
+        colorScheme == .dark ? Color.white.opacity(0.10) : Color.black.opacity(0.10)
+    }
+
     public static let windowSheen = LinearGradient(
         colors: [
             Color.white.opacity(0.08),
@@ -87,11 +141,64 @@ public enum LiquidGlass {
         startPoint: .topLeading,
         endPoint: .bottomTrailing
     )
+
+    public static func adaptiveWindowSheen(for colorScheme: ColorScheme) -> LinearGradient {
+        if colorScheme == .dark {
+            return windowSheen
+        }
+        return LinearGradient(
+            colors: [
+                Color.white.opacity(0.45),
+                Color.clear,
+                appleBlue.opacity(0.04)
+            ],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+        )
+    }
+}
+
+// MARK: - UI Scale Environment & Helper
+
+private struct UIScaleKey: EnvironmentKey {
+    static let defaultValue: CGFloat = 1.0
+}
+
+public extension EnvironmentValues {
+    var uiScale: CGFloat {
+        get { self[UIScaleKey.self] }
+        set { self[UIScaleKey.self] = newValue }
+    }
+}
+
+public func scaledControlSize(_ scale: CGFloat) -> ControlSize {
+    if scale < 0.94 { return .mini }
+    if scale > 1.05 { return .regular }
+    return .small
+}
+
+public struct ScaledFontModifier: ViewModifier {
+    @Environment(\.uiScale) private var uiScale
+    let size: CGFloat
+    let weight: Font.Weight
+    let design: Font.Design
+
+    public func body(content: Content) -> some View {
+        content.font(.system(size: max(8, (size * uiScale * 2).rounded() / 2), weight: weight, design: design))
+    }
+}
+
+public extension View {
+    func scaledFont(size: CGFloat, weight: Font.Weight = .regular, design: Font.Design = .default) -> some View {
+        modifier(ScaledFontModifier(size: size, weight: weight, design: design))
+    }
 }
 
 // MARK: - Modifiers & Button Styles
 
 public struct GlassCardModifier: ViewModifier {
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.uiScale) private var uiScale
     public var cornerRadius: CGFloat
     public var padding: CGFloat
 
@@ -101,16 +208,21 @@ public struct GlassCardModifier: ViewModifier {
     }
 
     public func body(content: Content) -> some View {
-        content
-            .padding(padding)
+        let isDark = colorScheme == .dark
+        let scaledPadding = padding * uiScale
+        let scaledRadius = cornerRadius * min(1.12, max(0.88, uiScale))
+        return content
+            .padding(scaledPadding)
             .background(
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .fill(.thinMaterial)
+                RoundedRectangle(cornerRadius: scaledRadius, style: .continuous)
+                    .fill(isDark ? Color.white.opacity(0.06) : Color.white.opacity(0.72))
                     .overlay(
-                        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                        RoundedRectangle(cornerRadius: scaledRadius, style: .continuous)
                             .fill(
                                 LinearGradient(
-                                    colors: [Color.white.opacity(0.10), Color.white.opacity(0.02)],
+                                    colors: isDark
+                                        ? [Color.white.opacity(0.07), Color.white.opacity(0.01)]
+                                        : [Color.white.opacity(0.45), Color.black.opacity(0.01)],
                                     startPoint: .top,
                                     endPoint: .bottom
                                 )
@@ -120,14 +232,16 @@ public struct GlassCardModifier: ViewModifier {
                     .allowsHitTesting(false)
             )
             .overlay(
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .strokeBorder(LiquidGlass.specularBorder, lineWidth: 1)
+                RoundedRectangle(cornerRadius: scaledRadius, style: .continuous)
+                    .strokeBorder(LiquidGlass.adaptiveBorder(for: colorScheme), lineWidth: isDark ? 1 : 0.85)
                     .allowsHitTesting(false)
             )
     }
 }
 
 public struct GlassPopoverModifier: ViewModifier {
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.uiScale) private var uiScale
     public var cornerRadius: CGFloat
 
     public init(cornerRadius: CGFloat = 16) {
@@ -135,18 +249,20 @@ public struct GlassPopoverModifier: ViewModifier {
     }
 
     public func body(content: Content) -> some View {
-        content
+        let isDark = colorScheme == .dark
+        let scaledRadius = cornerRadius * min(1.12, max(0.88, uiScale))
+        return content
             .background(
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                RoundedRectangle(cornerRadius: scaledRadius, style: .continuous)
                     .fill(.regularMaterial)
                     .allowsHitTesting(false)
             )
             .overlay(
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .strokeBorder(LiquidGlass.specularBorder, lineWidth: 1)
+                RoundedRectangle(cornerRadius: scaledRadius, style: .continuous)
+                    .strokeBorder(LiquidGlass.adaptiveBorder(for: colorScheme), lineWidth: 1)
                     .allowsHitTesting(false)
             )
-            .shadow(color: .black.opacity(0.35), radius: 22, x: 0, y: 10)
+            .shadow(color: .black.opacity(isDark ? 0.35 : 0.16), radius: isDark ? 22 : 18, x: 0, y: 10)
     }
 }
 
@@ -174,15 +290,17 @@ public extension EnvironmentValues {
 public struct ApplePrimaryPillButtonStyle: ButtonStyle {
     @Environment(\.accentPalette) private var accent
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.uiScale) private var uiScale
 
     public init() {}
 
     public func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 12.5, weight: .semibold))
+            .font(.system(size: max(9.5, (12.5 * uiScale * 2).rounded() / 2), weight: .semibold))
             .foregroundStyle(accent.buttonForeground)
-            .padding(.horizontal, 13)
-            .padding(.vertical, 6)
+            .padding(.horizontal, 13 * uiScale)
+            .padding(.vertical, 6 * uiScale)
             .background(
                 Capsule()
                     .fill(configuration.isPressed ? accent.primary.opacity(0.85) : accent.primary)
@@ -190,7 +308,10 @@ public struct ApplePrimaryPillButtonStyle: ButtonStyle {
             )
             .overlay(
                 Capsule()
-                    .strokeBorder(Color.white.opacity(0.32), lineWidth: 0.75)
+                    .strokeBorder(
+                        colorScheme == .dark ? Color.white.opacity(0.32) : Color.black.opacity(0.10),
+                        lineWidth: 0.75
+                    )
                     .allowsHitTesting(false)
             )
             .contentShape(Capsule())
@@ -203,6 +324,8 @@ public struct ApplePrimaryPillButtonStyle: ButtonStyle {
 public struct AppleGlassButtonStyle: ButtonStyle {
     @Environment(\.accentPalette) private var accent
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.uiScale) private var uiScale
     public var isActive: Bool
 
     public init(isActive: Bool = false) {
@@ -210,23 +333,26 @@ public struct AppleGlassButtonStyle: ButtonStyle {
     }
 
     public func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.system(size: 12, weight: .medium))
-            .padding(.horizontal, 10)
-            .padding(.vertical, 5)
+        let isDark = colorScheme == .dark
+        return configuration.label
+            .font(.system(size: max(9.5, (12 * uiScale * 2).rounded() / 2), weight: .medium))
+            .padding(.horizontal, 10 * uiScale)
+            .padding(.vertical, 5 * uiScale)
             .background(
                 Capsule()
                     .fill(
                         isActive
                             ? accent.soft
-                            : Color.primary.opacity(configuration.isPressed ? 0.14 : 0.08)
+                            : Color.primary.opacity(configuration.isPressed ? 0.14 : (isDark ? 0.08 : 0.06))
                     )
                     .allowsHitTesting(false)
             )
             .overlay(
                 Capsule()
                     .strokeBorder(
-                        isActive ? accent.primary.opacity(0.55) : Color.white.opacity(0.18),
+                        isActive
+                            ? accent.primary.opacity(0.55)
+                            : (isDark ? Color.white.opacity(0.18) : Color.black.opacity(0.12)),
                         lineWidth: 0.75
                     )
                     .allowsHitTesting(false)

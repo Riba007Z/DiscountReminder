@@ -73,18 +73,18 @@ public struct SidebarView: View {
             VStack(spacing: 8) {
                 HStack(spacing: 6) {
                     Image(systemName: "magnifyingglass")
-                        .font(.system(size: 12))
+                        .scaledFont(size: 12)
                         .foregroundStyle(Color.secondary)
                     TextField("Search wishlist…", text: $viewModel.searchQuery)
                         .textFieldStyle(.plain)
-                        .font(.system(size: 12.5))
+                        .scaledFont(size: 12.5)
                         .focused($isSearchFocused)
                     if !viewModel.searchQuery.isEmpty {
                         Button {
                             viewModel.searchQuery = ""
                         } label: {
                             Image(systemName: "xmark.circle.fill")
-                                .font(.system(size: 11))
+                                .scaledFont(size: 11)
                                 .foregroundStyle(Color.secondary)
                         }
                         .buttonStyle(.plain)
@@ -98,7 +98,7 @@ public struct SidebarView: View {
                 )
                 .overlay(
                     RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        .strokeBorder(Color.white.opacity(0.12), lineWidth: 0.75)
+                        .strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.75)
                 )
 
                 // Sort + Select + View Toggle + Groups Row
@@ -120,7 +120,7 @@ public struct SidebarView: View {
                             Image(systemName: "arrow.up.arrow.down")
                             Text("Sort")
                         }
-                        .font(.system(size: 11, weight: .medium))
+                        .scaledFont(size: 11, weight: .medium)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 4)
                         .background(Capsule().fill(Color.primary.opacity(0.08)))
@@ -135,7 +135,7 @@ public struct SidebarView: View {
                         }
                     } label: {
                         Image(systemName: viewModel.isMultiSelectMode ? "checklist.checked" : "checklist")
-                            .font(.system(size: 11.5))
+                            .scaledFont(size: 11.5)
                             .padding(.horizontal, 7)
                             .padding(.vertical, 4)
                             .background(
@@ -160,7 +160,7 @@ public struct SidebarView: View {
                             }
                         } label: {
                             Image(systemName: "folder.fill")
-                                .font(.system(size: 10.5))
+                                .scaledFont(size: 10.5)
                                 .padding(.horizontal, 6)
                                 .padding(.vertical, 3)
                                 .background(
@@ -181,7 +181,7 @@ public struct SidebarView: View {
                             }
                         } label: {
                             Image(systemName: "list.bullet")
-                                .font(.system(size: 10.5))
+                                .scaledFont(size: 10.5)
                                 .padding(.horizontal, 6)
                                 .padding(.vertical, 3)
                                 .background(
@@ -210,7 +210,7 @@ public struct SidebarView: View {
                         }
                     } label: {
                         Image(systemName: "folder.badge.plus")
-                            .font(.system(size: 11.5))
+                            .scaledFont(size: 11.5)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 4)
                             .background(
@@ -229,7 +229,7 @@ public struct SidebarView: View {
                         viewModel.isGroupEditorOpen = true
                     } label: {
                         Image(systemName: "folder.badge.gearshape")
-                            .font(.system(size: 11.5))
+                            .scaledFont(size: 11.5)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 4)
                             .background(Capsule().fill(Color.primary.opacity(0.08)))
@@ -282,7 +282,7 @@ public struct SidebarView: View {
                 bulkActionsBar
             }
 
-            Divider().overlay(Color.white.opacity(0.08))
+            Divider().overlay(Color.primary.opacity(0.08))
 
             // Tracked Items List (Grouped Folders or Flat List)
             if viewModel.filteredItems.isEmpty && (!shouldRenderFolders || isSearching || viewModel.groups.isEmpty) {
@@ -302,19 +302,19 @@ public struct SidebarView: View {
 
             // Bottom Total Footer
             if viewModel.viewLayout.showBottomTotalFooter {
-                Divider().overlay(Color.white.opacity(0.08))
+                Divider().overlay(Color.primary.opacity(0.08))
                 HStack {
                     VStack(alignment: .leading, spacing: 1) {
                         Text("TRACKED TOTAL")
-                            .font(.system(size: 9.5, weight: .semibold))
+                            .scaledFont(size: 9.5, weight: .semibold)
                             .foregroundStyle(Color.secondary)
                         Text("\(viewModel.filteredItems.count) item(s)")
-                            .font(.system(size: 10.5))
+                            .scaledFont(size: 10.5)
                             .foregroundStyle(Color.secondary.opacity(0.75))
                     }
                     Spacer()
                     Text(viewModel.totalWishlistValueFormatted)
-                        .font(.system(size: 14, weight: .bold, design: .rounded))
+                        .scaledFont(size: 14, weight: .bold, design: .rounded)
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 9)
@@ -333,11 +333,11 @@ public struct SidebarView: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
                 Image(systemName: "folder.badge.plus")
-                    .font(.system(size: 11))
+                    .scaledFont(size: 11)
                     .foregroundStyle(Color(hex: uiState.newGroupColorHex))
                 TextField("New group name…", text: $uiState.newGroupName)
                     .textFieldStyle(.plain)
-                    .font(.system(size: 12))
+                    .scaledFont(size: 12)
                     .focused($isNewGroupNameFocused)
                     .onSubmit(commitNewGroup)
                 Button("Add", action: commitNewGroup)
@@ -350,7 +350,7 @@ public struct SidebarView: View {
                     }
                 } label: {
                     Image(systemName: "xmark")
-                        .font(.system(size: 10, weight: .semibold))
+                        .scaledFont(size: 10, weight: .semibold)
                         .foregroundStyle(Color.secondary)
                         .padding(3)
                         .contentShape(Rectangle())
@@ -379,7 +379,7 @@ public struct SidebarView: View {
                     uiState.newGroupExcludeFromTotal.toggle()
                 } label: {
                     Text(uiState.newGroupExcludeFromTotal ? "Excl. Total" : "Incl. Total")
-                        .font(.system(size: 9.5, weight: .semibold))
+                        .scaledFont(size: 9.5, weight: .semibold)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
                         .background(
@@ -429,13 +429,13 @@ public struct SidebarView: View {
         return VStack(spacing: 6) {
             HStack(spacing: 6) {
                 Text("\(viewModel.selectedBulkIds.count) selected")
-                    .font(.system(size: 11, weight: .semibold))
+                    .scaledFont(size: 11, weight: .semibold)
                     .foregroundStyle(Color.primary)
                 Spacer()
                 Button("Select All") {
                     viewModel.selectAllVisible()
                 }
-                .font(.system(size: 10.5, weight: .medium))
+                .scaledFont(size: 10.5, weight: .medium)
                 .buttonStyle(.plain)
                 .foregroundStyle(accent.primary)
 
@@ -445,7 +445,7 @@ public struct SidebarView: View {
                 Button("Clear") {
                     viewModel.clearBulkSelection()
                 }
-                .font(.system(size: 10.5, weight: .medium))
+                .scaledFont(size: 10.5, weight: .medium)
                 .buttonStyle(.plain)
                 .foregroundStyle(hasSelection ? Color.primary : Color.secondary)
                 .disabled(!hasSelection)
@@ -465,7 +465,7 @@ public struct SidebarView: View {
                         Image(systemName: "tag")
                         Text("Category")
                     }
-                    .font(.system(size: 10, weight: .medium))
+                    .scaledFont(size: 10, weight: .medium)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 3)
                     .background(Capsule().fill(Color.primary.opacity(0.10)))
@@ -487,7 +487,7 @@ public struct SidebarView: View {
                             Image(systemName: "folder.badge.plus")
                             Text("Group")
                         }
-                        .font(.system(size: 10, weight: .medium))
+                        .scaledFont(size: 10, weight: .medium)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 3)
                         .background(Capsule().fill(Color.primary.opacity(0.10)))
@@ -511,7 +511,7 @@ public struct SidebarView: View {
                         Image(systemName: "flag")
                         Text("Priority")
                     }
-                    .font(.system(size: 10, weight: .medium))
+                    .scaledFont(size: 10, weight: .medium)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 3)
                     .background(Capsule().fill(Color.primary.opacity(0.10)))
@@ -525,7 +525,7 @@ public struct SidebarView: View {
                     viewModel.bulkToggleMute()
                 } label: {
                     Image(systemName: "bell.slash")
-                        .font(.system(size: 11))
+                        .scaledFont(size: 11)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 3)
                         .background(Capsule().fill(Color.primary.opacity(0.10)))
@@ -541,7 +541,7 @@ public struct SidebarView: View {
                     viewModel.bulkDeleteSelected()
                 } label: {
                     Image(systemName: "trash")
-                        .font(.system(size: 11))
+                        .scaledFont(size: 11)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 3)
                         .background(Capsule().fill(LiquidGlass.appleRed.opacity(hasSelection ? 0.20 : 0.08)))
@@ -562,10 +562,10 @@ public struct SidebarView: View {
     private var emptyListView: some View {
         VStack(spacing: 10) {
             Image(systemName: "shippingbox")
-                .font(.system(size: 28))
+                .scaledFont(size: 28)
                 .foregroundStyle(Color.secondary.opacity(0.6))
             Text(viewModel.allItems.isEmpty ? "No tracked items yet" : "No matches")
-                .font(.system(size: 12.5, weight: .medium))
+                .scaledFont(size: 12.5, weight: .medium)
                 .foregroundStyle(Color.secondary)
             if viewModel.allItems.isEmpty {
                 Button("Add First Item") {
@@ -610,10 +610,10 @@ public struct SidebarView: View {
                     VStack(spacing: 6) {
                         HStack(spacing: 6) {
                             Image(systemName: "tray")
-                                .font(.system(size: 10, weight: .semibold))
+                                .scaledFont(size: 10, weight: .semibold)
                                 .foregroundStyle(Color.secondary)
                             Text("UNGROUPED")
-                                .font(.system(size: 9.5, weight: .bold))
+                                .scaledFont(size: 9.5, weight: .bold)
                                 .foregroundStyle(Color.secondary)
                             countBadge(ungroupedItems.count)
                             Spacer()
@@ -636,24 +636,24 @@ public struct SidebarView: View {
         return VStack(spacing: 5) {
             HStack(spacing: 6) {
                 Image(systemName: uiState.isFavoritesExpanded && !favoriteItems.isEmpty ? "chevron.down" : "chevron.right")
-                    .font(.system(size: 9, weight: .bold))
+                    .scaledFont(size: 9, weight: .bold)
                     .foregroundStyle(Color.secondary)
                     .frame(width: 10)
                 Image(systemName: "star.fill")
-                    .font(.system(size: 11))
+                    .scaledFont(size: 11)
                     .foregroundStyle(LiquidGlass.appleAmber)
                 Text("Favorites")
-                    .font(.system(size: 11.5, weight: .semibold))
+                    .scaledFont(size: 11.5, weight: .semibold)
                     .foregroundStyle(Color.primary)
                 countBadge(favoriteItems.count)
                 Spacer()
                 if favoriteItems.isEmpty {
                     Text(isTargeted ? "Drop to star!" : "Drop to favorite")
-                        .font(.system(size: 9.5, weight: isTargeted ? .semibold : .regular))
+                        .scaledFont(size: 9.5, weight: isTargeted ? .semibold : .regular)
                         .foregroundStyle(isTargeted ? LiquidGlass.appleAmber : Color.secondary)
                 } else {
                     Text(formattedTotal(for: favoriteItems))
-                        .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                        .scaledFont(size: 10.5, weight: .semibold, design: .rounded)
                         .foregroundStyle(Color.secondary)
                 }
             }
@@ -670,7 +670,7 @@ public struct SidebarView: View {
             .overlay(
                 RoundedRectangle(cornerRadius: 9, style: .continuous)
                     .strokeBorder(
-                        isTargeted ? LiquidGlass.appleAmber : Color.white.opacity(0.10),
+                        isTargeted ? LiquidGlass.appleAmber : Color.primary.opacity(0.10),
                         style: StrokeStyle(
                             lineWidth: isTargeted ? 1.4 : 0.75,
                             dash: favoriteItems.isEmpty && !isTargeted ? [4, 3] : []
@@ -712,7 +712,7 @@ public struct SidebarView: View {
             HStack(spacing: 6) {
                 if isRenaming {
                     Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
-                        .font(.system(size: 9, weight: .bold))
+                        .scaledFont(size: 9, weight: .bold)
                         .foregroundStyle(Color.secondary)
                         .frame(width: 10)
 
@@ -722,7 +722,7 @@ public struct SidebarView: View {
 
                     TextField("Group name", text: $uiState.renameGroupDraft)
                         .textFieldStyle(.plain)
-                        .font(.system(size: 11.5, weight: .semibold))
+                        .scaledFont(size: 11.5, weight: .semibold)
                         .padding(.horizontal, 5)
                         .padding(.vertical, 2)
                         .background(
@@ -737,7 +737,7 @@ public struct SidebarView: View {
                         commitRename(group)
                     } label: {
                         Image(systemName: "checkmark")
-                            .font(.system(size: 9.5, weight: .bold))
+                            .scaledFont(size: 9.5, weight: .bold)
                             .foregroundStyle(LiquidGlass.appleGreen)
                             .padding(4)
                             .contentShape(Rectangle())
@@ -747,7 +747,7 @@ public struct SidebarView: View {
                         uiState.cancelRename()
                     } label: {
                         Image(systemName: "xmark")
-                            .font(.system(size: 9.5, weight: .bold))
+                            .scaledFont(size: 9.5, weight: .bold)
                             .foregroundStyle(Color.secondary)
                             .padding(4)
                             .contentShape(Rectangle())
@@ -756,7 +756,7 @@ public struct SidebarView: View {
                 } else {
                     HStack(spacing: 6) {
                         Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
-                            .font(.system(size: 9, weight: .bold))
+                            .scaledFont(size: 9, weight: .bold)
                             .foregroundStyle(Color.secondary)
                             .frame(width: 10)
 
@@ -765,7 +765,7 @@ public struct SidebarView: View {
                             .frame(width: 8, height: 8)
 
                         Text(group.name)
-                            .font(.system(size: 11.5, weight: .semibold))
+                            .scaledFont(size: 11.5, weight: .semibold)
                             .foregroundStyle(Color.primary)
                             .lineLimit(1)
 
@@ -773,7 +773,7 @@ public struct SidebarView: View {
 
                         if group.excludeFromTotal {
                             Text("excl")
-                                .font(.system(size: 8.5, weight: .bold))
+                                .scaledFont(size: 8.5, weight: .bold)
                                 .foregroundStyle(LiquidGlass.appleAmber)
                                 .padding(.horizontal, 4)
                                 .padding(.vertical, 1)
@@ -798,7 +798,7 @@ public struct SidebarView: View {
                         )
                     } label: {
                         Image(systemName: group.excludeFromTotal ? "eye.slash" : "eye")
-                            .font(.system(size: 10, weight: .medium))
+                            .scaledFont(size: 10, weight: .medium)
                             .foregroundStyle(group.excludeFromTotal ? LiquidGlass.appleAmber : Color.secondary.opacity(0.75))
                             .padding(4)
                             .contentShape(Rectangle())
@@ -807,7 +807,7 @@ public struct SidebarView: View {
                     .help(group.excludeFromTotal ? "Excluded from bottom total — click to include" : "Included in bottom total — click to exclude")
 
                     Text(formattedTotal(for: items))
-                        .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                        .scaledFont(size: 10.5, weight: .semibold, design: .rounded)
                         .foregroundStyle(isTargeted ? groupColor : Color.secondary)
                         .lineLimit(1)
                 }
@@ -822,7 +822,7 @@ public struct SidebarView: View {
             .overlay(
                 RoundedRectangle(cornerRadius: 9, style: .continuous)
                     .strokeBorder(
-                        isTargeted ? groupColor : Color.white.opacity(0.10),
+                        isTargeted ? groupColor : Color.primary.opacity(0.10),
                         lineWidth: isTargeted ? 1.4 : 0.75
                     )
                     .allowsHitTesting(false)
@@ -889,7 +889,7 @@ public struct SidebarView: View {
             if isExpanded {
                 if items.isEmpty {
                     Text(isTargeted ? "Release to add to \(group.name)" : "Drag items here")
-                        .font(.system(size: 10, weight: isTargeted ? .semibold : .regular))
+                        .scaledFont(size: 10, weight: isTargeted ? .semibold : .regular)
                         .foregroundStyle(isTargeted ? groupColor : Color.secondary.opacity(0.75))
                         .frame(maxWidth: .infinity, alignment: .center)
                         .padding(.vertical, 6)
@@ -958,7 +958,7 @@ public struct SidebarView: View {
 
     private func countBadge(_ count: Int) -> some View {
         Text("\(count)")
-            .font(.system(size: 9.5, weight: .bold, design: .rounded))
+            .scaledFont(size: 9.5, weight: .bold, design: .rounded)
             .foregroundStyle(Color.secondary)
             .padding(.horizontal, 5)
             .padding(.vertical, 1)
@@ -982,10 +982,10 @@ public struct SidebarView: View {
                         .frame(width: 6, height: 6)
                 } else if let symbol {
                     Image(systemName: symbol)
-                        .font(.system(size: 9))
+                        .scaledFont(size: 9)
                 }
                 Text(title)
-                    .font(.system(size: 10.5, weight: isActive ? .semibold : .medium))
+                    .scaledFont(size: 10.5, weight: isActive ? .semibold : .medium)
             }
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
@@ -993,7 +993,7 @@ public struct SidebarView: View {
                 Capsule().fill(isActive ? accent.primary : Color.primary.opacity(0.07))
             )
             .overlay(
-                Capsule().strokeBorder(isActive ? accent.primary.opacity(0.85) : Color.white.opacity(0.10), lineWidth: 0.75)
+                Capsule().strokeBorder(isActive ? accent.primary.opacity(0.85) : Color.primary.opacity(0.10), lineWidth: 0.75)
             )
             .foregroundStyle(isActive ? accent.buttonForeground : Color.primary)
         }
@@ -1010,7 +1010,7 @@ public struct SidebarView: View {
             HStack(spacing: 9) {
                 if viewModel.isMultiSelectMode {
                     Image(systemName: isBulkChecked ? "checkmark.circle.fill" : "circle")
-                        .font(.system(size: 15))
+                        .scaledFont(size: 15)
                         .foregroundStyle(isBulkChecked ? accent.primary : Color.secondary)
                 }
 
@@ -1021,7 +1021,7 @@ public struct SidebarView: View {
                         image.resizable().scaledToFill()
                     default:
                         Image(systemName: item.category.sfSymbol)
-                            .font(.system(size: 15))
+                            .scaledFont(size: 15)
                             .foregroundStyle(Color.secondary)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                             .background(Color.primary.opacity(0.06))
@@ -1031,35 +1031,35 @@ public struct SidebarView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                 .overlay(
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .strokeBorder(Color.white.opacity(0.12), lineWidth: 0.5)
+                        .strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5)
                         .allowsHitTesting(false)
                 )
 
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 4) {
                         Text(item.title)
-                            .font(.system(size: 12, weight: .semibold))
+                            .scaledFont(size: 12, weight: .semibold)
                             .lineLimit(1)
                         if item.isFavorite {
                             Image(systemName: "star.fill")
-                                .font(.system(size: 9))
+                                .scaledFont(size: 9)
                                 .foregroundStyle(LiquidGlass.appleAmber)
                         }
                         if item.isMuted {
                             Image(systemName: "bell.slash.fill")
-                                .font(.system(size: 9))
+                                .scaledFont(size: 9)
                                 .foregroundStyle(Color.secondary)
                         }
                     }
 
                     HStack(spacing: 5) {
                         Text(item.formattedCurrentPrice)
-                            .font(.system(size: 12, weight: .bold, design: .rounded))
+                            .scaledFont(size: 12, weight: .bold, design: .rounded)
                             .foregroundStyle(item.isOutOfStock ? Color.secondary : Color.primary)
 
                         if let pct = item.discountPercent, pct > 0 {
                             Text("-\(pct)%")
-                                .font(.system(size: 9.5, weight: .bold))
+                                .scaledFont(size: 9.5, weight: .bold)
                                 .foregroundStyle(LiquidGlass.appleGreen)
                                 .padding(.horizontal, 4)
                                 .padding(.vertical, 1)
@@ -1068,20 +1068,20 @@ public struct SidebarView: View {
 
                         if item.isTargetHit {
                             Image(systemName: "target")
-                                .font(.system(size: 9.5, weight: .bold))
+                                .scaledFont(size: 9.5, weight: .bold)
                                 .foregroundStyle(LiquidGlass.appleGreen)
                         }
 
                         if item.isOutOfStock {
                             Text("OOS")
-                                .font(.system(size: 9, weight: .bold))
+                                .scaledFont(size: 9, weight: .bold)
                                 .foregroundStyle(LiquidGlass.appleRed)
                         }
                     }
 
                     HStack(spacing: 6) {
                         Text(item.shopId)
-                            .font(.system(size: 10))
+                            .scaledFont(size: 10)
                             .foregroundStyle(Color.secondary.opacity(0.75))
                             .lineLimit(1)
                         Spacer()
@@ -1113,7 +1113,7 @@ public struct SidebarView: View {
                         viewModel.toggleFavorite(item)
                     } label: {
                         Image(systemName: item.isFavorite ? "star.fill" : "star")
-                            .font(.system(size: 10.5))
+                            .scaledFont(size: 10.5)
                             .foregroundStyle(item.isFavorite ? LiquidGlass.appleAmber : Color.secondary)
                             .frame(width: 22, height: 18)
                             .contentShape(Rectangle())
@@ -1125,7 +1125,7 @@ public struct SidebarView: View {
                         viewModel.openInBrowser(item.url)
                     } label: {
                         Image(systemName: "arrow.up.right.square")
-                            .font(.system(size: 10.5))
+                            .scaledFont(size: 10.5)
                             .foregroundStyle(Color.secondary)
                             .frame(width: 22, height: 18)
                             .contentShape(Rectangle())
@@ -1137,7 +1137,7 @@ public struct SidebarView: View {
                         viewModel.refreshItem(item)
                     } label: {
                         Image(systemName: "arrow.clockwise")
-                            .font(.system(size: 10.5))
+                            .scaledFont(size: 10.5)
                             .foregroundStyle(Color.secondary)
                             .frame(width: 22, height: 18)
                             .contentShape(Rectangle())
@@ -1151,7 +1151,7 @@ public struct SidebarView: View {
                         viewModel.deleteItem(item)
                     } label: {
                         Image(systemName: "trash")
-                            .font(.system(size: 10.5))
+                            .scaledFont(size: 10.5)
                             .foregroundStyle(LiquidGlass.appleRed)
                             .frame(width: 24, height: 18)
                             .contentShape(Rectangle())
@@ -1166,13 +1166,13 @@ public struct SidebarView: View {
         .padding(8)
         .background(
             RoundedRectangle(cornerRadius: 11, style: .continuous)
-                .fill(isSelected ? accent.soft : Color.white.opacity(0.04))
+                .fill(isSelected ? accent.soft : Color.primary.opacity(0.04))
                 .allowsHitTesting(false)
         )
         .overlay(
             RoundedRectangle(cornerRadius: 11, style: .continuous)
                 .strokeBorder(
-                    isSelected ? accent.primary.opacity(0.72) : Color.white.opacity(0.08),
+                    isSelected ? accent.primary.opacity(0.72) : Color.primary.opacity(0.08),
                     lineWidth: isSelected ? 1.1 : 0.75
                 )
                 .allowsHitTesting(false)

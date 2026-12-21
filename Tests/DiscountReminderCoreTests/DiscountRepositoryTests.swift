@@ -204,4 +204,35 @@ final class DiscountRepositoryTests: XCTestCase {
         let reverted = try repo.getSettings()
         XCTAssertFalse(reverted.searchVerifiedStoresOnly)
     }
+
+    func testSourcePaletteAvoidsGreenAndPicksUnusedColor() {
+        XCTAssertFalse(TrackedItemSource.sourcePaletteHexes.contains("#30D158"))
+        XCTAssertEqual(TrackedItemSource.nextColorHex(excluding: []), "#BF5AF2")
+        XCTAssertEqual(TrackedItemSource.nextColorHex(excluding: ["#BF5AF2"]), "#FF375F")
+        XCTAssertEqual(TrackedItemSource.nextColorHex(excluding: ["#FF375F"]), "#BF5AF2")
+
+        let legacyGreen = TrackedItemSource(
+            id: 1,
+            itemId: 1,
+            sourceName: "SportOkay.com",
+            url: "https://www.sportokay.com/item",
+            colorHex: "#30D158",
+            currency: "EUR",
+            currentPriceCents: 41799
+        )
+        let remapped = legacyGreen.displayColorHex(primaryHex: "#10B981")
+        XCTAssertNotEqual(remapped.uppercased(), "#30D158")
+        XCTAssertNotEqual(remapped.uppercased(), "#10B981")
+
+        let primaryCollision = TrackedItemSource(
+            id: 2,
+            itemId: 1,
+            sourceName: "OtherShop",
+            url: "https://example.com/item",
+            colorHex: "#BF5AF2",
+            currency: "EUR",
+            currentPriceCents: 39900
+        )
+        XCTAssertNotEqual(primaryCollision.displayColorHex(primaryHex: "#BF5AF2").uppercased(), "#BF5AF2")
+    }
 }

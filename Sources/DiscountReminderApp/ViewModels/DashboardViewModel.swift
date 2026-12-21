@@ -37,6 +37,10 @@ public final class DashboardViewModel: ObservableObject {
         return build > 1 ? "v\(appVersion) (build \(build))" : "v\(appVersion)"
     }
     private var lastAppliedDockPalette: AccentPalette?
+    private var lastAppliedTheme: AppThemePreference?
+    private weak var mainWindow: NSWindow?
+    private weak var popoverWindow: NSWindow?
+    private var launchObserver: NSObjectProtocol?
 
     // MARK: - Core dependencies
     public let repo: DiscountRepository
@@ -219,6 +223,18 @@ public final class DashboardViewModel: ObservableObject {
             statusIsError = true
         }
         applyDockIcon(for: settings.accentPalette)
+        applyTheme(settings.theme)
+        launchObserver = NotificationCenter.default.addObserver(
+            forName: .wishPalAppDidFinishLaunching,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                guard let self else { return }
+                self.applyTheme(self.settings.theme)
+                self.applyDockIcon(for: self.settings.accentPalette)
+            }
+        }
         if let first = filteredItems.first {
             selectedItemId = first.id
         }
@@ -239,6 +255,12 @@ public final class DashboardViewModel: ObservableObject {
         }
     }
 
+    deinit {
+        if let launchObserver {
+            NotificationCenter.default.removeObserver(launchObserver)
+        }
+    }
+
     // MARK: - Computed Properties
 
     public var selectedItem: TrackedItem? {
@@ -254,6 +276,14 @@ public final class DashboardViewModel: ObservableObject {
         switch settings.theme {
         case .dark: return .dark
         case .light: return .light
+        case .system: return nil
+        }
+    }
+
+    public var nsAppearance: NSAppearance? {
+        switch settings.theme {
+        case .dark: return NSAppearance(named: .darkAqua)
+        case .light: return NSAppearance(named: .aqua)
         case .system: return nil
         }
     }
@@ -448,6 +478,9 @@ public final class DashboardViewModel: ObservableObject {
         }
         if lastAppliedDockPalette != settings.accentPalette {
             applyDockIcon(for: settings.accentPalette)
+        }
+        if lastAppliedTheme != settings.theme {
+            applyTheme(settings.theme)
         }
         if selectedItemId != nil && !allItems.contains(where: { $0.id == selectedItemId }) {
             selectedItemId = filteredItems.first?.id
@@ -1421,8 +1454,7 @@ public final class DashboardViewModel: ObservableObject {
 
     public func trackComparisonOfferOnGraph(_ offer: ComparisonOffer, for item: TrackedItem) {
         let existingSources = (try? repo.getItemSources(itemId: item.id)) ?? []
-        let palette = TrackedItemSource.sourcePaletteHexes
-        let colorHex = palette[existingSources.count % palette.count]
+        let colorHex = TrackedItemSource.nextColorHex(excluding: existingSources.map(\.colorHex))
         let now = Date()
         do {
             let saved = try repo.addOrUpdateItemSource(
@@ -1475,11 +1507,88 @@ public final class DashboardViewModel: ObservableObject {
     public func updateSettings(_ mutate: (inout AppSettings) -> Void) {
         var copy = settings
         let oldInterval = copy.checkIntervalHours
+        let oldTheme = copy.theme
         mutate(&copy)
         settings = copy
         _ = runDB("Save settings", { try repo.saveSettings(copy) })
         if copy.checkIntervalHours != oldInterval {
             scheduler?.reschedule(intervalHours: copy.checkIntervalHours)
+        }
+        if copy.theme != oldTheme {
+            applyTheme(copy.theme)
+        }
+    }
+
+    public func applyTheme(_ preference: AppThemePreference) {
+        let appearance: NSAppearance?
+        switch preference {
+        case .dark: appearance = NSAppearance(named: .darkAqua)
+        case .light: appearance = NSAppearance(named: .aqua)
+        case .system: appearance = nil
+        }
+        NSApp?.appearance = appearance
+        NSApp?.windows.forEach { $0.appearance = appearance }
+        popoverWindow?.appearance = appearance
+        mainWindow?.appearance = appearance
+        lastAppliedTheme = preference
+        AppLogger.info("Theme applied app-wide: \(preference.rawValue)")
+    }
+
+    public func registerWindow(_ window: NSWindow, isMenuBarPopover: Bool) {
+        if isMenuBarPopover {
+            popoverWindow = window
+        } else {
+            mainWindow = window
+            window.identifier = NSUserInterfaceItemIdentifier("main-window")
+        }
+        let target = nsAppearance
+        if window.appearance?.name != target?.name {
+            window.appearance = target
+        }
+    }
+
+    public func resolveMainWindow() -> NSWindow? {
+        if let mainWindow {
+            return mainWindow
+        }
+        return NSApp?.windows.first { window in
+            if window === popoverWindow { return false }
+            if window.identifier?.rawValue == "main-window" { return true }
+            return window.title == "WishPal" && window.canBecomeMain && window.level == .normal
+        }
+    }
+
+    public func expandToMainWindow(openWindowAction: () -> Void) {
+        // Dismiss the menu bar popover cleanly so two live views don't coexist
+        if let popover = popoverWindow, popover.isVisible {
+            popover.orderOut(nil)
+        }
+        let wasVisibleMain = resolveMainWindow()?.isVisible ?? false
+        NSApp.setActivationPolicy(.regular)
+        openWindowAction()
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { [weak self] in
+            guard let self else { return }
+            self.applyTheme(self.settings.theme)
+            if let window = self.resolveMainWindow() {
+                if window.isMiniaturized {
+                    window.deminiaturize(nil)
+                }
+                if !wasVisibleMain && !window.styleMask.contains(.fullScreen) {
+                    let visible = (window.screen ?? NSScreen.main)?.visibleFrame
+                    let maxW = visible.map { Int($0.width) - 40 } ?? 1280
+                    let maxH = visible.map { Int($0.height) - 40 } ?? 800
+                    let targetW = min(maxW, max(960, max(1080, self.settings.widgetWidth)))
+                    let targetH = min(maxH, max(600, max(680, self.settings.widgetHeight)))
+                    window.setContentSize(NSSize(width: targetW, height: targetH))
+                    window.center()
+                }
+                window.makeKeyAndOrderFront(nil)
+                if self.settings.permanentFullScreen && !window.styleMask.contains(.fullScreen) {
+                    window.toggleFullScreen(nil)
+                }
+            }
+            NSApp.activate(ignoringOtherApps: true)
         }
     }
 
@@ -1514,7 +1623,7 @@ public final class DashboardViewModel: ObservableObject {
     }
 
     public func applyPermanentFullScreen(_ enabled: Bool) {
-        guard let window = NSApp.windows.first(where: { $0.canBecomeMain && $0.isVisible }) else { return }
+        guard let window = resolveMainWindow(), window.isVisible else { return }
         let isCurrentlyFullScreen = window.styleMask.contains(.fullScreen)
         if enabled != isCurrentlyFullScreen {
             window.toggleFullScreen(nil)
@@ -1554,7 +1663,7 @@ public final class DashboardViewModel: ObservableObject {
             $0.widgetWidth = targetSize.width
             $0.widgetHeight = targetSize.height
         }
-        if let window = NSApp.windows.first(where: { $0.canBecomeMain && $0.isVisible }),
+        if let window = resolveMainWindow(), window.isVisible,
            !window.styleMask.contains(.fullScreen) {
             var frame = window.frame
             let newWidth = CGFloat(targetSize.width)

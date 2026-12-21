@@ -412,8 +412,7 @@ public final class PriceCheckService: @unchecked Sendable {
         let provider = shops.resolve(for: url)
         let fetched = await provider.fetchProduct(url: url)
         let existingSources = (try? repo.getItemSources(itemId: itemId)) ?? []
-        let palette = TrackedItemSource.sourcePaletteHexes
-        let colorHex = palette[existingSources.count % palette.count]
+        let colorHex = TrackedItemSource.nextColorHex(excluding: existingSources.map(\.colorHex))
         let name = (customName?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false)
             ? customName!.trimmingCharacters(in: .whitespacesAndNewlines)
             : provider.getStoreId(for: url)

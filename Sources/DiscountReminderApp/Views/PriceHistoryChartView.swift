@@ -222,6 +222,7 @@ public struct PriceHistoryChartView: View {
     let item: TrackedItem
     @Environment(\.accentPalette) private var accent
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.uiScale) private var uiScale
 
     @StateObject private var interaction = ChartInteractionState()
 
@@ -266,8 +267,15 @@ public struct PriceHistoryChartView: View {
         let colorHex: String
     }
 
+    private struct ExtraSourceSeries: Identifiable {
+        let id: Int64
+        let sourceName: String
+        let colorHex: String
+        let points: [ChartSeriesPoint]
+    }
+
     private var currentChartHeight: CGFloat {
-        let raw = interaction.liveChartHeight ?? CGFloat(viewModel.settings.chartHeight)
+        let raw = (interaction.liveChartHeight ?? CGFloat(viewModel.settings.chartHeight)) * uiScale
         return min(Self.maxChartHeight, max(Self.minChartHeight, raw))
     }
 
@@ -284,7 +292,7 @@ public struct PriceHistoryChartView: View {
                 date: pt.date,
                 dateLabel: pt.recordedDate,
                 price: Double(pt.priceCents) / 100.0,
-                colorHex: "#0A84FF"
+                colorHex: accent.primaryHex
             )
         }
     }
@@ -293,25 +301,57 @@ public struct PriceHistoryChartView: View {
         viewModel.selectedSources.filter { !interaction.hiddenSourceIds.contains($0.id) }
     }
 
-    private var extraSourcePoints: [ChartSeriesPoint] {
-        var result: [ChartSeriesPoint] = []
+    private func resolvedSourceColorHex(_ src: TrackedItemSource) -> String {
+        src.displayColorHex(primaryHex: accent.primaryHex)
+    }
+
+    private var extraSourceSeries: [ExtraSourceSeries] {
+        var result: [ExtraSourceSeries] = []
         for src in visibleExtraSources {
-            let history = viewModel.selectedSourceHistory[src.id] ?? []
+            let colorHex = resolvedSourceColorHex(src)
             let key = "src-\(src.id)-\(src.sourceName)"
-            for pt in history {
+            let history = viewModel.selectedSourceHistory[src.id] ?? []
+            var points: [ChartSeriesPoint] = history.map { pt in
                 let converted = CurrencyFormatter.convertCents(pt.priceCents, from: src.currency, to: item.currency)
-                result.append(ChartSeriesPoint(
+                return ChartSeriesPoint(
                     id: "src-\(src.id)-\(pt.recordedDate)",
                     seriesKey: key,
                     seriesName: src.sourceName,
                     date: pt.date,
                     dateLabel: pt.recordedDate,
                     price: Double(converted) / 100.0,
-                    colorHex: src.colorHex
+                    colorHex: colorHex
+                )
+            }
+            if points.isEmpty, let priceCents = src.currentPriceCents, priceCents > 0 {
+                let refDate = src.lastCheckedUtc ?? src.createdUtc
+                let dayDate = Calendar.current.startOfDay(for: refDate)
+                let dateLabel = DateFormatting.dateOnlyString(from: refDate)
+                let converted = CurrencyFormatter.convertCents(priceCents, from: src.currency, to: item.currency)
+                points.append(ChartSeriesPoint(
+                    id: "src-\(src.id)-snapshot-\(dateLabel)",
+                    seriesKey: key,
+                    seriesName: src.sourceName,
+                    date: dayDate,
+                    dateLabel: dateLabel,
+                    price: Double(converted) / 100.0,
+                    colorHex: colorHex
+                ))
+            }
+            if !points.isEmpty {
+                result.append(ExtraSourceSeries(
+                    id: src.id,
+                    sourceName: src.sourceName,
+                    colorHex: colorHex,
+                    points: points
                 ))
             }
         }
         return result
+    }
+
+    private var extraSourcePoints: [ChartSeriesPoint] {
+        extraSourceSeries.flatMap(\.points)
     }
 
     private var baseXDomain: ClosedRange<Date> {
@@ -325,8 +365,47 @@ public struct PriceHistoryChartView: View {
             let pad: TimeInterval = 43_200
             return minD.addingTimeInterval(-pad)...maxD.addingTimeInterval(pad)
         }
-        let pad = span * 0.03
+        let pad = span * 0.05
         return minD.addingTimeInterval(-pad)...maxD.addingTimeInterval(pad)
+    }
+
+    private func xAxisTickDates(for domain: ClosedRange<Date>) -> [Date] {
+        let calendar = Calendar.current
+        let lowerDay = calendar.startOfDay(for: domain.lowerBound)
+        let upperDay = calendar.startOfDay(for: domain.upperBound)
+        let span = domain.upperBound.timeIntervalSince(domain.lowerBound)
+
+        // When all points fall on the same day or a ~24h padded range, emit only unique data dates
+        if span <= 86_400 * 1.5 {
+            var uniqueDays = Set<Date>()
+            for pt in primaryPoints {
+                uniqueDays.insert(calendar.startOfDay(for: pt.date))
+            }
+            for pt in extraSourcePoints {
+                uniqueDays.insert(calendar.startOfDay(for: pt.date))
+            }
+            let sorted = uniqueDays.sorted().filter { $0 >= domain.lowerBound && $0 <= domain.upperBound }
+            if !sorted.isEmpty {
+                return sorted
+            }
+            return [calendar.startOfDay(for: domain.lowerBound.addingTimeInterval(span / 2))]
+        }
+
+        let visibleDays = max(1, Int(ceil(span / 86_400)))
+        let stepDays = max(1, Int(ceil(Double(visibleDays) / 6.0)))
+        var ticks: [Date] = []
+        var cursor = lowerDay
+        while cursor <= upperDay {
+            if cursor >= domain.lowerBound && cursor <= domain.upperBound {
+                ticks.append(cursor)
+            }
+            guard let next = calendar.date(byAdding: .day, value: stepDays, to: cursor) else { break }
+            cursor = next
+        }
+        if ticks.isEmpty {
+            ticks = [lowerDay]
+        }
+        return ticks
     }
 
     private func clampedPanOffset(_ proposed: TimeInterval, zoom: Double? = nil) -> TimeInterval {
@@ -415,7 +494,7 @@ public struct PriceHistoryChartView: View {
             }
             if abs(nearest.date.timeIntervalSince(hovered.date)) <= 86_400 * 3 {
                 let converted = CurrencyFormatter.convertCents(nearest.priceCents, from: src.currency, to: item.currency)
-                rows.append((src.id, src.sourceName, src.colorHex, CurrencyFormatter.formatCents(converted, currency: item.currency)))
+                rows.append((src.id, src.sourceName, resolvedSourceColorHex(src), CurrencyFormatter.formatCents(converted, currency: item.currency)))
             }
         }
         return rows
@@ -432,22 +511,22 @@ public struct PriceHistoryChartView: View {
             if interaction.isPlacingAlert && !primaryPoints.isEmpty {
                 HStack(spacing: 6) {
                     Image(systemName: "target")
-                        .font(.system(size: 11, weight: .semibold))
+                        .scaledFont(size: 11, weight: .semibold)
                         .foregroundStyle(LiquidGlass.appleGreen)
                     Text("Click anywhere on the chart to set your target price alert.")
-                        .font(.system(size: 11))
+                        .scaledFont(size: 11)
                         .foregroundStyle(Color.secondary)
                     Spacer()
                     if let preview = interaction.hoverPriceCents {
                         Text(CurrencyFormatter.formatCents(preview, currency: item.currency))
-                            .font(.system(size: 11, weight: .bold, design: .rounded))
+                            .scaledFont(size: 11, weight: .bold, design: .rounded)
                             .foregroundStyle(LiquidGlass.appleGreen)
                     }
                     Button("Cancel") {
                         interaction.isPlacingAlert = false
                         interaction.hoverPriceCents = nil
                     }
-                    .font(.system(size: 10.5, weight: .medium))
+                    .scaledFont(size: 10.5, weight: .medium)
                     .buttonStyle(.plain)
                     .foregroundStyle(Color.secondary)
                     .padding(.horizontal, 4)
@@ -471,10 +550,10 @@ public struct PriceHistoryChartView: View {
             if primaryPoints.isEmpty {
                 VStack(spacing: 6) {
                     Image(systemName: "chart.xyaxis.line")
-                        .font(.system(size: 26))
+                        .scaledFont(size: 26)
                         .foregroundStyle(Color.secondary.opacity(0.6))
                     Text("Price history chart appears after the first price check.")
-                        .font(.system(size: 12))
+                        .scaledFont(size: 12)
                         .foregroundStyle(Color.secondary)
                 }
                 .frame(maxWidth: .infinity)
@@ -523,13 +602,13 @@ public struct PriceHistoryChartView: View {
     private var headerTitleGroup: some View {
         HStack(spacing: 6) {
             Text("Price History")
-                .font(.system(size: 13.5, weight: .semibold))
+                .scaledFont(size: 13.5, weight: .semibold)
                 .lineLimit(1)
                 .fixedSize()
 
             if isZoomedOrPanned {
                 Text(String(format: "%.1f×", interaction.zoomFactor))
-                    .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                    .scaledFont(size: 10, weight: .semibold, design: .monospaced)
                     .foregroundStyle(accent.primary)
                     .padding(.horizontal, 5)
                     .padding(.vertical, 1.5)
@@ -550,9 +629,9 @@ public struct PriceHistoryChartView: View {
             } label: {
                 HStack(spacing: 4) {
                     Image(systemName: "target")
-                        .font(.system(size: 10.5, weight: .semibold))
+                        .scaledFont(size: 10.5, weight: .semibold)
                     Text("Set Alert")
-                        .font(.system(size: 11, weight: .medium))
+                        .scaledFont(size: 11, weight: .medium)
                         .lineLimit(1)
                 }
                 .padding(.horizontal, 8)
@@ -563,7 +642,7 @@ public struct PriceHistoryChartView: View {
                 )
                 .overlay(
                     Capsule().strokeBorder(
-                        interaction.isPlacingAlert ? accent.primary.opacity(0.9) : Color.white.opacity(0.12),
+                        interaction.isPlacingAlert ? accent.primary.opacity(0.9) : Color.primary.opacity(0.12),
                         lineWidth: 0.75
                     )
                     .allowsHitTesting(false)
@@ -584,7 +663,7 @@ public struct PriceHistoryChartView: View {
                         viewModel.chartRange = range
                     } label: {
                         Text(range.rawValue)
-                            .font(.system(size: 11, weight: viewModel.chartRange == range ? .semibold : .medium))
+                            .scaledFont(size: 11, weight: viewModel.chartRange == range ? .semibold : .medium)
                             .lineLimit(1)
                             .padding(.horizontal, 8)
                             .padding(.vertical, 3)
@@ -610,7 +689,7 @@ public struct PriceHistoryChartView: View {
                     applyZoomDelta(-0.5)
                 } label: {
                     Image(systemName: "minus.magnifyingglass")
-                        .font(.system(size: 11))
+                        .scaledFont(size: 11)
                         .padding(3)
                         .contentShape(Rectangle())
                 }
@@ -624,7 +703,7 @@ public struct PriceHistoryChartView: View {
                     applyZoomDelta(0.5)
                 } label: {
                     Image(systemName: "plus.magnifyingglass")
-                        .font(.system(size: 11))
+                        .scaledFont(size: 11)
                         .padding(3)
                         .contentShape(Rectangle())
                 }
@@ -637,7 +716,7 @@ public struct PriceHistoryChartView: View {
                     Button("Reset") {
                         interaction.resetZoomAndPan()
                     }
-                    .font(.system(size: 10.5, weight: .medium))
+                    .scaledFont(size: 10.5, weight: .medium)
                     .buttonStyle(.plain)
                     .foregroundStyle(accent.primary)
                     .padding(.horizontal, 3)
@@ -694,16 +773,28 @@ public struct PriceHistoryChartView: View {
                     }
                 }
 
-                // Visible extra comparison sources
-                ForEach(extraSourcePoints) { pt in
-                    LineMark(
-                        x: .value("Date", pt.date),
-                        y: .value("Price", pt.price),
-                        series: .value("Store", pt.seriesKey)
-                    )
-                    .interpolationMethod(.catmullRom)
-                    .lineStyle(StrokeStyle(lineWidth: 1.8, dash: [4, 3]))
-                    .foregroundStyle(Color(hex: pt.colorHex))
+                // Visible extra comparison sources (draw both LineMark and PointMark so single-point stores are visible)
+                ForEach(extraSourceSeries) { series in
+                    ForEach(series.points) { pt in
+                        LineMark(
+                            x: .value("Date", pt.date),
+                            y: .value("Price", pt.price),
+                            series: .value("Store", pt.seriesKey)
+                        )
+                        .interpolationMethod(.catmullRom)
+                        .lineStyle(StrokeStyle(lineWidth: 1.8, dash: [4, 3]))
+                        .foregroundStyle(Color(hex: series.colorHex))
+
+                        if series.points.count <= 24 {
+                            PointMark(
+                                x: .value("Date", pt.date),
+                                y: .value("Price", pt.price)
+                            )
+                            .symbol(.diamond)
+                            .symbolSize(46)
+                            .foregroundStyle(Color(hex: series.colorHex))
+                        }
+                    }
                 }
 
                 // Existing / Dragging Target Price RuleMark
@@ -719,17 +810,21 @@ public struct PriceHistoryChartView: View {
                             HStack(spacing: 3) {
                                 if isHighlighted {
                                     Image(systemName: "arrow.up.and.down")
-                                        .font(.system(size: 8.5, weight: .bold))
+                                        .scaledFont(size: 8.5, weight: .bold)
                                         .foregroundStyle(Color.white)
                                 }
                                 Text(isDragging ? "Set Target \(targetFormatted)" : "Target \(targetFormatted)")
-                                    .font(.system(size: 10, weight: .semibold))
+                                    .scaledFont(size: 10, weight: .semibold)
                                     .foregroundStyle(isDragging ? Color.white : LiquidGlass.appleGreen)
                             }
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
                             .background(
-                                Capsule().fill(isDragging ? LiquidGlass.appleGreen : Color.black.opacity(0.62))
+                                Capsule().fill(
+                                    isDragging
+                                        ? LiquidGlass.appleGreen
+                                        : (isGraphDark ? Color.black.opacity(0.68) : Color.white.opacity(0.92))
+                                )
                             )
                         }
                 }
@@ -743,9 +838,9 @@ public struct PriceHistoryChartView: View {
                         .annotation(position: .top, alignment: .leading) {
                             HStack(spacing: 4) {
                                 Image(systemName: "target")
-                                    .font(.system(size: 9, weight: .bold))
+                                    .scaledFont(size: 9, weight: .bold)
                                 Text("Click to alert at \(previewFormatted)")
-                                    .font(.system(size: 10, weight: .semibold))
+                                    .scaledFont(size: 10, weight: .semibold)
                             }
                             .foregroundStyle(Color.white)
                             .padding(.horizontal, 7)
@@ -786,19 +881,19 @@ public struct PriceHistoryChartView: View {
                     AxisValueLabel {
                         if let doubleVal = value.as(Double.self) {
                             Text(CurrencyFormatter.formatCents(Int((doubleVal * 100).rounded()), currency: item.currency))
-                                .font(.system(size: 10))
+                                .scaledFont(size: 10)
                                 .foregroundStyle(graphAxisLabelColor)
                         }
                     }
                 }
             }
             .chartXAxis {
-                AxisMarks { value in
+                AxisMarks(values: xAxisTickDates(for: activeXDomain)) { value in
                     AxisGridLine().foregroundStyle(graphGridColor.opacity(0.75))
                     AxisValueLabel {
                         if let d = value.as(Date.self) {
                             Text(d, format: .dateTime.month(.abbreviated).day())
-                                .font(.system(size: 10))
+                                .scaledFont(size: 10)
                                 .foregroundStyle(graphAxisLabelColor)
                         }
                     }
@@ -998,21 +1093,21 @@ public struct PriceHistoryChartView: View {
             if let hovered = hoveredPoint {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(hovered.dateLabel)
-                        .font(.system(size: 10, design: .monospaced))
+                        .scaledFont(size: 10, design: .monospaced)
                         .foregroundStyle(Color.secondary)
                     Text(CurrencyFormatter.formatCents(Int((hovered.price * 100).rounded()), currency: item.currency))
-                        .font(.system(size: 13, weight: .bold, design: .rounded))
+                        .scaledFont(size: 13, weight: .bold, design: .rounded)
                     ForEach(hoveredExtraValues, id: \.id) { extra in
                         HStack(spacing: 4) {
                             Circle()
                                 .fill(Color(hex: extra.colorHex))
                                 .frame(width: 5.5, height: 5.5)
                             Text(extra.name)
-                                .font(.system(size: 9.5))
+                                .scaledFont(size: 9.5)
                                 .foregroundStyle(Color.secondary)
                                 .lineLimit(1)
                             Text(extra.formatted)
-                                .font(.system(size: 9.5, weight: .semibold, design: .rounded))
+                                .scaledFont(size: 9.5, weight: .semibold, design: .rounded)
                         }
                     }
                 }
@@ -1064,9 +1159,9 @@ public struct PriceHistoryChartView: View {
                 } label: {
                     HStack(spacing: 3) {
                         Image(systemName: interaction.isAddSourceOpen ? "xmark" : "plus")
-                            .font(.system(size: 9.5, weight: .bold))
+                            .scaledFont(size: 9.5, weight: .bold)
                         Text("Store")
-                            .font(.system(size: 10.5, weight: .medium))
+                            .scaledFont(size: 10.5, weight: .medium)
                     }
                     .padding(.horizontal, 8)
                     .padding(.vertical, 3.5)
@@ -1076,7 +1171,7 @@ public struct PriceHistoryChartView: View {
                     )
                     .overlay(
                         Capsule().strokeBorder(
-                            interaction.isAddSourceOpen ? accent.primary.opacity(0.65) : Color.white.opacity(0.14),
+                            interaction.isAddSourceOpen ? accent.primary.opacity(0.65) : Color.primary.opacity(0.14),
                             lineWidth: 0.75
                         )
                         .allowsHitTesting(false)
@@ -1092,12 +1187,12 @@ public struct PriceHistoryChartView: View {
                 let addDisabled = interaction.newSourceURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                 HStack(spacing: 6) {
                     Image(systemName: "link")
-                        .font(.system(size: 11))
+                        .scaledFont(size: 11)
                         .foregroundStyle(Color.secondary)
 
                     TextField("Paste store URL…", text: $interaction.newSourceURL)
                         .textFieldStyle(.plain)
-                        .font(.system(size: 11.5))
+                        .scaledFont(size: 11.5)
                         .onSubmit {
                             submitInlineSource()
                         }
@@ -1111,7 +1206,7 @@ public struct PriceHistoryChartView: View {
                             submitInlineSource()
                         } label: {
                             Text("Add")
-                                .font(.system(size: 11, weight: .semibold))
+                                .scaledFont(size: 11, weight: .semibold)
                                 .padding(.horizontal, 9)
                                 .padding(.vertical, 3)
                                 .background(Capsule().fill(accent.primary).allowsHitTesting(false))
@@ -1128,7 +1223,7 @@ public struct PriceHistoryChartView: View {
                         interaction.newSourceURL = ""
                     } label: {
                         Image(systemName: "xmark.circle.fill")
-                            .font(.system(size: 12))
+                            .scaledFont(size: 12)
                             .foregroundStyle(Color.secondary)
                             .padding(3)
                             .contentShape(Circle())
@@ -1144,7 +1239,7 @@ public struct PriceHistoryChartView: View {
                 )
                 .overlay(
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .strokeBorder(Color.white.opacity(0.14), lineWidth: 0.75)
+                        .strokeBorder(Color.primary.opacity(0.14), lineWidth: 0.75)
                         .allowsHitTesting(false)
                 )
             }
@@ -1157,11 +1252,11 @@ public struct PriceHistoryChartView: View {
                 .fill(color)
                 .frame(width: 7, height: 7)
             Text(title)
-                .font(.system(size: 10.5, weight: .medium))
+                .scaledFont(size: 10.5, weight: .medium)
                 .foregroundStyle(Color.secondary)
             if !priceText.isEmpty && priceText != "—" {
                 Text(priceText)
-                    .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                    .scaledFont(size: 10.5, weight: .semibold, design: .rounded)
                     .foregroundStyle(Color.primary)
             }
         }
@@ -1173,7 +1268,7 @@ public struct PriceHistoryChartView: View {
     private func extraSourceLegendChip(_ src: TrackedItemSource) -> some View {
         let isHidden = interaction.hiddenSourceIds.contains(src.id)
         let isHovered = interaction.hoveredSourceId == src.id
-        let dotColor = Color(hex: src.colorHex)
+        let dotColor = Color(hex: resolvedSourceColorHex(src))
         let convertedPrice = src.currentPriceCents.map {
             CurrencyFormatter.convertCents($0, from: src.currency, to: item.currency)
         }
@@ -1189,23 +1284,25 @@ public struct PriceHistoryChartView: View {
             } label: {
                 HStack(spacing: 4.5) {
                     if isHidden {
-                        Circle()
+                        Rectangle()
                             .strokeBorder(dotColor.opacity(0.6), lineWidth: 1.4)
-                            .frame(width: 7, height: 7)
+                            .frame(width: 6.5, height: 6.5)
+                            .rotationEffect(.degrees(45))
                     } else {
-                        Circle()
+                        Rectangle()
                             .fill(dotColor)
-                            .frame(width: 7, height: 7)
+                            .frame(width: 6.5, height: 6.5)
+                            .rotationEffect(.degrees(45))
                     }
 
                     Text(src.sourceName)
-                        .font(.system(size: 10.5, weight: .medium))
                         .strikethrough(isHidden, color: Color.secondary)
+                        .scaledFont(size: 10.5, weight: .medium)
                         .foregroundStyle(isHidden ? Color.secondary.opacity(0.6) : Color.secondary)
 
                     if priceLabel != "—" {
                         Text(priceLabel)
-                            .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                            .scaledFont(size: 10.5, weight: .semibold, design: .rounded)
                             .foregroundStyle(isHidden ? Color.secondary.opacity(0.55) : Color.primary)
                     }
                 }
@@ -1219,7 +1316,7 @@ public struct PriceHistoryChartView: View {
                 viewModel.deleteComparisonSource(src)
             } label: {
                 Text("×")
-                    .font(.system(size: 11.5, weight: .semibold))
+                    .scaledFont(size: 11.5, weight: .semibold)
                     .foregroundStyle(isHovered ? LiquidGlass.appleRed : Color.secondary.opacity(0.55))
                     .padding(.horizontal, 4)
                     .contentShape(Rectangle())
@@ -1234,7 +1331,7 @@ public struct PriceHistoryChartView: View {
                 .allowsHitTesting(false)
         )
         .overlay(
-            Capsule().strokeBorder(isHidden ? Color.white.opacity(0.06) : dotColor.opacity(0.32), lineWidth: 0.75)
+            Capsule().strokeBorder(isHidden ? Color.primary.opacity(0.06) : dotColor.opacity(0.32), lineWidth: 0.75)
                 .allowsHitTesting(false)
         )
         .onHover { hovering in
@@ -1259,7 +1356,7 @@ public struct PriceHistoryChartView: View {
 
             if isDragging {
                 Text("\(Int(currentChartHeight.rounded())) pt")
-                    .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+                    .scaledFont(size: 9.5, weight: .semibold, design: .monospaced)
                     .foregroundStyle(accent.primary)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 1)

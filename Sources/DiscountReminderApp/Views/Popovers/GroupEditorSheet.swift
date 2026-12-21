@@ -21,7 +21,7 @@ public struct GroupEditorSheet: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
                 Text("Manage Groups")
-                    .font(.system(size: 16, weight: .bold))
+                    .scaledFont(size: 16, weight: .bold)
                 Spacer()
                 Button("Done") { dismiss() }
                     .buttonStyle(ApplePrimaryPillButtonStyle())
@@ -30,7 +30,7 @@ public struct GroupEditorSheet: View {
             // Create new group
             VStack(alignment: .leading, spacing: 8) {
                 Text("NEW GROUP")
-                    .font(.system(size: 10, weight: .semibold))
+                    .scaledFont(size: 10, weight: .semibold)
                     .foregroundStyle(.secondary)
 
                 HStack(spacing: 8) {
@@ -60,7 +60,7 @@ public struct GroupEditorSheet: View {
                     Toggle("Exclude from total", isOn: $state.newExcludeFromTotal)
                         .toggleStyle(.switch)
                         .controlSize(.small)
-                        .font(.system(size: 11.5))
+                        .scaledFont(size: 11.5)
                 }
             }
             .glassCard(cornerRadius: 12, padding: 12)
@@ -68,7 +68,7 @@ public struct GroupEditorSheet: View {
             // Existing groups list
             if viewModel.groups.isEmpty {
                 Text("No groups created yet.")
-                    .font(.system(size: 12))
+                    .scaledFont(size: 12)
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .center)
                     .padding(.vertical, 20)
@@ -82,9 +82,9 @@ public struct GroupEditorSheet: View {
                                     .frame(width: 10, height: 10)
                                 VStack(alignment: .leading, spacing: 1) {
                                     Text(group.name)
-                                        .font(.system(size: 12.5, weight: .semibold))
+                                        .scaledFont(size: 12.5, weight: .semibold)
                                     Text("\(viewModel.itemCount(for: group.id)) item(s)\(group.excludeFromTotal ? " · Excluded from total" : "")")
-                                        .font(.system(size: 10.5))
+                                        .scaledFont(size: 10.5)
                                         .foregroundStyle(.secondary)
                                 }
                                 Spacer()
@@ -97,7 +97,7 @@ public struct GroupEditorSheet: View {
                                     )
                                 } label: {
                                     Text(group.excludeFromTotal ? "Include" : "Exclude")
-                                        .font(.system(size: 10.5))
+                                        .scaledFont(size: 10.5)
                                 }
                                 .buttonStyle(AppleGlassButtonStyle())
 

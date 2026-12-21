@@ -18,10 +18,10 @@ public struct CustomizeViewPopover: View {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
                     Text("Customize View")
-                        .font(.system(size: 13.5, weight: .semibold))
+                        .scaledFont(size: 13.5, weight: .semibold)
                     Spacer()
                     Text(activeTier)
-                        .font(.system(size: 10.5, weight: .semibold))
+                        .scaledFont(size: 10.5, weight: .semibold)
                         .foregroundStyle(accent.primary)
                         .padding(.horizontal, 7)
                         .padding(.vertical, 2)
@@ -37,24 +37,24 @@ public struct CustomizeViewPopover: View {
                 .padding(3)
                 .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.primary.opacity(0.08)))
 
-                Divider().overlay(Color.white.opacity(0.10))
+                Divider().overlay(Color.primary.opacity(0.10))
 
                 Group {
-                    Text("SIDEBAR").font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary)
+                    Text("SIDEBAR").scaledFont(size: 10, weight: .semibold).foregroundStyle(.secondary)
                     toggleRow("Filter pills bar", keyPath: \.showSidebarFilterBar)
                     toggleRow("Priority bars on rows", keyPath: \.showSidebarPriorityBars)
                     toggleRow("Quick actions on list items", keyPath: \.showSidebarItemQuickActions)
                     toggleRow("Bottom total footer", keyPath: \.showBottomTotalFooter)
                 }
 
-                Divider().overlay(Color.white.opacity(0.08))
+                Divider().overlay(Color.primary.opacity(0.08))
 
                 Group {
-                    Text("DETAIL & CHART").font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary)
+                    Text("DETAIL & CHART").scaledFont(size: 10, weight: .semibold).foregroundStyle(.secondary)
                     toggleRow("Show price graph", keyPath: \.showPriceGraph)
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Graph theme")
-                            .font(.system(size: 11))
+                            .scaledFont(size: 11)
                             .foregroundStyle(.secondary)
                         HStack(spacing: 4) {
                             graphThemeButton("Default", "System")
@@ -89,7 +89,7 @@ public struct CustomizeViewPopover: View {
             viewModel.applyLayoutPreset(next)
         } label: {
             Text(title)
-                .font(.system(size: 11.5, weight: isSelected ? .semibold : .medium))
+                .scaledFont(size: 11.5, weight: isSelected ? .semibold : .medium)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 5)
                 .background(
@@ -108,7 +108,7 @@ public struct CustomizeViewPopover: View {
             viewModel.selectGraphTheme(value)
         } label: {
             Text(title)
-                .font(.system(size: 11, weight: isSelected ? .semibold : .medium))
+                .scaledFont(size: 11, weight: isSelected ? .semibold : .medium)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 4)
                 .background(
@@ -131,7 +131,7 @@ public struct CustomizeViewPopover: View {
             )
         ) {
             Text(label)
-                .font(.system(size: 12))
+                .scaledFont(size: 12)
         }
         .toggleStyle(.switch)
         .controlSize(.small)

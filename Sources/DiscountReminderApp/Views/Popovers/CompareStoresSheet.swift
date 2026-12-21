@@ -12,6 +12,7 @@ public struct CompareStoresSheet: View {
     let item: TrackedItem
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accentPalette) private var accent
+    @Environment(\.uiScale) private var uiScale
 
     @StateObject private var state = CompareStoresState()
 
@@ -57,9 +58,9 @@ public struct CompareStoresSheet: View {
                 HStack(alignment: .top, spacing: 10) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Find Cheaper & Compare Stores")
-                            .font(.system(size: 16, weight: .bold))
+                            .scaledFont(size: 16, weight: .bold)
                         Text("\(item.title) · Currently \(item.formattedCurrentPrice)")
-                            .font(.system(size: 11.5))
+                            .scaledFont(size: 11.5)
                             .foregroundStyle(Color.secondary)
                             .lineLimit(1)
                     }
@@ -89,7 +90,7 @@ public struct CompareStoresSheet: View {
             }
             .padding(18)
         }
-        .frame(width: 600, height: 610)
+        .frame(width: min(720, max(520, 600 * uiScale)), height: min(720, max(520, 610 * uiScale)))
         .onAppear {
             viewModel.findCheaperOffers(for: item)
         }
@@ -106,6 +107,9 @@ public struct CompareStoresSheet: View {
                     viewModel.isComparisonCaptureOpen = false
                 }
             )
+            .preferredColorScheme(viewModel.preferredColorScheme)
+            .environment(\.uiScale, uiScale)
+            .environment(\.accentPalette, viewModel.activeAccent)
         }
     }
 
@@ -115,7 +119,7 @@ public struct CompareStoresSheet: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Label("LIVE CHEAPER OFFERS", systemImage: "bolt.fill")
-                    .font(.system(size: 10, weight: .semibold))
+                    .scaledFont(size: 10, weight: .semibold)
                     .foregroundStyle(LiquidGlass.appleGreen)
                 Spacer()
                 Button {
@@ -135,9 +139,9 @@ public struct CompareStoresSheet: View {
                         .frame(width: 18, height: 18)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Scanning comparison sites & regional stores…")
-                            .font(.system(size: 12, weight: .medium))
+                            .scaledFont(size: 12, weight: .medium)
                         Text("Checking Amazon EU, Billiger.de, Alternate, Anni.si & category stores")
-                            .font(.system(size: 10.5))
+                            .scaledFont(size: 10.5)
                             .foregroundStyle(Color.secondary)
                     }
                     Spacer()
@@ -155,11 +159,11 @@ public struct CompareStoresSheet: View {
                         Image(systemName: "info.circle")
                             .foregroundStyle(Color.secondary)
                         Text(viewModel.comparisonErrorMessage ?? "No automated offers found for this item yet.")
-                            .font(.system(size: 11.5))
+                            .scaledFont(size: 11.5)
                             .foregroundStyle(Color.secondary)
                     }
                     Text("Some comparison portals (like ceneje.si or idealo.de) load offers via JavaScript. Click \"Capture Offers in Browser\" above to extract every offer directly.")
-                        .font(.system(size: 11))
+                        .scaledFont(size: 11)
                         .foregroundStyle(Color.secondary.opacity(0.85))
                 }
                 .padding(.vertical, 4)
@@ -175,25 +179,25 @@ public struct CompareStoresSheet: View {
 
         return HStack(spacing: 10) {
             Text("#\(offer.rank)")
-                .font(.system(size: 11, weight: .bold, design: .rounded))
+                .scaledFont(size: 11, weight: .bold, design: .rounded)
                 .foregroundStyle(offer.rank == 1 ? LiquidGlass.appleGreen : Color.secondary)
                 .frame(width: 24, alignment: .leading)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(offer.sellerName)
-                    .font(.system(size: 12, weight: .semibold))
+                    .scaledFont(size: 12, weight: .semibold)
                     .lineLimit(1)
                 if isCheaper && savingsCents > 0 {
                     Text("Save \(CurrencyFormatter.formatCents(savingsCents, currency: item.currency)) (-\(savingsPct)%)")
-                        .font(.system(size: 10, weight: .bold))
+                        .scaledFont(size: 10, weight: .bold)
                         .foregroundStyle(LiquidGlass.appleGreen)
                 } else if savingsCents < 0 {
                     Text("+\(CurrencyFormatter.formatCents(-savingsCents, currency: item.currency)) vs tracked")
-                        .font(.system(size: 10))
+                        .scaledFont(size: 10)
                         .foregroundStyle(Color.secondary)
                 } else {
                     Text("Same price as tracked")
-                        .font(.system(size: 10))
+                        .scaledFont(size: 10)
                         .foregroundStyle(Color.secondary)
                 }
             }
@@ -201,7 +205,7 @@ public struct CompareStoresSheet: View {
             Spacer()
 
             Text(offer.formattedPrice)
-                .font(.system(size: 13, weight: .bold, design: .rounded))
+                .scaledFont(size: 13, weight: .bold, design: .rounded)
                 .foregroundStyle(isCheaper ? LiquidGlass.appleGreen : Color.primary)
 
             Button {
@@ -226,7 +230,7 @@ public struct CompareStoresSheet: View {
         )
         .overlay(
             RoundedRectangle(cornerRadius: 9, style: .continuous)
-                .strokeBorder(isCheaper ? LiquidGlass.appleGreen.opacity(0.28) : Color.white.opacity(0.08), lineWidth: 0.75)
+                .strokeBorder(isCheaper ? LiquidGlass.appleGreen.opacity(0.28) : Color.primary.opacity(0.08), lineWidth: 0.75)
         )
     }
 
@@ -235,7 +239,7 @@ public struct CompareStoresSheet: View {
     private var quickSearchCard: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("QUICK SEARCH (\(RegionalComparisonCatalog.resolveEffectiveRegion(viewModel.settings.regionCode)))")
-                .font(.system(size: 10, weight: .semibold))
+                .scaledFont(size: 10, weight: .semibold)
                 .foregroundStyle(Color.secondary)
 
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 155), spacing: 8)], spacing: 8) {
@@ -246,11 +250,11 @@ public struct CompareStoresSheet: View {
                         } label: {
                             HStack(spacing: 4) {
                                 Text(link.label)
-                                    .font(.system(size: 11.5, weight: .medium))
+                                    .scaledFont(size: 11.5, weight: .medium)
                                     .lineLimit(1)
                                 Spacer(minLength: 2)
                                 Image(systemName: "arrow.up.right")
-                                    .font(.system(size: 9.5))
+                                    .scaledFont(size: 9.5)
                                     .foregroundStyle(Color.secondary)
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -262,7 +266,7 @@ public struct CompareStoresSheet: View {
                             viewModel.openComparisonCapture(url: link.url)
                         } label: {
                             Image(systemName: "safari")
-                                .font(.system(size: 11))
+                                .scaledFont(size: 11)
                                 .foregroundStyle(accent.primary)
                                 .padding(4)
                                 .contentShape(Rectangle())
@@ -277,7 +281,7 @@ public struct CompareStoresSheet: View {
             }
 
             Text("USED MARKETPLACES")
-                .font(.system(size: 10, weight: .semibold))
+                .scaledFont(size: 10, weight: .semibold)
                 .foregroundStyle(Color.secondary)
                 .padding(.top, 4)
 
@@ -302,7 +306,7 @@ public struct CompareStoresSheet: View {
     private var manualSourceCard: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("ADD COMPETING STORE TO PRICE GRAPH")
-                .font(.system(size: 10, weight: .semibold))
+                .scaledFont(size: 10, weight: .semibold)
                 .foregroundStyle(Color.secondary)
 
             TextField("Paste competing product URL…", text: $state.sourceURL)

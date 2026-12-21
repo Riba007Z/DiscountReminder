@@ -14,15 +14,15 @@ public struct SettingsPopoverView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 Text("Settings")
-                    .font(.system(size: 14, weight: .semibold))
+                    .scaledFont(size: 14, weight: .semibold)
 
-                Divider().overlay(Color.white.opacity(0.10))
+                Divider().overlay(Color.primary.opacity(0.10))
 
                 // Monitoring & Search
                 sectionHeader("MONITORING & SEARCH")
                 HStack(spacing: 6) {
                     Text("Check interval")
-                        .font(.system(size: 12))
+                        .scaledFont(size: 12)
                         .lineLimit(1)
                     Spacer()
                     Picker(
@@ -83,7 +83,7 @@ public struct SettingsPopoverView: View {
                 )
                 .toggleStyle(.switch)
                 .controlSize(.small)
-                .font(.system(size: 12))
+                .scaledFont(size: 12)
 
                 Toggle(
                     "Manual browser capture",
@@ -94,7 +94,7 @@ public struct SettingsPopoverView: View {
                 )
                 .toggleStyle(.switch)
                 .controlSize(.small)
-                .font(.system(size: 12))
+                .scaledFont(size: 12)
 
                 Toggle(
                     "Verified stores only",
@@ -105,7 +105,7 @@ public struct SettingsPopoverView: View {
                 )
                 .toggleStyle(.switch)
                 .controlSize(.small)
-                .font(.system(size: 12))
+                .scaledFont(size: 12)
                 .help("Hide unverified domains in search; direct URL paste still works")
 
                 Toggle(
@@ -117,19 +117,19 @@ public struct SettingsPopoverView: View {
                 )
                 .toggleStyle(.switch)
                 .controlSize(.small)
-                .font(.system(size: 12))
+                .scaledFont(size: 12)
 
-                Divider().overlay(Color.white.opacity(0.08))
+                Divider().overlay(Color.primary.opacity(0.08))
 
                 // Appearance & Locale
                 sectionHeader("APPEARANCE & REGION")
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
                         Text("Logo & Color Theme")
-                            .font(.system(size: 12))
+                            .scaledFont(size: 12)
                         Spacer()
                         Text(viewModel.activeAccent.name)
-                            .font(.system(size: 10.5, weight: .semibold))
+                            .scaledFont(size: 10.5, weight: .semibold)
                             .foregroundStyle(accent.primary)
                             .lineLimit(1)
                     }
@@ -158,7 +158,7 @@ public struct SettingsPopoverView: View {
                                         }
                                     }
                                     Text(shortPaletteLabel(info.name))
-                                        .font(.system(size: 9.5, weight: isSelected ? .semibold : .medium))
+                                        .scaledFont(size: 9.5, weight: isSelected ? .semibold : .medium)
                                         .foregroundStyle(isSelected ? Color.primary : Color.secondary)
                                         .lineLimit(1)
                                         .minimumScaleFactor(0.72)
@@ -174,7 +174,7 @@ public struct SettingsPopoverView: View {
                                 .overlay(
                                     RoundedRectangle(cornerRadius: 9, style: .continuous)
                                         .strokeBorder(
-                                            isSelected ? info.primary : Color.white.opacity(0.10),
+                                            isSelected ? info.primary : Color.primary.opacity(0.10),
                                             lineWidth: isSelected ? 1.4 : 0.75
                                         )
                                         .allowsHitTesting(false)
@@ -227,10 +227,10 @@ public struct SettingsPopoverView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack {
                         Text("UI Scale")
-                            .font(.system(size: 12))
+                            .scaledFont(size: 12)
                         Spacer()
                         Text(viewModel.uiScaleLabel)
-                            .font(.system(size: 11, weight: .semibold))
+                            .scaledFont(size: 11, weight: .semibold)
                             .foregroundStyle(accent.primary)
                     }
                     Slider(
@@ -251,13 +251,13 @@ public struct SettingsPopoverView: View {
                         Spacer()
                         Text("XL 116%")
                     }
-                    .font(.system(size: 9.5))
+                    .scaledFont(size: 9.5)
                     .foregroundStyle(Color.secondary)
                 }
 
                 HStack {
                     Text("Chart height")
-                        .font(.system(size: 12))
+                        .scaledFont(size: 12)
                     Spacer()
                     Slider(
                         value: Binding(
@@ -273,10 +273,10 @@ public struct SettingsPopoverView: View {
                 VStack(alignment: .leading, spacing: 5) {
                     HStack {
                         Text("Window size")
-                            .font(.system(size: 12))
+                            .scaledFont(size: 12)
                         Spacer()
                         Text("\(viewModel.settings.widgetWidth)×\(viewModel.settings.widgetHeight)")
-                            .font(.system(size: 10.5, weight: .medium))
+                            .scaledFont(size: 10.5, weight: .medium)
                             .foregroundStyle(Color.secondary)
                     }
                     HStack(spacing: 6) {
@@ -301,14 +301,14 @@ public struct SettingsPopoverView: View {
                 )
                 .toggleStyle(.switch)
                 .controlSize(.small)
-                .font(.system(size: 12))
+                .scaledFont(size: 12)
 
                 Text("All settings apply & save automatically.")
-                    .font(.system(size: 10.5))
+                    .scaledFont(size: 10.5)
                     .foregroundStyle(Color.secondary.opacity(0.75))
                     .frame(maxWidth: .infinity, alignment: .center)
 
-                Divider().overlay(Color.white.opacity(0.08))
+                Divider().overlay(Color.primary.opacity(0.08))
 
                 // Data & Backups
                 sectionHeader("DATA & BACKUPS")
@@ -347,12 +347,12 @@ public struct SettingsPopoverView: View {
                     .help("Report an unsupported store domain")
                 }
 
-                Divider().overlay(Color.white.opacity(0.08))
+                Divider().overlay(Color.primary.opacity(0.08))
 
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 6) {
                         Text("WishPal \(DashboardViewModel.appVersionDisplay)")
-                            .font(.system(size: 11))
+                            .scaledFont(size: 11)
                             .foregroundStyle(Color.secondary)
                             .lineLimit(1)
                         Spacer()
@@ -383,7 +383,7 @@ public struct SettingsPopoverView: View {
                     }
                     if let status = viewModel.updateStatusText {
                         Text(status)
-                            .font(.system(size: 10.5))
+                            .scaledFont(size: 10.5)
                             .foregroundStyle(Color.secondary)
                             .lineLimit(2)
                     }
@@ -394,7 +394,7 @@ public struct SettingsPopoverView: View {
                     Button("Quit WishPal") {
                         NSApp.terminate(nil)
                     }
-                    .font(.system(size: 11.5))
+                    .scaledFont(size: 11.5)
                     .foregroundStyle(LiquidGlass.appleRed)
                     .buttonStyle(.plain)
                     .padding(.vertical, 3)
@@ -423,7 +423,7 @@ public struct SettingsPopoverView: View {
 
     private func sectionHeader(_ text: String) -> some View {
         Text(text)
-            .font(.system(size: 10, weight: .semibold))
+            .scaledFont(size: 10, weight: .semibold)
             .foregroundStyle(Color.secondary)
     }
 
@@ -447,7 +447,7 @@ public struct SettingsPopoverView: View {
     ) -> some View {
         HStack {
             Text(title)
-                .font(.system(size: 12))
+                .scaledFont(size: 12)
             Spacer()
             Picker("", selection: selection, content: content)
                 .labelsHidden()

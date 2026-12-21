@@ -236,7 +236,7 @@ public struct ComparisonCaptureSheet: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 6) {
                         Text("Jump to:")
-                            .font(.system(size: 10.5, weight: .semibold))
+                            .scaledFont(size: 10.5, weight: .semibold)
                             .foregroundStyle(Color.secondary)
                         ForEach(quickLinks) { link in
                             Button(link.label) {
@@ -256,7 +256,7 @@ public struct ComparisonCaptureSheet: View {
                     Image(systemName: controller.isError ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
                         .foregroundStyle(controller.isError ? LiquidGlass.appleAmber : LiquidGlass.appleGreen)
                     Text(status)
-                        .font(.system(size: 12))
+                        .scaledFont(size: 12)
                         .lineLimit(2)
                     Spacer()
                 }
@@ -281,7 +281,7 @@ public struct ComparisonCaptureSheet: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Label("Captured Offers (\(controller.capturedOffers.count))", systemImage: "list.bullet.rectangle")
-                    .font(.system(size: 12.5, weight: .semibold))
+                    .scaledFont(size: 12.5, weight: .semibold)
                 Spacer()
                 Button("Import All into Compare") {
                     let tuples = controller.capturedOffers.map {
@@ -298,14 +298,14 @@ public struct ComparisonCaptureSheet: View {
                         HStack(spacing: 8) {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(row.seller)
-                                    .font(.system(size: 11, weight: .semibold))
+                                    .scaledFont(size: 11, weight: .semibold)
                                     .lineLimit(1)
                                 HStack(spacing: 5) {
                                     Text(row.formattedPrice)
-                                        .font(.system(size: 12, weight: .bold, design: .rounded))
+                                        .scaledFont(size: 12, weight: .bold, design: .rounded)
                                     if let badge = savingsLabel(for: row) {
                                         Text(badge)
-                                            .font(.system(size: 9.5, weight: .bold))
+                                            .scaledFont(size: 9.5, weight: .bold)
                                             .foregroundStyle(LiquidGlass.appleGreen)
                                     }
                                 }

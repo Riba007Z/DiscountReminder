@@ -85,9 +85,9 @@ public struct ItemDetailView: View {
 
             VStack(spacing: 4) {
                 Text("Welcome to WishPal")
-                    .font(.system(size: 19, weight: .bold))
+                    .scaledFont(size: 19, weight: .bold)
                 Text("Track prices across stores locally on your Mac — no account needed.")
-                    .font(.system(size: 12.5))
+                    .scaledFont(size: 12.5)
                     .foregroundStyle(Color.secondary)
                     .multilineTextAlignment(.center)
             }
@@ -138,7 +138,7 @@ public struct ItemDetailView: View {
     private func welcomeStep(number: String, title: String, detail: String) -> some View {
         HStack(alignment: .top, spacing: 11) {
             Text(number)
-                .font(.system(size: 11.5, weight: .semibold))
+                .scaledFont(size: 11.5, weight: .semibold)
                 .foregroundStyle(accent.primary)
                 .frame(width: 22, height: 22)
                 .background(Circle().fill(accent.soft).allowsHitTesting(false))
@@ -146,10 +146,10 @@ public struct ItemDetailView: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .font(.system(size: 12.5, weight: .semibold))
+                    .scaledFont(size: 12.5, weight: .semibold)
                     .foregroundStyle(Color.primary)
                 Text(detail)
-                    .font(.system(size: 11.5))
+                    .scaledFont(size: 11.5)
                     .foregroundStyle(Color.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -167,16 +167,16 @@ public struct ItemDetailView: View {
                         image.resizable().scaledToFit()
                     default:
                         Image(systemName: item.category.sfSymbol)
-                            .font(.system(size: 30))
+                            .scaledFont(size: 30)
                             .foregroundStyle(.secondary)
                     }
                 }
                 .frame(width: 96, height: 96)
-                .background(Color.white.opacity(0.06))
+                .background(Color.primary.opacity(0.06))
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .overlay(
                     RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .strokeBorder(Color.white.opacity(0.14), lineWidth: 0.75)
+                        .strokeBorder(Color.primary.opacity(0.14), lineWidth: 0.75)
                         .allowsHitTesting(false)
                 )
 
@@ -204,7 +204,7 @@ public struct ItemDetailView: View {
                         }
                     } else {
                         Text(item.title)
-                            .font(.system(size: 17, weight: .bold))
+                            .scaledFont(size: 17, weight: .bold)
                             .lineLimit(2)
                             .contentShape(Rectangle())
                             .onTapGesture {
@@ -229,13 +229,13 @@ public struct ItemDetailView: View {
                                     Text("EAN \(ean)")
                                         .fontDesign(.monospaced)
                                     Image(systemName: "doc.on.doc")
-                                        .font(.system(size: 8.5))
+                                        .scaledFont(size: 8.5)
                                 }
                                 .padding(.horizontal, 6)
                                 .padding(.vertical, 2)
                                 .background(Capsule().fill(Color.primary.opacity(0.08)))
                                 .overlay(
-                                    Capsule().strokeBorder(Color.white.opacity(0.12), lineWidth: 0.5)
+                                    Capsule().strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5)
                                         .allowsHitTesting(false)
                                 )
                                 .contentShape(Capsule())
@@ -259,18 +259,18 @@ public struct ItemDetailView: View {
                         } label: {
                             HStack(spacing: 4) {
                                 Image(systemName: item.category.sfSymbol)
-                                    .font(.system(size: 9.5))
+                                    .scaledFont(size: 9.5)
                                 Text(item.category.displayName)
-                                    .font(.system(size: 10.5, weight: .medium))
+                                    .scaledFont(size: 10.5, weight: .medium)
                                 Image(systemName: "chevron.down")
-                                    .font(.system(size: 7.5, weight: .bold))
+                                    .scaledFont(size: 7.5, weight: .bold)
                                     .foregroundStyle(Color.secondary)
                             }
                             .padding(.horizontal, 7)
                             .padding(.vertical, 2.5)
                             .background(Capsule().fill(Color.primary.opacity(0.08)))
                             .overlay(
-                                Capsule().strokeBorder(Color.white.opacity(0.14), lineWidth: 0.6)
+                                Capsule().strokeBorder(Color.primary.opacity(0.14), lineWidth: 0.6)
                                     .allowsHitTesting(false)
                             )
                             .foregroundStyle(Color.primary)
@@ -281,18 +281,18 @@ public struct ItemDetailView: View {
                         .fixedSize()
                         .help("Change product category")
                     }
-                    .font(.system(size: 11))
+                    .scaledFont(size: 11)
                     .foregroundStyle(Color.secondary)
 
                     // Price line
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
                         Text(item.formattedCurrentPrice)
-                            .font(.system(size: 28, weight: .bold, design: .rounded))
+                            .scaledFont(size: 28, weight: .bold, design: .rounded)
 
                         if item.isDiscounted {
                             Text(item.formattedOriginalPrice)
-                                .font(.system(size: 14, design: .rounded))
                                 .strikethrough()
+                                .scaledFont(size: 14, design: .rounded)
                                 .foregroundStyle(.secondary)
                         }
 
@@ -313,7 +313,7 @@ public struct ItemDetailView: View {
 
                     if let err = item.lastError, !err.isEmpty {
                         Label(err, systemImage: "exclamationmark.triangle.fill")
-                            .font(.system(size: 11))
+                            .scaledFont(size: 11)
                             .foregroundStyle(LiquidGlass.appleAmber)
                             .lineLimit(2)
                     }
@@ -329,12 +329,12 @@ public struct ItemDetailView: View {
 
             // Priority & Groups row
             if viewModel.viewLayout.showPriorityPicker || !viewModel.groups.isEmpty {
-                Divider().overlay(Color.white.opacity(0.08))
+                Divider().overlay(Color.primary.opacity(0.08))
                 HStack(spacing: 12) {
                     if viewModel.viewLayout.showPriorityPicker {
                         HStack(spacing: 2) {
                             Text("Priority")
-                                .font(.system(size: 11, weight: .medium))
+                                .scaledFont(size: 11, weight: .medium)
                                 .foregroundStyle(.secondary)
                                 .padding(.trailing, 3)
                             ForEach(1...5, id: \.self) { level in
@@ -366,7 +366,7 @@ public struct ItemDetailView: View {
                                                 .fill(Color(hex: group.colorHex))
                                                 .frame(width: 6, height: 6)
                                             Text(group.name)
-                                                .font(.system(size: 10.5, weight: isMember ? .semibold : .regular))
+                                                .scaledFont(size: 10.5, weight: isMember ? .semibold : .regular)
                                         }
                                         .padding(.horizontal, 8)
                                         .padding(.vertical, 3)
@@ -374,7 +374,7 @@ public struct ItemDetailView: View {
                                             Capsule().fill(isMember ? Color(hex: group.colorHex).opacity(0.28) : Color.primary.opacity(0.07))
                                         )
                                         .overlay(
-                                            Capsule().strokeBorder(isMember ? Color(hex: group.colorHex) : Color.white.opacity(0.12), lineWidth: 0.75)
+                                            Capsule().strokeBorder(isMember ? Color(hex: group.colorHex) : Color.primary.opacity(0.12), lineWidth: 0.75)
                                                 .allowsHitTesting(false)
                                         )
                                         .contentShape(Capsule())
@@ -488,10 +488,10 @@ public struct ItemDetailView: View {
         HStack(spacing: 3) {
             if let symbol {
                 Image(systemName: symbol)
-                    .font(.system(size: 9.5, weight: .bold))
+                    .scaledFont(size: 9.5, weight: .bold)
             }
             Text(text)
-                .font(.system(size: 11, weight: .semibold))
+                .scaledFont(size: 11, weight: .semibold)
         }
         .foregroundStyle(color)
         .padding(.horizontal, 8)
@@ -507,27 +507,16 @@ public struct ItemDetailView: View {
             statTile("LOWEST", stats.formattedLow, color: LiquidGlass.appleGreen)
             statTile("AVERAGE", stats.formattedAvg, color: accent.primary)
             statTile("HIGHEST", stats.formattedHigh, color: LiquidGlass.appleAmber)
-            VStack(alignment: .leading, spacing: 3) {
-                Text("DEAL VERDICT")
-                    .font(.system(size: 9.5, weight: .semibold))
-                    .foregroundStyle(.secondary)
-                Text(stats.verdictLabel)
-                    .font(.system(size: 12.5, weight: .bold))
-                    .foregroundStyle(Color(hex: stats.verdictColorHex))
-                    .lineLimit(1)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .glassCard(cornerRadius: 12, padding: 10)
         }
     }
 
     private func statTile(_ label: String, _ value: String, color: Color) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(label)
-                .font(.system(size: 9.5, weight: .semibold))
+                .scaledFont(size: 9.5, weight: .semibold)
                 .foregroundStyle(.secondary)
             Text(value)
-                .font(.system(size: 14, weight: .bold, design: .rounded))
+                .scaledFont(size: 14, weight: .bold, design: .rounded)
                 .foregroundStyle(color)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -542,7 +531,7 @@ public struct ItemDetailView: View {
                 Image(systemName: "target")
                     .foregroundStyle(LiquidGlass.appleGreen)
                 Text("Target Alert")
-                    .font(.system(size: 12.5, weight: .semibold))
+                    .scaledFont(size: 12.5, weight: .semibold)
                     .lineLimit(1)
 
                 TextField("e.g. 199.99", text: $drafts.targetDraft)
@@ -573,7 +562,7 @@ public struct ItemDetailView: View {
 
             if item.hasTargetPrice {
                 Text(item.targetProgressText)
-                    .font(.system(size: 11.5, weight: .semibold))
+                    .scaledFont(size: 11.5, weight: .semibold)
                     .foregroundStyle(item.isTargetHit ? LiquidGlass.appleGreen : Color.secondary)
             }
 
@@ -595,9 +584,9 @@ public struct ItemDetailView: View {
                 } label: {
                     HStack(spacing: 6) {
                         Image(systemName: viewModel.isHistoryLogExpanded ? "chevron.down" : "chevron.right")
-                            .font(.system(size: 10, weight: .bold))
+                            .scaledFont(size: 10, weight: .bold)
                         Text("Daily History Log (\(viewModel.selectedHistory.count))")
-                            .font(.system(size: 12.5, weight: .semibold))
+                            .scaledFont(size: 12.5, weight: .semibold)
                     }
                     .padding(.vertical, 2)
                     .contentShape(Rectangle())
@@ -618,7 +607,7 @@ public struct ItemDetailView: View {
             if viewModel.isHistoryLogExpanded {
                 if viewModel.selectedHistory.isEmpty {
                     Text("No history recorded yet.")
-                        .font(.system(size: 12))
+                        .scaledFont(size: 12)
                         .foregroundStyle(Color.secondary)
                 } else {
                     let ascending = viewModel.selectedHistory
@@ -637,17 +626,17 @@ public struct ItemDetailView: View {
                             Text("PRICE")
                                 .frame(width: 130, alignment: .trailing)
                         }
-                        .font(.system(size: 9.5, weight: .semibold))
+                        .scaledFont(size: 9.5, weight: .semibold)
                         .foregroundStyle(Color.secondary)
                         .padding(.bottom, 2)
 
-                        Divider().overlay(Color.white.opacity(0.08))
+                        Divider().overlay(Color.primary.opacity(0.08))
 
                         ForEach(rows, id: \.point.id) { row in
                             let pt = row.point
                             HStack(spacing: 12) {
                                 Text(pt.recordedDate)
-                                    .font(.system(size: 11.5, design: .monospaced))
+                                    .scaledFont(size: 11.5, design: .monospaced)
                                     .foregroundStyle(Color.secondary)
 
                                 Spacer()
@@ -658,12 +647,12 @@ public struct ItemDetailView: View {
                                 HStack(spacing: 6) {
                                     if let orig = pt.originalPriceCents, orig > pt.priceCents {
                                         Text(CurrencyFormatter.formatCents(orig, currency: item.currency))
-                                            .font(.system(size: 11))
                                             .strikethrough()
+                                            .scaledFont(size: 11)
                                             .foregroundStyle(Color.secondary.opacity(0.75))
                                     }
                                     Text(CurrencyFormatter.formatCents(pt.priceCents, currency: item.currency))
-                                        .font(.system(size: 12, weight: .semibold, design: .rounded))
+                                        .scaledFont(size: 12, weight: .semibold, design: .rounded)
                                 }
                                 .frame(width: 130, alignment: .trailing)
                             }
@@ -692,7 +681,7 @@ public struct ItemDetailView: View {
             color = Color.secondary.opacity(0.7)
         }
         return Text(label)
-            .font(.system(size: 11.5, weight: (deltaCents ?? 0) != 0 ? .semibold : .regular, design: .rounded))
+            .scaledFont(size: 11.5, weight: (deltaCents ?? 0) != 0 ? .semibold : .regular, design: .rounded)
             .foregroundStyle(color)
     }
 
@@ -702,7 +691,7 @@ public struct ItemDetailView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Label("Other Tracked Stores (\(viewModel.selectedSources.count))", systemImage: "chart.line.uptrend.xyaxis")
-                    .font(.system(size: 12.5, weight: .semibold))
+                    .scaledFont(size: 12.5, weight: .semibold)
                 Spacer()
                 Button {
                     viewModel.isCompareStoresOpen = true
@@ -714,24 +703,24 @@ public struct ItemDetailView: View {
 
             if viewModel.selectedSources.isEmpty {
                 Text("Add competing stores to overlay their prices on the history graph.")
-                    .font(.system(size: 11.5))
+                    .scaledFont(size: 11.5)
                     .foregroundStyle(.secondary)
             } else {
                 ForEach(viewModel.selectedSources) { src in
                     HStack(spacing: 8) {
                         Circle()
-                            .fill(Color(hex: src.colorHex))
+                            .fill(Color(hex: src.displayColorHex(primaryHex: accent.primaryHex)))
                             .frame(width: 8, height: 8)
                         Text(src.sourceName)
-                            .font(.system(size: 12, weight: .medium))
+                            .scaledFont(size: 12, weight: .medium)
                         Spacer()
                         Text(src.formattedCurrentPrice)
-                            .font(.system(size: 12, weight: .bold, design: .rounded))
+                            .scaledFont(size: 12, weight: .bold, design: .rounded)
                         Button {
                             viewModel.openInBrowser(src.url)
                         } label: {
                             Image(systemName: "arrow.up.right")
-                                .font(.system(size: 10.5))
+                                .scaledFont(size: 10.5)
                                 .padding(4)
                                 .contentShape(Rectangle())
                         }
@@ -741,7 +730,7 @@ public struct ItemDetailView: View {
                             viewModel.deleteComparisonSource(src)
                         } label: {
                             Image(systemName: "xmark")
-                                .font(.system(size: 10.5))
+                                .scaledFont(size: 10.5)
                                 .foregroundStyle(.secondary)
                                 .padding(4)
                                 .contentShape(Rectangle())
@@ -762,7 +751,7 @@ public struct ItemDetailView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Label("Notes", systemImage: "note.text")
-                    .font(.system(size: 12.5, weight: .semibold))
+                    .scaledFont(size: 12.5, weight: .semibold)
                 Spacer()
                 Button("Save Notes") {
                     viewModel.updateNotes(item, notes: drafts.notesDraft)
@@ -770,7 +759,7 @@ public struct ItemDetailView: View {
                 .buttonStyle(AppleGlassButtonStyle())
             }
             TextEditor(text: $drafts.notesDraft)
-                .font(.system(size: 12.5))
+                .scaledFont(size: 12.5)
                 .scrollContentBackground(.hidden)
                 .frame(minHeight: 68, maxHeight: 140)
                 .padding(6)

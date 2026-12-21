@@ -65,8 +65,31 @@ public struct TrackedItemSource: Identifiable, Codable, Hashable, Sendable {
     }
 
     public static let sourcePaletteHexes: [String] = [
-        "#30D158", "#FF9F0A", "#BF5AF2", "#64D2FF", "#FF375F", "#FFD60A"
+        "#BF5AF2", "#FF375F", "#64D2FF", "#0A84FF", "#F97316", "#EC4899"
     ]
+
+    public static func nextColorHex(excluding usedHexes: [String]) -> String {
+        let normalizedUsed = Set(usedHexes.map { $0.uppercased() })
+        if let unused = sourcePaletteHexes.first(where: { !normalizedUsed.contains($0.uppercased()) }) {
+            return unused
+        }
+        return sourcePaletteHexes[usedHexes.count % sourcePaletteHexes.count]
+    }
+
+    public func displayColorHex(primaryHex: String) -> String {
+        let upper = colorHex.uppercased()
+        let isLegacyGreen = upper == "#30D158"
+        let collidesWithPrimary = upper == primaryHex.uppercased()
+        if isLegacyGreen || collidesWithPrimary {
+            let idx = Int(abs(id)) % Self.sourcePaletteHexes.count
+            let candidate = Self.sourcePaletteHexes[idx]
+            if candidate.uppercased() != primaryHex.uppercased() {
+                return candidate
+            }
+            return Self.sourcePaletteHexes[(idx + 1) % Self.sourcePaletteHexes.count]
+        }
+        return colorHex
+    }
 }
 
 public struct SourcePricePoint: Identifiable, Codable, Hashable, Sendable {

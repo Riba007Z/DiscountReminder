@@ -7,6 +7,8 @@ public struct MainDashboardView: View {
     let isMenuBarPopover: Bool
     @Environment(\.openWindow) private var openWindow
     @Environment(\.accentPalette) private var accent
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.uiScale) private var uiScale
 
     public init(viewModel: DashboardViewModel, isMenuBarPopover: Bool) {
         self.viewModel = viewModel
@@ -15,6 +17,12 @@ public struct MainDashboardView: View {
 
     public var body: some View {
         dashboardContent
+            .background(
+                WindowAccessor { window in
+                    viewModel.registerWindow(window, isMenuBarPopover: isMenuBarPopover)
+                }
+                .allowsHitTesting(false)
+            )
             .sheet(
                 isPresented: Binding(
                     get: { !isMenuBarPopover && viewModel.isGroupEditorOpen },
@@ -22,6 +30,9 @@ public struct MainDashboardView: View {
                 )
             ) {
                 GroupEditorSheet(viewModel: viewModel)
+                    .preferredColorScheme(viewModel.preferredColorScheme)
+                    .environment(\.uiScale, uiScale)
+                    .environment(\.accentPalette, viewModel.activeAccent)
             }
             .sheet(
                 isPresented: Binding(
@@ -31,6 +42,9 @@ public struct MainDashboardView: View {
             ) {
                 if let item = viewModel.selectedItem {
                     CompareStoresSheet(viewModel: viewModel, item: item)
+                        .preferredColorScheme(viewModel.preferredColorScheme)
+                        .environment(\.uiScale, uiScale)
+                        .environment(\.accentPalette, viewModel.activeAccent)
                 }
             }
             .sheet(
@@ -48,36 +62,43 @@ public struct MainDashboardView: View {
                         viewModel.isBrowserCaptureOpen = false
                     }
                 )
+                .preferredColorScheme(viewModel.preferredColorScheme)
+                .environment(\.uiScale, uiScale)
+                .environment(\.accentPalette, viewModel.activeAccent)
             }
             .onChange(of: viewModel.isGroupEditorOpen) { _, isOpen in
-                if isMenuBarPopover && isOpen { promoteToMainWindow() }
+                if isMenuBarPopover && isOpen { expandToMainWindow() }
             }
             .onChange(of: viewModel.isCompareStoresOpen) { _, isOpen in
-                if isMenuBarPopover && isOpen { promoteToMainWindow() }
+                if isMenuBarPopover && isOpen { expandToMainWindow() }
             }
             .onChange(of: viewModel.isBrowserCaptureOpen) { _, isOpen in
-                if isMenuBarPopover && isOpen { promoteToMainWindow() }
+                if isMenuBarPopover && isOpen { expandToMainWindow() }
+            }
+            .onChange(of: viewModel.isComparisonCaptureOpen) { _, isOpen in
+                if isMenuBarPopover && isOpen { expandToMainWindow() }
             }
     }
 
-    private func promoteToMainWindow() {
-        NSApp.setActivationPolicy(.regular)
-        openWindow(id: "main-window")
-        DispatchQueue.main.async {
-            NSApp.activate(ignoringOtherApps: true)
+    private func expandToMainWindow() {
+        viewModel.expandToMainWindow {
+            openWindow(id: "main-window")
         }
     }
 
     private var dashboardContent: some View {
         ZStack {
-            VisualEffectBackdrop(material: isMenuBarPopover ? .popover : .hudWindow)
-                .ignoresSafeArea()
-                .allowsHitTesting(false)
-            LiquidGlass.windowSheen
+            VisualEffectBackdrop(
+                material: isMenuBarPopover ? .popover : .windowBackground,
+                appearance: viewModel.nsAppearance
+            )
+            .ignoresSafeArea()
+            .allowsHitTesting(false)
+            LiquidGlass.adaptiveWindowSheen(for: colorScheme)
                 .ignoresSafeArea()
                 .allowsHitTesting(false)
                 .overlay(
-                    accent.primary.opacity(0.05)
+                    accent.primary.opacity(colorScheme == .dark ? 0.05 : 0.03)
                         .ignoresSafeArea()
                         .allowsHitTesting(false)
                 )
@@ -113,14 +134,18 @@ public struct MainDashboardView: View {
                 }
 
                 Divider()
-                    .overlay(Color.white.opacity(0.10))
+                    .overlay(LiquidGlass.adaptiveDivider(for: colorScheme))
 
                 HSplitView {
                     SidebarView(viewModel: viewModel)
-                        .frame(minWidth: 215, idealWidth: CGFloat(viewModel.settings.sidebarWidth), maxWidth: 340)
+                        .frame(
+                            minWidth: min(250, 215 * uiScale),
+                            idealWidth: CGFloat(viewModel.settings.sidebarWidth) * uiScale,
+                            maxWidth: min(400, 340 * uiScale)
+                        )
 
                     ItemDetailView(viewModel: viewModel)
-                        .frame(minWidth: 460, maxWidth: .infinity, maxHeight: .infinity)
+                        .frame(minWidth: min(520, 460 * uiScale), maxWidth: .infinity, maxHeight: .infinity)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
@@ -137,9 +162,9 @@ public struct MainDashboardView: View {
 
             if viewModel.isNotificationsOpen {
                 NotificationsPopoverView(viewModel: viewModel)
-                    .frame(width: 340)
-                    .frame(maxHeight: 400)
-                    .padding(.top, 52)
+                    .frame(width: min(420, 340 * uiScale))
+                    .frame(maxHeight: min(480, 400 * uiScale))
+                    .padding(.top, 52 * uiScale)
                     .padding(.trailing, 54)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                     .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .topTrailing)))
@@ -147,9 +172,9 @@ public struct MainDashboardView: View {
 
             if viewModel.isCustomizeViewOpen {
                 CustomizeViewPopover(viewModel: viewModel)
-                    .frame(width: 300)
-                    .frame(maxHeight: 460)
-                    .padding(.top, 52)
+                    .frame(width: min(380, 300 * uiScale))
+                    .frame(maxHeight: min(520, 460 * uiScale))
+                    .padding(.top, 52 * uiScale)
                     .padding(.trailing, 32)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                     .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .topTrailing)))
@@ -157,9 +182,9 @@ public struct MainDashboardView: View {
 
             if viewModel.isSettingsOpen {
                 SettingsPopoverView(viewModel: viewModel)
-                    .frame(width: 368)
-                    .frame(maxHeight: 580)
-                    .padding(.top, 52)
+                    .frame(width: min(440, 368 * uiScale))
+                    .frame(maxHeight: min(640, 580 * uiScale))
+                    .padding(.top, 52 * uiScale)
                     .padding(.trailing, 12)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                     .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .topTrailing)))
@@ -171,7 +196,7 @@ public struct MainDashboardView: View {
                     Image(systemName: "trash.circle.fill")
                         .foregroundStyle(LiquidGlass.appleAmber)
                     Text("Removed \"\(deleted.title)\"")
-                        .font(.system(size: 12.5, weight: .medium))
+                        .scaledFont(size: 12.5, weight: .medium)
                         .lineLimit(1)
                     Button("Undo") {
                         viewModel.undoLastDelete()
@@ -237,9 +262,9 @@ public struct MainDashboardView: View {
             HStack(spacing: 7) {
                 WishPalLogoView(palette: viewModel.settings.accentPalette, size: 26)
                 Text("WishPal")
-                    .font(.system(size: 14, weight: .semibold))
+                    .scaledFont(size: 14, weight: .semibold)
                 Text("v\(DashboardViewModel.appVersion)")
-                    .font(.system(size: 10.5, weight: .medium))
+                    .scaledFont(size: 10.5, weight: .medium)
                     .foregroundStyle(Color.secondary)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 2)
@@ -275,7 +300,7 @@ public struct MainDashboardView: View {
                     Image(systemName: viewModel.unreadCount > 0 ? "bell.badge.fill" : "bell")
                     if viewModel.unreadCount > 0 {
                         Text("\(viewModel.unreadCount)")
-                            .font(.system(size: 11, weight: .bold))
+                            .scaledFont(size: 11, weight: .bold)
                     }
                 }
             }
@@ -307,14 +332,7 @@ public struct MainDashboardView: View {
             // Expand from menu bar popover into full resizable window
             if isMenuBarPopover {
                 Button {
-                    NSApp.setActivationPolicy(.regular)
-                    openWindow(id: "main-window")
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                        NSApp.activate(ignoringOtherApps: true)
-                        if viewModel.settings.permanentFullScreen {
-                            viewModel.applyPermanentFullScreen(true)
-                        }
-                    }
+                    expandToMainWindow()
                 } label: {
                     Image(systemName: "arrow.up.left.and.arrow.down.right")
                 }
@@ -339,7 +357,7 @@ public struct MainDashboardView: View {
 
             TextField("Search product name (e.g. Sony XM5) or paste URL…", text: $viewModel.newItemURL)
                 .textFieldStyle(.plain)
-                .font(.system(size: 13))
+                .scaledFont(size: 13)
                 .padding(.vertical, 4)
                 .contentShape(Rectangle())
                 .onSubmit {
@@ -351,7 +369,7 @@ public struct MainDashboardView: View {
                     viewModel.newItemURL = ""
                 } label: {
                     Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 12))
+                        .scaledFont(size: 12)
                         .foregroundStyle(Color.secondary)
                         .padding(4)
                         .contentShape(Rectangle())
@@ -367,7 +385,7 @@ public struct MainDashboardView: View {
             }
             .labelsHidden()
             .pickerStyle(.menu)
-            .frame(width: 112)
+            .frame(width: 112 * uiScale)
 
             Button {
                 viewModel.openBrowserCapture()
@@ -397,7 +415,7 @@ public struct MainDashboardView: View {
         .overlay(
             Rectangle()
                 .frame(height: 1)
-                .foregroundStyle(Color.white.opacity(0.10))
+                .foregroundStyle(LiquidGlass.adaptiveDivider(for: colorScheme))
                 .allowsHitTesting(false),
             alignment: .bottom
         )
@@ -411,7 +429,7 @@ public struct MainDashboardView: View {
                 .foregroundStyle(LiquidGlass.appleAmber)
 
             Text(viewModel.duplicateBannerMessage ?? "Already tracking \"\(item.title)\" from \(item.shopId).")
-                .font(.system(size: 12, weight: .medium))
+                .scaledFont(size: 12, weight: .medium)
                 .lineLimit(2)
 
             Spacer()
@@ -432,7 +450,7 @@ public struct MainDashboardView: View {
                 viewModel.dismissDuplicateBanner()
             } label: {
                 Image(systemName: "xmark")
-                    .font(.system(size: 10, weight: .bold))
+                    .scaledFont(size: 10, weight: .bold)
                     .padding(4)
                     .contentShape(Rectangle())
             }
@@ -462,7 +480,7 @@ public struct MainDashboardView: View {
             .frame(width: 140)
 
             Text("Checking \(viewModel.refreshCompleted)/\(viewModel.refreshTotal): \(viewModel.refreshCurrentTitle)")
-                .font(.system(size: 11.5))
+                .scaledFont(size: 11.5)
                 .foregroundStyle(Color.secondary)
                 .lineLimit(1)
 
@@ -483,7 +501,7 @@ public struct MainDashboardView: View {
             Image(systemName: isError ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
                 .foregroundStyle(isError ? LiquidGlass.appleRed : LiquidGlass.appleGreen)
             Text(message)
-                .font(.system(size: 12, weight: .medium))
+                .scaledFont(size: 12, weight: .medium)
                 .lineLimit(2)
             Spacer()
             if isError, let failedURL = viewModel.lastFailedURL {
@@ -503,7 +521,7 @@ public struct MainDashboardView: View {
                 viewModel.lastFailedURL = nil
             } label: {
                 Image(systemName: "xmark")
-                    .font(.system(size: 10, weight: .bold))
+                    .scaledFont(size: 10, weight: .bold)
                     .padding(4)
                     .contentShape(Rectangle())
             }
@@ -525,10 +543,10 @@ public struct MainDashboardView: View {
                     .tint(accent.primary)
                     .frame(width: 140)
                 Text("Downloading \(info.displayLabel)… \(Int((viewModel.updateDownloadProgress * 100).rounded()))%")
-                    .font(.system(size: 12, weight: .semibold))
+                    .scaledFont(size: 12, weight: .semibold)
             } else {
                 Text("WishPal \(info.displayLabel) is available")
-                    .font(.system(size: 12, weight: .semibold))
+                    .scaledFont(size: 12, weight: .semibold)
             }
 
             Spacer()
@@ -550,7 +568,7 @@ public struct MainDashboardView: View {
                     viewModel.updateInfo = nil
                 } label: {
                     Image(systemName: "xmark")
-                        .font(.system(size: 10, weight: .bold))
+                        .scaledFont(size: 10, weight: .bold)
                         .padding(4)
                         .contentShape(Rectangle())
                 }

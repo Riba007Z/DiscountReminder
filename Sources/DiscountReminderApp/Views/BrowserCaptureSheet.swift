@@ -271,7 +271,7 @@ public struct BrowserCaptureSheet: View {
                     Image(systemName: "info.circle.fill")
                         .foregroundStyle(LiquidGlass.appleAmber)
                     Text(status)
-                        .font(.system(size: 12))
+                        .scaledFont(size: 12)
                     Spacer()
                 }
                 .padding(.horizontal, 12)

@@ -3,10 +3,42 @@ import DiscountReminderCore
 import SwiftUI
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    private var closeObserver: NSObjectProtocol?
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Keep app running cleanly as a menu bar utility even if expanded window closes
         NSApp.setActivationPolicy(.accessory)
+        NotificationCenter.default.post(name: .wishPalAppDidFinishLaunching, object: nil)
+        closeObserver = NotificationCenter.default.addObserver(
+            forName: NSWindow.willCloseNotification,
+            object: nil,
+            queue: .main
+        ) { note in
+            guard let closingWindow = note.object as? NSWindow,
+                  closingWindow.identifier?.rawValue == "main-window" || closingWindow.title == "WishPal" else {
+                return
+            }
+            // Wait a tick so SwiftUI finishes closing before checking remaining windows
+            DispatchQueue.main.async {
+                let hasVisibleMain = NSApp.windows.contains {
+                    $0 !== closingWindow && $0.isVisible && $0.canBecomeMain && $0.level == .normal
+                }
+                if !hasVisibleMain {
+                    NSApp.setActivationPolicy(.accessory)
+                }
+            }
+        }
     }
+
+    deinit {
+        if let closeObserver {
+            NotificationCenter.default.removeObserver(closeObserver)
+        }
+    }
+}
+
+extension Notification.Name {
+    static let wishPalAppDidFinishLaunching = Notification.Name("wishPalAppDidFinishLaunching")
 }
 
 @main
@@ -23,6 +55,7 @@ struct DiscountReminderApp: App {
                 )
                 .preferredColorScheme(viewModel.preferredColorScheme)
                 .environment(\.accentPalette, viewModel.activeAccent)
+                .environment(\.uiScale, CGFloat(viewModel.settings.uiScaleFactor))
         } label: {
             HStack(spacing: 4) {
                 if let icon = menuBarLogoImage() {
@@ -48,9 +81,11 @@ struct DiscountReminderApp: App {
                 .frame(minWidth: 820, minHeight: 540)
                 .preferredColorScheme(viewModel.preferredColorScheme)
                 .environment(\.accentPalette, viewModel.activeAccent)
+                .environment(\.uiScale, CGFloat(viewModel.settings.uiScaleFactor))
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1080, height: 700)
+        .defaultPosition(.center)
         .commands {
             CommandGroup(replacing: .newItem) {
                 Button("Add Item…") {
