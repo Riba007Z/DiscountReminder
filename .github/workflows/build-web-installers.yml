@@ -1,0 +1,193 @@
+name: Build Cross-Platform Web Installers
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version label (e.g. 0.8.0-preview-4)'
+        required: false
+        default: '0.8.0-preview-4'
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  meta:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
+      tag: ${{ steps.ver.outputs.tag }}
+    steps:
+      - id: ver
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "release" ]; then
+            TAG="${{ github.event.release.tag_name }}"
+            VER="${TAG#v}"
+          else
+            VER="${{ github.event.inputs.version || '0.8.0-preview-4' }}"
+            TAG=""
+          fi
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+  windows:
+    needs: meta
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build Web PWA
+        working-directory: web
+        run: |
+          npm ci
+          npm run build
+      - name: Publish WishPal.Api (win-x64)
+        run: |
+          dotnet publish src/WishPal.Api/WishPal.Api.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o publish-web
+          New-Item -ItemType Directory -Path "publish-web\wwwroot" -Force | Out-Null
+          Copy-Item "web\dist\*" "publish-web\wwwroot\" -Recurse -Force
+      - name: Install Inno Setup
+        run: choco install innosetup -y --no-progress
+      - name: Build Windows Web Setup (.exe)
+        run: |
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DMyAppVersion=${{ needs.meta.outputs.version }}" "installer\WishPal-Web.iss"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-web-installer
+          path: installer/output/WishPal-Web-Setup-*.exe
+
+  macos:
+    needs: meta
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build Web PWA
+        working-directory: web
+        run: |
+          npm ci
+          npm run build
+      - name: Publish WishPal.Api (osx-arm64)
+        run: |
+          dotnet publish src/WishPal.Api/WishPal.Api.csproj -c Release -r osx-arm64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish-web
+          mkdir -p publish-web/wwwroot
+          cp -r web/dist/* publish-web/wwwroot/
+      - name: Package WishPal Web.app and .dmg
+        run: |
+          VER="${{ needs.meta.outputs.version }}"
+          APP="stage/WishPal Web.app"
+          mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+          cp publish-web/WishPal.Api "$APP/Contents/MacOS/WishPal.Api"
+          cp -r publish-web/wwwroot "$APP/Contents/MacOS/wwwroot"
+          chmod +x "$APP/Contents/MacOS/WishPal.Api"
+          cat > "$APP/Contents/Info.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>CFBundleName</key><string>WishPal Web</string>
+            <key>CFBundleDisplayName</key><string>WishPal Web</string>
+            <key>CFBundleIdentifier</key><string>com.wishpal.web</string>
+            <key>CFBundleVersion</key><string>${VER}</string>
+            <key>CFBundleShortVersionString</key><string>${VER}</string>
+            <key>CFBundleExecutable</key><string>WishPal.Api</string>
+            <key>CFBundlePackageType</key><string>APPL</string>
+            <key>LSMinimumSystemVersion</key><string>12.0</string>
+          </dict>
+          </plist>
+          EOF
+          ln -s /Applications stage/Applications
+          mkdir -p installer/output
+          hdiutil create -volname "WishPal Web" -srcfolder stage -ov -format UDZO "installer/output/WishPal-Web-macOS-${VER}.dmg"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-web-installer
+          path: installer/output/WishPal-Web-macOS-*.dmg
+
+  linux:
+    needs: meta
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build Web PWA
+        working-directory: web
+        run: |
+          npm ci
+          npm run build
+      - name: Publish WishPal.Api (linux-x64)
+        run: |
+          dotnet publish src/WishPal.Api/WishPal.Api.csproj -c Release -r linux-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish-web
+          mkdir -p publish-web/wwwroot
+          cp -r web/dist/* publish-web/wwwroot/
+      - name: Build Debian package (.deb)
+        run: |
+          VER="${{ needs.meta.outputs.version }}"
+          DEB_VER="${VER//-/\~}"
+          PKG="deb-stage"
+          mkdir -p "$PKG/DEBIAN" "$PKG/opt/wishpal-web" "$PKG/usr/share/applications" "$PKG/usr/share/pixmaps"
+          cp publish-web/WishPal.Api "$PKG/opt/wishpal-web/WishPal.Api"
+          cp -r publish-web/wwwroot "$PKG/opt/wishpal-web/wwwroot"
+          chmod +x "$PKG/opt/wishpal-web/WishPal.Api"
+          cp src/DiscountReminder.App/Assets/Themes/emerald_teal.png "$PKG/usr/share/pixmaps/wishpal-web.png"
+          cat > "$PKG/DEBIAN/control" <<EOF
+          Package: wishpal-web
+          Version: ${DEB_VER}
+          Section: utils
+          Priority: optional
+          Architecture: amd64
+          Maintainer: Riba007Z <https://github.com/Riba007Z/WishPal>
+          Description: WishPal Web App — local price tracker and deal reminder
+          EOF
+          cat > "$PKG/usr/share/applications/wishpal-web.desktop" <<EOF
+          [Desktop Entry]
+          Type=Application
+          Name=WishPal Web
+          Comment=Track prices across stores and compare deals on one chart
+          Exec=/opt/wishpal-web/WishPal.Api
+          Icon=wishpal-web
+          Terminal=false
+          Categories=Utility;Network;
+          EOF
+          mkdir -p installer/output
+          dpkg-deb --build "$PKG" "installer/output/WishPal-Web-Linux-${VER}.deb"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-web-installer
+          path: installer/output/WishPal-Web-Linux-*.deb
+
+  attach-release:
+    needs: [meta, windows, macos, linux]
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Upload installers to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload "${{ needs.meta.outputs.tag }}" \
+            artifacts/windows-web-installer/* \
+            artifacts/macos-web-installer/* \
+            artifacts/linux-web-installer/* \
+            --clobber -R "${{ github.repository }}"
