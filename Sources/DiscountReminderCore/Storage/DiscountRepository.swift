@@ -683,7 +683,8 @@ public final class DiscountRepository: @unchecked Sendable {
             sidebarWidth: Int(dict["sidebar_width"] ?? "") ?? 250,
             viewLayout: ViewLayoutPreferences.fromJSON(dict["view_layout_json"]),
             launchAtLogin: (dict["launch_at_login"] ?? "false").lowercased() == "true",
-            accentPalette: AccentPalette.parse(dict["accent_palette"])
+            accentPalette: AccentPalette.parse(dict["accent_palette"]),
+            searchVerifiedStoresOnly: (dict["search_verified_stores_only"] ?? "false").lowercased() == "true"
         )
     }
 
@@ -713,7 +714,8 @@ public final class DiscountRepository: @unchecked Sendable {
             ("sidebar_width", "\(settings.sidebarWidth)"),
             ("view_layout_json", settings.viewLayout.toJSON()),
             ("launch_at_login", settings.launchAtLogin ? "true" : "false"),
-            ("accent_palette", settings.accentPalette.rawValue)
+            ("accent_palette", settings.accentPalette.rawValue),
+            ("search_verified_stores_only", settings.searchVerifiedStoresOnly ? "true" : "false")
         ]
         try db.withTransaction {
             for (key, value) in entries {

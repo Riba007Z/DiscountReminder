@@ -80,15 +80,37 @@ public struct ItemDetailView: View {
 
     private var emptyState: some View {
         VStack(spacing: 14) {
-            WishPalLogoView(palette: viewModel.settings.accentPalette, size: 58)
+            WishPalLogoView(palette: viewModel.settings.accentPalette, size: 54)
                 .shadow(color: accent.primary.opacity(0.28), radius: 14, x: 0, y: 6)
-            Text("Track Your First Deal")
-                .font(.system(size: 20, weight: .bold))
-            Text("Search any product by name (e.g. Sony XM5), paste a webshop URL, or capture directly from the built-in browser.")
-                .font(.system(size: 13))
-                .foregroundStyle(Color.secondary)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: 400)
+
+            VStack(spacing: 4) {
+                Text("Welcome to WishPal")
+                    .font(.system(size: 19, weight: .bold))
+                Text("Track prices across stores locally on your Mac — no account needed.")
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(Color.secondary)
+                    .multilineTextAlignment(.center)
+            }
+
+            VStack(alignment: .leading, spacing: 11) {
+                welcomeStep(
+                    number: "1",
+                    title: "Search or paste any product URL",
+                    detail: "Add items from Amazon or any other webshop using the bar above."
+                )
+                welcomeStep(
+                    number: "2",
+                    title: "Click the graph to set a target price",
+                    detail: "Compare other stores on the same chart and organize items into groups."
+                )
+                welcomeStep(
+                    number: "3",
+                    title: "Get notified on drops",
+                    detail: "WishPal checks prices in the background and alerts you on sales, target hits, and historical lows."
+                )
+            }
+            .frame(maxWidth: 410, alignment: .leading)
+            .padding(.top, 4)
 
             HStack(spacing: 10) {
                 Button {
@@ -105,9 +127,33 @@ public struct ItemDetailView: View {
                 }
                 .buttonStyle(AppleGlassButtonStyle())
             }
+            .padding(.top, 6)
         }
+        .frame(maxWidth: 480)
+        .glassCard(cornerRadius: 14, padding: 28)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .padding(32)
+        .padding(24)
+    }
+
+    private func welcomeStep(number: String, title: String, detail: String) -> some View {
+        HStack(alignment: .top, spacing: 11) {
+            Text(number)
+                .font(.system(size: 11.5, weight: .semibold))
+                .foregroundStyle(accent.primary)
+                .frame(width: 22, height: 22)
+                .background(Circle().fill(accent.soft).allowsHitTesting(false))
+                .padding(.top, 1)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundStyle(Color.primary)
+                Text(detail)
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(Color.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
     }
 
     // MARK: - Product Header Card

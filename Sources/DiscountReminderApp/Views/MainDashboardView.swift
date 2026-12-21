@@ -486,8 +486,21 @@ public struct MainDashboardView: View {
                 .font(.system(size: 12, weight: .medium))
                 .lineLimit(2)
             Spacer()
+            if isError, let failedURL = viewModel.lastFailedURL {
+                Button("Browser Capture") {
+                    viewModel.openBrowserCapture(url: failedURL)
+                }
+                .buttonStyle(AppleGlassButtonStyle())
+
+                Button("Report Store") {
+                    viewModel.reportUnsupportedStore(urlOverride: failedURL)
+                }
+                .buttonStyle(AppleGlassButtonStyle())
+                .help("Report an unsupported store domain on GitHub")
+            }
             Button {
                 viewModel.statusMessage = nil
+                viewModel.lastFailedURL = nil
             } label: {
                 Image(systemName: "xmark")
                     .font(.system(size: 10, weight: .bold))

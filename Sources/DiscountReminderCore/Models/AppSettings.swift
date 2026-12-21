@@ -55,6 +55,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var viewLayout: ViewLayoutPreferences
     public var launchAtLogin: Bool
     public var accentPalette: AccentPalette
+    public var searchVerifiedStoresOnly: Bool
 
     public init(
         checkIntervalHours: Int = 24,
@@ -74,7 +75,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
         sidebarWidth: Int = 250,
         viewLayout: ViewLayoutPreferences = .advanced,
         launchAtLogin: Bool = false,
-        accentPalette: AccentPalette = .emeraldTeal
+        accentPalette: AccentPalette = .emeraldTeal,
+        searchVerifiedStoresOnly: Bool = false
     ) {
         self.checkIntervalHours = checkIntervalHours
         self.theme = theme
@@ -94,6 +96,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         self.viewLayout = viewLayout
         self.launchAtLogin = launchAtLogin
         self.accentPalette = accentPalette
+        self.searchVerifiedStoresOnly = searchVerifiedStoresOnly
     }
 
     public static let `default` = AppSettings()

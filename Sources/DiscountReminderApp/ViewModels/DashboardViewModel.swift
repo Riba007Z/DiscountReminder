@@ -28,7 +28,7 @@ private final class WeakDashboardBox: @unchecked Sendable {
 
 @MainActor
 public final class DashboardViewModel: ObservableObject {
-    public static let appVersion = "0.7.6.1"
+    public static let appVersion = "0.7.7"
     public static var appBuildNumber: Int {
         Int((Bundle.main.infoDictionary?["CFBundleVersion"] as? String) ?? "") ?? 0
     }
@@ -128,6 +128,7 @@ public final class DashboardViewModel: ObservableObject {
     // MARK: - Banners & Undo
     @Published public var statusMessage: String?
     @Published public var statusIsError: Bool = false
+    @Published public var lastFailedURL: String?
     @Published public var updateInfo: UpdateCheckResult?
     @Published public var isCheckingUpdates: Bool = false
     @Published public var isDownloadingUpdate: Bool = false
@@ -504,6 +505,7 @@ public final class DashboardViewModel: ObservableObject {
             return
         }
 
+        lastFailedURL = nil
         isAddingItem = true
         let category = newItemCategory
         let checkSvc = priceCheckService
@@ -515,6 +517,7 @@ public final class DashboardViewModel: ObservableObject {
             vm.isAddingItem = false
             if result.isSuccess, let item = result.item {
                 vm.newItemURL = ""
+                vm.lastFailedURL = nil
                 vm.clearProductSearch()
                 vm.dismissDuplicateBanner()
                 vm.reloadAll()
@@ -523,6 +526,7 @@ public final class DashboardViewModel: ObservableObject {
                 AppLogger.info("Added item '\(item.title)' at \(item.formattedCurrentPrice)")
                 vm.showStatus("Tracking \(item.title) at \(item.formattedCurrentPrice)")
             } else if result.isDuplicate, let existing = result.item {
+                vm.lastFailedURL = nil
                 vm.selectedItemId = existing.id
                 vm.presentDuplicateBanner(
                     item: existing,
@@ -531,6 +535,7 @@ public final class DashboardViewModel: ObservableObject {
                 )
             } else {
                 AppLogger.error("Failed to add URL '\(url)': \(result.errorMessage ?? "unknown error")")
+                vm.lastFailedURL = url
                 vm.showStatus(result.errorMessage ?? "Failed to add item. Try Browser Capture.", isError: true)
             }
         }
@@ -553,12 +558,18 @@ public final class DashboardViewModel: ObservableObject {
 
         let maxResults = max(3, min(12, settings.maxResultsCount))
         let category = newItemCategory
+        let verifiedOnly = settings.searchVerifiedStoresOnly
         let svc = searchService
         let weakBox = WeakDashboardBox(self)
-        AppLogger.info("Searching products for '\(trimmed)' (category: \(category.rawValue), max: \(maxResults))")
+        AppLogger.info("Searching products for '\(trimmed)' (category: \(category.rawValue), max: \(maxResults), verifiedOnly: \(verifiedOnly))")
 
         productSearchTask = Task {
-            let candidates = await svc.searchByName(query: trimmed, category: category, maxResults: maxResults)
+            let candidates = await svc.searchByName(
+                query: trimmed,
+                category: category,
+                maxResults: maxResults,
+                verifiedStoresOnly: verifiedOnly
+            )
             if Task.isCancelled { return }
             guard let vm = weakBox.value else { return }
             vm.searchCandidates = candidates
@@ -1633,6 +1644,44 @@ public final class DashboardViewModel: ObservableObject {
         NSWorkspace.shared.open(dir)
     }
 
+    public func reportUnsupportedStore(urlOverride: String? = nil) {
+        var domain = ""
+        let rawCandidate: String? = {
+            if let override = urlOverride?.trimmingCharacters(in: .whitespacesAndNewlines), !override.isEmpty {
+                return override
+            }
+            if let failed = lastFailedURL?.trimmingCharacters(in: .whitespacesAndNewlines), !failed.isEmpty {
+                return failed
+            }
+            if isAddBarInputURL {
+                return newItemURL.trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+            return selectedItem?.url.trimmingCharacters(in: .whitespacesAndNewlines)
+        }()
+
+        if let candidate = rawCandidate, !candidate.isEmpty {
+            let lower = candidate.lowercased()
+            let normalized = (lower.hasPrefix("http://") || lower.hasPrefix("https://"))
+                ? candidate
+                : "https://\(candidate)"
+            if let host = URL(string: normalized)?.host, !host.isEmpty {
+                domain = host
+            }
+        }
+
+        let title = domain.isEmpty
+            ? "Unsupported store request"
+            : "Unsupported store: \(domain)"
+        let body = "Domain: \(domain.isEmpty ? "(enter store domain)" : domain)\nWishPal version: \(Self.appVersionDisplay)"
+        let allowed = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
+        let encodedTitle = title.addingPercentEncoding(withAllowedCharacters: allowed) ?? ""
+        let encodedBody = body.addingPercentEncoding(withAllowedCharacters: allowed) ?? ""
+        let issueURLString = "https://github.com/Riba007Z/WishPal/issues/new?title=\(encodedTitle)&body=\(encodedBody)"
+        if let issueURL = URL(string: issueURLString) {
+            NSWorkspace.shared.open(issueURL)
+        }
+    }
+
     public func openInBrowser(_ urlString: String) {
         let decorated = affiliateLinkService.decorateOutboundURL(urlString)
         guard let url = URL(string: decorated) else { return }
@@ -1762,10 +1811,12 @@ public final class DashboardViewModel: ObservableObject {
         statusMessage = message
         statusIsError = isError
         statusDismissTask?.cancel()
+        let timeout: UInt64 = isError ? 10_000_000_000 : 4_500_000_000
         statusDismissTask = Task {
-            try? await Task.sleep(nanoseconds: 4_500_000_000)
+            try? await Task.sleep(nanoseconds: timeout)
             if !Task.isCancelled {
                 self.statusMessage = nil
+                self.lastFailedURL = nil
             }
         }
     }

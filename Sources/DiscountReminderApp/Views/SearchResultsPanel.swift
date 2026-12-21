@@ -17,6 +17,24 @@ public struct SearchResultsPanel: View {
                 retailSection
             }
 
+            Toggle(
+                "Verified stores only (hide unverified domains in search; direct URL paste still works)",
+                isOn: Binding(
+                    get: { viewModel.settings.searchVerifiedStoresOnly },
+                    set: { val in
+                        viewModel.updateSettings { $0.searchVerifiedStoresOnly = val }
+                        let currentQuery = viewModel.lastProductSearchQuery
+                        if !currentQuery.isEmpty {
+                            viewModel.performProductSearch(query: currentQuery)
+                        }
+                    }
+                )
+            )
+            .toggleStyle(.checkbox)
+            .controlSize(.small)
+            .font(.system(size: 11))
+            .foregroundStyle(Color.secondary)
+
             Divider()
                 .overlay(Color.white.opacity(0.08))
 
@@ -28,7 +46,8 @@ public struct SearchResultsPanel: View {
         .overlay(
             Rectangle()
                 .frame(height: 1)
-                .foregroundStyle(Color.white.opacity(0.10)),
+                .foregroundStyle(Color.white.opacity(0.10))
+                .allowsHitTesting(false),
             alignment: .bottom
         )
     }
@@ -275,6 +294,7 @@ public struct SearchResultsPanel: View {
             .overlay(
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .strokeBorder(Color.white.opacity(0.12), lineWidth: 0.75)
+                    .allowsHitTesting(false)
             )
 
             VStack(alignment: .leading, spacing: 3) {
@@ -337,10 +357,12 @@ public struct SearchResultsPanel: View {
         .background(
             RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .fill(Color.white.opacity(0.045))
+                .allowsHitTesting(false)
         )
         .overlay(
             RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .strokeBorder(Color.white.opacity(0.09), lineWidth: 0.75)
+                .allowsHitTesting(false)
         )
     }
 

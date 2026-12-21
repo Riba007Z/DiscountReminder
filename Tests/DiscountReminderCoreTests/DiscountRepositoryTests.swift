@@ -184,4 +184,24 @@ final class DiscountRepositoryTests: XCTestCase {
         XCTAssertTrue(try repo.getSourcePriceHistory(sourceId: src.id).isEmpty)
         XCTAssertEqual(try repo.getUnreadNotificationCount(), 0)
     }
+
+    func testSaveSettingsPersistsSearchVerifiedStoresOnly() throws {
+        let repo = try DiscountRepository(databasePath: ":memory:")
+        let defaults = try repo.getSettings()
+        XCTAssertFalse(defaults.searchVerifiedStoresOnly)
+
+        var updated = defaults
+        updated.searchVerifiedStoresOnly = true
+        try repo.saveSettings(updated)
+
+        let reloaded = try repo.getSettings()
+        XCTAssertTrue(reloaded.searchVerifiedStoresOnly)
+
+        var revertedSettings = reloaded
+        revertedSettings.searchVerifiedStoresOnly = false
+        try repo.saveSettings(revertedSettings)
+
+        let reverted = try repo.getSettings()
+        XCTAssertFalse(reverted.searchVerifiedStoresOnly)
+    }
 }

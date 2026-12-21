@@ -97,6 +97,18 @@ public struct SettingsPopoverView: View {
                 .font(.system(size: 12))
 
                 Toggle(
+                    "Verified stores only",
+                    isOn: Binding(
+                        get: { viewModel.settings.searchVerifiedStoresOnly },
+                        set: { val in viewModel.updateSettings { $0.searchVerifiedStoresOnly = val } }
+                    )
+                )
+                .toggleStyle(.switch)
+                .controlSize(.small)
+                .font(.system(size: 12))
+                .help("Hide unverified domains in search; direct URL paste still works")
+
+                Toggle(
                     "Launch at login",
                     isOn: Binding(
                         get: { viewModel.settings.launchAtLogin },
@@ -327,15 +339,22 @@ public struct SettingsPopoverView: View {
                         viewModel.openLogsFolder()
                     }
                     .buttonStyle(AppleGlassButtonStyle())
+
+                    Button("Report Store") {
+                        viewModel.reportUnsupportedStore()
+                    }
+                    .buttonStyle(AppleGlassButtonStyle())
+                    .help("Report an unsupported store domain")
                 }
 
                 Divider().overlay(Color.white.opacity(0.08))
 
                 VStack(alignment: .leading, spacing: 6) {
-                    HStack {
+                    HStack(spacing: 6) {
                         Text("WishPal \(DashboardViewModel.appVersionDisplay)")
                             .font(.system(size: 11))
                             .foregroundStyle(Color.secondary)
+                            .lineLimit(1)
                         Spacer()
                         if let info = viewModel.updateInfo, info.isUpdateAvailable, !viewModel.isDownloadingUpdate {
                             if info.downloadURL != nil && MacAutoUpdater.isRunningFromAppBundle {

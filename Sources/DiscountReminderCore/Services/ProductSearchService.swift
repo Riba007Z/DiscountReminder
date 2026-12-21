@@ -302,7 +302,8 @@ public final class ProductSearchService: @unchecked Sendable {
     public func searchByName(
         query: String,
         category: ProductCategory = .all,
-        maxResults: Int = 5
+        maxResults: Int = 5,
+        verifiedStoresOnly: Bool = false
     ) async -> [ProductSearchCandidate] {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return [] }
@@ -322,7 +323,9 @@ public final class ProductSearchService: @unchecked Sendable {
                     )
                 }
                 group.addTask { await self.searchBilliger(query: trimmed) }
-                group.addTask { await self.searchDuckDuckGo(searchQuery: "\(trimmed) buy", originalQuery: trimmed) }
+                if !verifiedStoresOnly {
+                    group.addTask { await self.searchDuckDuckGo(searchQuery: "\(trimmed) buy", originalQuery: trimmed) }
+                }
 
             case .audio:
                 group.addTask {
@@ -359,7 +362,9 @@ public final class ProductSearchService: @unchecked Sendable {
                 }
                 group.addTask { await self.searchThomann(query: trimmed) }
                 group.addTask { await self.searchBilliger(query: trimmed) }
-                group.addTask { await self.searchDuckDuckGo(searchQuery: "\(trimmed) buy", originalQuery: trimmed) }
+                if !verifiedStoresOnly {
+                    group.addTask { await self.searchDuckDuckGo(searchQuery: "\(trimmed) buy", originalQuery: trimmed) }
+                }
 
             case .tech, .gaming:
                 group.addTask {
@@ -381,7 +386,9 @@ public final class ProductSearchService: @unchecked Sendable {
                 group.addTask { await self.searchAlternate(query: trimmed) }
                 group.addTask { await self.searchBilliger(query: trimmed) }
                 group.addTask { await self.searchHarveyNorman(query: trimmed) }
-                group.addTask { await self.searchDuckDuckGo(searchQuery: "\(trimmed) buy", originalQuery: trimmed) }
+                if !verifiedStoresOnly {
+                    group.addTask { await self.searchDuckDuckGo(searchQuery: "\(trimmed) buy", originalQuery: trimmed) }
+                }
 
             case .home:
                 group.addTask {
@@ -402,7 +409,9 @@ public final class ProductSearchService: @unchecked Sendable {
                 }
                 group.addTask { await self.searchBilliger(query: trimmed) }
                 group.addTask { await self.searchHarveyNorman(query: trimmed) }
-                group.addTask { await self.searchDuckDuckGo(searchQuery: "\(trimmed) buy", originalQuery: trimmed) }
+                if !verifiedStoresOnly {
+                    group.addTask { await self.searchDuckDuckGo(searchQuery: "\(trimmed) buy", originalQuery: trimmed) }
+                }
 
             case .fashion:
                 group.addTask {
@@ -423,7 +432,9 @@ public final class ProductSearchService: @unchecked Sendable {
                 }
                 group.addTask { await self.searchBlueTomato(query: trimmed) }
                 group.addTask { await self.searchBilliger(query: trimmed) }
-                group.addTask { await self.searchDuckDuckGo(searchQuery: "\(trimmed) buy", originalQuery: trimmed) }
+                if !verifiedStoresOnly {
+                    group.addTask { await self.searchDuckDuckGo(searchQuery: "\(trimmed) buy", originalQuery: trimmed) }
+                }
 
             case .all:
                 group.addTask {
@@ -444,7 +455,9 @@ public final class ProductSearchService: @unchecked Sendable {
                 }
                 group.addTask { await self.searchBilliger(query: trimmed) }
                 group.addTask { await self.searchAlternate(query: trimmed) }
-                group.addTask { await self.searchDuckDuckGo(searchQuery: "\(trimmed) buy", originalQuery: trimmed) }
+                if !verifiedStoresOnly {
+                    group.addTask { await self.searchDuckDuckGo(searchQuery: "\(trimmed) buy", originalQuery: trimmed) }
+                }
             }
 
             var collected: [ProductSearchCandidate] = []
