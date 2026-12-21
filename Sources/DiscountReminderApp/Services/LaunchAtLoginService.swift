@@ -15,9 +15,9 @@ public enum LaunchAtLoginService {
     public static func setEnabled(_ enabled: Bool) -> Result<Void, Error> {
         guard isAvailable else {
             return .failure(NSError(
-                domain: "DiscountReminder",
+                domain: "WishPal",
                 code: 1,
-                userInfo: [NSLocalizedDescriptionKey: "Launch at Login requires running the packaged DiscountReminder.app bundle."]
+                userInfo: [NSLocalizedDescriptionKey: "Launch at Login requires running the packaged WishPal.app bundle."]
             ))
         }
         do {

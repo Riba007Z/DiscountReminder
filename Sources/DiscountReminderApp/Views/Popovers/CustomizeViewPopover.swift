@@ -80,9 +80,13 @@ public struct CustomizeViewPopover: View {
     }
 
     private func presetButton(_ title: String, _ preset: ViewLayoutPreferences) -> some View {
-        let isSelected = viewModel.viewLayout == preset
+        var normalizedCurrent = viewModel.viewLayout
+        normalizedCurrent.graphTheme = "System"
+        let isSelected = normalizedCurrent == preset
         return Button {
-            viewModel.applyLayoutPreset(preset)
+            var next = preset
+            next.graphTheme = viewModel.viewLayout.graphTheme
+            viewModel.applyLayoutPreset(next)
         } label: {
             Text(title)
                 .font(.system(size: 11.5, weight: isSelected ? .semibold : .medium))

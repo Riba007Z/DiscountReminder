@@ -14,38 +14,57 @@ public struct MainDashboardView: View {
     }
 
     public var body: some View {
-        let scale = CGFloat(viewModel.settings.uiScaleFactor)
+        dashboardContent
+            .sheet(
+                isPresented: Binding(
+                    get: { !isMenuBarPopover && viewModel.isGroupEditorOpen },
+                    set: { if !$0 { viewModel.isGroupEditorOpen = false } }
+                )
+            ) {
+                GroupEditorSheet(viewModel: viewModel)
+            }
+            .sheet(
+                isPresented: Binding(
+                    get: { !isMenuBarPopover && viewModel.isCompareStoresOpen && viewModel.selectedItem != nil },
+                    set: { if !$0 { viewModel.isCompareStoresOpen = false } }
+                )
+            ) {
+                if let item = viewModel.selectedItem {
+                    CompareStoresSheet(viewModel: viewModel, item: item)
+                }
+            }
+            .sheet(
+                isPresented: Binding(
+                    get: { !isMenuBarPopover && viewModel.isBrowserCaptureOpen },
+                    set: { if !$0 { viewModel.isBrowserCaptureOpen = false } }
+                )
+            ) {
+                BrowserCaptureSheet(
+                    initialURL: viewModel.browserCaptureInitialURL,
+                    onCapture: { url, result in
+                        viewModel.handleCapturedProduct(url: url, result: result)
+                    },
+                    onClose: {
+                        viewModel.isBrowserCaptureOpen = false
+                    }
+                )
+            }
+            .onChange(of: viewModel.isGroupEditorOpen) { _, isOpen in
+                if isMenuBarPopover && isOpen { promoteToMainWindow() }
+            }
+            .onChange(of: viewModel.isCompareStoresOpen) { _, isOpen in
+                if isMenuBarPopover && isOpen { promoteToMainWindow() }
+            }
+            .onChange(of: viewModel.isBrowserCaptureOpen) { _, isOpen in
+                if isMenuBarPopover && isOpen { promoteToMainWindow() }
+            }
+    }
 
-        Group {
-            if abs(scale - 1.0) > 0.005 {
-                GeometryReader { geo in
-                    dashboardContent
-                        .frame(width: geo.size.width / scale, height: geo.size.height / scale)
-                        .scaleEffect(scale, anchor: .center)
-                        .frame(width: geo.size.width, height: geo.size.height)
-                }
-            } else {
-                dashboardContent
-            }
-        }
-        .sheet(isPresented: $viewModel.isGroupEditorOpen) {
-            GroupEditorSheet(viewModel: viewModel)
-        }
-        .sheet(isPresented: $viewModel.isCompareStoresOpen) {
-            if let item = viewModel.selectedItem {
-                CompareStoresSheet(viewModel: viewModel, item: item)
-            }
-        }
-        .sheet(isPresented: $viewModel.isBrowserCaptureOpen) {
-            BrowserCaptureSheet(
-                initialURL: viewModel.browserCaptureInitialURL,
-                onCapture: { url, result in
-                    viewModel.handleCapturedProduct(url: url, result: result)
-                },
-                onClose: {
-                    viewModel.isBrowserCaptureOpen = false
-                }
-            )
+    private func promoteToMainWindow() {
+        NSApp.setActivationPolicy(.regular)
+        openWindow(id: "main-window")
+        DispatchQueue.main.async {
+            NSApp.activate(ignoringOtherApps: true)
         }
     }
 
@@ -53,8 +72,10 @@ public struct MainDashboardView: View {
         ZStack {
             VisualEffectBackdrop(material: isMenuBarPopover ? .popover : .hudWindow)
                 .ignoresSafeArea()
+                .allowsHitTesting(false)
             LiquidGlass.windowSheen
                 .ignoresSafeArea()
+                .allowsHitTesting(false)
                 .overlay(
                     accent.primary.opacity(0.05)
                         .ignoresSafeArea()
@@ -288,9 +309,11 @@ public struct MainDashboardView: View {
                 Button {
                     NSApp.setActivationPolicy(.regular)
                     openWindow(id: "main-window")
-                    NSApp.activate(ignoringOtherApps: true)
-                    if viewModel.settings.permanentFullScreen {
-                        viewModel.applyPermanentFullScreen(true)
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                        NSApp.activate(ignoringOtherApps: true)
+                        if viewModel.settings.permanentFullScreen {
+                            viewModel.applyPermanentFullScreen(true)
+                        }
                     }
                 } label: {
                     Image(systemName: "arrow.up.left.and.arrow.down.right")
@@ -317,6 +340,8 @@ public struct MainDashboardView: View {
             TextField("Search product name (e.g. Sony XM5) or paste URL…", text: $viewModel.newItemURL)
                 .textFieldStyle(.plain)
                 .font(.system(size: 13))
+                .padding(.vertical, 4)
+                .contentShape(Rectangle())
                 .onSubmit {
                     viewModel.addItemFromBar()
                 }
@@ -328,6 +353,8 @@ public struct MainDashboardView: View {
                     Image(systemName: "xmark.circle.fill")
                         .font(.system(size: 12))
                         .foregroundStyle(Color.secondary)
+                        .padding(4)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .help("Clear input")
@@ -338,8 +365,9 @@ public struct MainDashboardView: View {
                     Text(cat.displayName).tag(cat)
                 }
             }
+            .labelsHidden()
             .pickerStyle(.menu)
-            .frame(width: 96)
+            .frame(width: 112)
 
             Button {
                 viewModel.openBrowserCapture()
@@ -369,7 +397,8 @@ public struct MainDashboardView: View {
         .overlay(
             Rectangle()
                 .frame(height: 1)
-                .foregroundStyle(Color.white.opacity(0.10)),
+                .foregroundStyle(Color.white.opacity(0.10))
+                .allowsHitTesting(false),
             alignment: .bottom
         )
     }
@@ -404,6 +433,8 @@ public struct MainDashboardView: View {
             } label: {
                 Image(systemName: "xmark")
                     .font(.system(size: 10, weight: .bold))
+                    .padding(4)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .foregroundStyle(Color.secondary)
@@ -415,7 +446,8 @@ public struct MainDashboardView: View {
         .overlay(
             Rectangle()
                 .frame(height: 1)
-                .foregroundStyle(LiquidGlass.appleAmber.opacity(0.28)),
+                .foregroundStyle(LiquidGlass.appleAmber.opacity(0.28))
+                .allowsHitTesting(false),
             alignment: .bottom
         )
     }
@@ -459,6 +491,8 @@ public struct MainDashboardView: View {
             } label: {
                 Image(systemName: "xmark")
                     .font(.system(size: 10, weight: .bold))
+                    .padding(4)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .foregroundStyle(Color.secondary)
@@ -504,6 +538,8 @@ public struct MainDashboardView: View {
                 } label: {
                     Image(systemName: "xmark")
                         .font(.system(size: 10, weight: .bold))
+                        .padding(4)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(Color.secondary)

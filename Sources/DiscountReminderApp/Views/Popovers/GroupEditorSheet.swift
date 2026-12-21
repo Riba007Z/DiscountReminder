@@ -102,7 +102,10 @@ public struct GroupEditorSheet: View {
                                 .buttonStyle(AppleGlassButtonStyle())
 
                                 Button {
-                                    let safe = group.name.replacingOccurrences(of: " ", with: "-")
+                                    let safe = group.name
+                                        .replacingOccurrences(of: " ", with: "-")
+                                        .replacingOccurrences(of: "/", with: "-")
+                                        .replacingOccurrences(of: ":", with: "-")
                                     viewModel.exportJSONBackup(onlyGroupId: group.id, suggestedName: "WishPal-\(safe).json")
                                 } label: {
                                     Image(systemName: "square.and.arrow.up")

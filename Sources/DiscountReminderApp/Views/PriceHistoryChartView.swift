@@ -450,16 +450,21 @@ public struct PriceHistoryChartView: View {
                     .font(.system(size: 10.5, weight: .medium))
                     .buttonStyle(.plain)
                     .foregroundStyle(Color.secondary)
+                    .padding(.horizontal, 4)
+                    .padding(.vertical, 2)
+                    .contentShape(Rectangle())
                 }
                 .padding(.horizontal, 9)
                 .padding(.vertical, 5)
                 .background(
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
                         .fill(LiquidGlass.appleGreen.opacity(0.12))
+                        .allowsHitTesting(false)
                 )
                 .overlay(
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
                         .strokeBorder(LiquidGlass.appleGreen.opacity(0.35), lineWidth: 0.75)
+                        .allowsHitTesting(false)
                 )
             }
 
@@ -496,9 +501,31 @@ public struct PriceHistoryChartView: View {
     // MARK: - Header
 
     private var headerRow: some View {
-        HStack(spacing: 8) {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                headerTitleGroup
+                Spacer(minLength: 4)
+                headerControlsGroup
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 8) {
+                    headerTitleGroup
+                    Spacer(minLength: 4)
+                }
+                HStack(spacing: 6) {
+                    headerControlsGroup
+                    Spacer(minLength: 0)
+                }
+            }
+        }
+    }
+
+    private var headerTitleGroup: some View {
+        HStack(spacing: 6) {
             Text("Price History")
                 .font(.system(size: 13.5, weight: .semibold))
+                .lineLimit(1)
+                .fixedSize()
 
             if isZoomedOrPanned {
                 Text(String(format: "%.1f×", interaction.zoomFactor))
@@ -507,10 +534,13 @@ public struct PriceHistoryChartView: View {
                     .padding(.horizontal, 5)
                     .padding(.vertical, 1.5)
                     .background(Capsule().fill(accent.soft))
+                    .fixedSize()
             }
+        }
+    }
 
-            Spacer()
-
+    private var headerControlsGroup: some View {
+        HStack(spacing: 6) {
             // Set Alert on Graph toggle
             Button {
                 interaction.isPlacingAlert.toggle()
@@ -523,24 +553,29 @@ public struct PriceHistoryChartView: View {
                         .font(.system(size: 10.5, weight: .semibold))
                     Text("Set Alert")
                         .font(.system(size: 11, weight: .medium))
+                        .lineLimit(1)
                 }
                 .padding(.horizontal, 8)
                 .padding(.vertical, 3.5)
                 .background(
                     Capsule().fill(interaction.isPlacingAlert ? accent.primary : Color.primary.opacity(0.08))
+                        .allowsHitTesting(false)
                 )
                 .overlay(
                     Capsule().strokeBorder(
                         interaction.isPlacingAlert ? accent.primary.opacity(0.9) : Color.white.opacity(0.12),
                         lineWidth: 0.75
                     )
+                    .allowsHitTesting(false)
                 )
                 .foregroundStyle(interaction.isPlacingAlert ? accent.buttonForeground : Color.primary)
                 .contentShape(Capsule())
             }
             .buttonStyle(.plain)
+            .fixedSize()
             .disabled(primaryPoints.isEmpty)
-            .help(interaction.isPlacingAlert ? "Click chart to place target alert (click again to cancel)" : "Place a target price alert directly on the graph")
+            .opacity(primaryPoints.isEmpty ? 0.40 : 1.0)
+            .help(primaryPoints.isEmpty ? "Refresh price once to enable setting an alert on the chart (or use Target Alert above)" : (interaction.isPlacingAlert ? "Click chart to place target alert (click again to cancel)" : "Place a target price alert directly on the graph"))
 
             // Timeframe Segmented Pills
             HStack(spacing: 2) {
@@ -550,22 +585,27 @@ public struct PriceHistoryChartView: View {
                     } label: {
                         Text(range.rawValue)
                             .font(.system(size: 11, weight: viewModel.chartRange == range ? .semibold : .medium))
+                            .lineLimit(1)
                             .padding(.horizontal, 8)
                             .padding(.vertical, 3)
                             .background(
                                 Capsule().fill(viewModel.chartRange == range ? accent.primary : Color.clear)
+                                    .allowsHitTesting(false)
                             )
                             .foregroundStyle(viewModel.chartRange == range ? accent.buttonForeground : Color.secondary)
                             .contentShape(Capsule())
                     }
                     .buttonStyle(.plain)
+                    .fixedSize()
                 }
             }
             .padding(2)
-            .background(Capsule().fill(Color.primary.opacity(0.08)))
+            .background(Capsule().fill(Color.primary.opacity(0.08)).allowsHitTesting(false))
+            .fixedSize()
 
             // Zoom Controls
             HStack(spacing: 4) {
+                let zoomOutDisabled = interaction.zoomFactor <= Self.minZoom + 0.001 || primaryPoints.isEmpty
                 Button {
                     applyZoomDelta(-0.5)
                 } label: {
@@ -575,9 +615,11 @@ public struct PriceHistoryChartView: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .disabled(interaction.zoomFactor <= Self.minZoom + 0.001 || primaryPoints.isEmpty)
+                .disabled(zoomOutDisabled)
+                .opacity(zoomOutDisabled ? 0.35 : 1.0)
                 .help("Zoom out")
 
+                let zoomInDisabled = interaction.zoomFactor >= Self.maxZoom - 0.001 || primaryPoints.isEmpty
                 Button {
                     applyZoomDelta(0.5)
                 } label: {
@@ -587,7 +629,8 @@ public struct PriceHistoryChartView: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .disabled(interaction.zoomFactor >= Self.maxZoom - 0.001 || primaryPoints.isEmpty)
+                .disabled(zoomInDisabled)
+                .opacity(zoomInDisabled ? 0.35 : 1.0)
                 .help("Zoom in (or scroll wheel over graph)")
 
                 if isZoomedOrPanned {
@@ -597,11 +640,14 @@ public struct PriceHistoryChartView: View {
                     .font(.system(size: 10.5, weight: .medium))
                     .buttonStyle(.plain)
                     .foregroundStyle(accent.primary)
+                    .padding(.horizontal, 3)
+                    .contentShape(Rectangle())
                 }
             }
             .padding(.horizontal, 7)
             .padding(.vertical, 4)
-            .background(Capsule().fill(Color.primary.opacity(0.08)))
+            .background(Capsule().fill(Color.primary.opacity(0.08)).allowsHitTesting(false))
+            .fixedSize()
         }
     }
 
@@ -775,32 +821,48 @@ public struct PriceHistoryChartView: View {
                                 if interaction.isPlacingAlert {
                                     interaction.selectedDate = nil
                                     interaction.isHoveringTargetLine = false
-                                    interaction.hoverPriceCents = priceCents(
+                                    let nextPrice = priceCents(
                                         atLocalY: localY,
                                         plotHeight: frame.height,
                                         proxy: proxy,
                                         domain: activeYDomain
                                     )
+                                    if interaction.hoverPriceCents != nextPrice {
+                                        interaction.hoverPriceCents = nextPrice
+                                    }
                                     return
                                 }
 
                                 if interaction.dragMode == .none {
+                                    let hoveringTarget: Bool
                                     if let target = item.targetPriceCents,
                                        target > 0,
                                        let targetY = proxy.position(forY: Double(target) / 100.0) {
-                                        interaction.isHoveringTargetLine = abs(localY - targetY) <= 12
+                                        hoveringTarget = abs(localY - targetY) <= 12
                                     } else {
-                                        interaction.isHoveringTargetLine = false
+                                        hoveringTarget = false
+                                    }
+                                    if interaction.isHoveringTargetLine != hoveringTarget {
+                                        interaction.isHoveringTargetLine = hoveringTarget
                                     }
                                     if let date: Date = proxy.value(atX: localX) {
-                                        interaction.selectedDate = date
+                                        let prev = interaction.selectedDate
+                                        if prev == nil || abs(date.timeIntervalSince(prev!)) > 1800 {
+                                            interaction.selectedDate = date
+                                        }
                                     }
                                 }
                             case .ended:
-                                interaction.isHoveredChart = false
-                                interaction.selectedDate = nil
-                                interaction.isHoveringTargetLine = false
-                                if interaction.dragMode == .none {
+                                if interaction.isHoveredChart {
+                                    interaction.isHoveredChart = false
+                                }
+                                if interaction.selectedDate != nil {
+                                    interaction.selectedDate = nil
+                                }
+                                if interaction.isHoveringTargetLine {
+                                    interaction.isHoveringTargetLine = false
+                                }
+                                if interaction.dragMode == .none && interaction.hoverPriceCents != nil {
                                     interaction.hoverPriceCents = nil
                                 }
                             }
@@ -899,27 +961,6 @@ public struct PriceHistoryChartView: View {
                                     }
                                 }
                         )
-                        .simultaneousGesture(
-                            SpatialTapGesture(coordinateSpace: .local)
-                                .onEnded { value in
-                                    guard interaction.isPlacingAlert,
-                                          let plotFrame = proxy.plotFrame else { return }
-                                    let frame = geo[plotFrame]
-                                    let localY = value.location.y - frame.origin.y
-                                    let finalCents = priceCents(
-                                        atLocalY: localY,
-                                        plotHeight: frame.height,
-                                        proxy: proxy,
-                                        domain: activeYDomain
-                                    ) ?? interaction.hoverPriceCents
-                                    interaction.isPlacingAlert = false
-                                    interaction.hoverPriceCents = nil
-                                    interaction.dragMode = .none
-                                    if let cents = finalCents, cents > 0 {
-                                        viewModel.updateTargetPriceCents(item, cents: cents)
-                                    }
-                                }
-                        )
                 }
             }
             .background(
@@ -950,6 +991,7 @@ public struct PriceHistoryChartView: View {
                         isGraphDark ? Color.white.opacity(0.08) : Color(hex: "#0F172A").opacity(0.10),
                         lineWidth: 0.75
                     )
+                    .allowsHitTesting(false)
             )
             .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
 
@@ -1030,20 +1072,24 @@ public struct PriceHistoryChartView: View {
                     .padding(.vertical, 3.5)
                     .background(
                         Capsule().fill(interaction.isAddSourceOpen ? accent.soft : Color.primary.opacity(0.08))
+                            .allowsHitTesting(false)
                     )
                     .overlay(
                         Capsule().strokeBorder(
                             interaction.isAddSourceOpen ? accent.primary.opacity(0.65) : Color.white.opacity(0.14),
                             lineWidth: 0.75
                         )
+                        .allowsHitTesting(false)
                     )
                     .foregroundStyle(interaction.isAddSourceOpen ? accent.primary : Color.primary)
+                    .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
                 .help("Add a competing store URL directly to this graph")
             }
 
             if interaction.isAddSourceOpen {
+                let addDisabled = interaction.newSourceURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                 HStack(spacing: 6) {
                     Image(systemName: "link")
                         .font(.system(size: 11))
@@ -1061,16 +1107,20 @@ public struct PriceHistoryChartView: View {
                             .controlSize(.small)
                             .scaleEffect(0.75)
                     } else {
-                        Button("Add") {
+                        Button {
                             submitInlineSource()
+                        } label: {
+                            Text("Add")
+                                .font(.system(size: 11, weight: .semibold))
+                                .padding(.horizontal, 9)
+                                .padding(.vertical, 3)
+                                .background(Capsule().fill(accent.primary).allowsHitTesting(false))
+                                .foregroundStyle(accent.buttonForeground)
+                                .contentShape(Capsule())
                         }
-                        .font(.system(size: 11, weight: .semibold))
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 3)
-                        .background(Capsule().fill(accent.primary))
-                        .foregroundStyle(accent.buttonForeground)
                         .buttonStyle(.plain)
-                        .disabled(interaction.newSourceURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        .disabled(addDisabled)
+                        .opacity(addDisabled ? 0.45 : 1.0)
                     }
 
                     Button {
@@ -1090,10 +1140,12 @@ public struct PriceHistoryChartView: View {
                 .background(
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
                         .fill(Color.primary.opacity(0.06))
+                        .allowsHitTesting(false)
                 )
                 .overlay(
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
                         .strokeBorder(Color.white.opacity(0.14), lineWidth: 0.75)
+                        .allowsHitTesting(false)
                 )
             }
         }
@@ -1115,7 +1167,7 @@ public struct PriceHistoryChartView: View {
         }
         .padding(.horizontal, 7.5)
         .padding(.vertical, 3.5)
-        .background(Capsule().fill(Color.primary.opacity(0.05)))
+        .background(Capsule().fill(Color.primary.opacity(0.05)).allowsHitTesting(false))
     }
 
     private func extraSourceLegendChip(_ src: TrackedItemSource) -> some View {
@@ -1157,6 +1209,7 @@ public struct PriceHistoryChartView: View {
                             .foregroundStyle(isHidden ? Color.secondary.opacity(0.55) : Color.primary)
                     }
                 }
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .help(isHidden ? "Show \(src.sourceName) on graph" : "Hide \(src.sourceName) on graph")
@@ -1168,7 +1221,7 @@ public struct PriceHistoryChartView: View {
                 Text("×")
                     .font(.system(size: 11.5, weight: .semibold))
                     .foregroundStyle(isHovered ? LiquidGlass.appleRed : Color.secondary.opacity(0.55))
-                    .padding(.horizontal, 3)
+                    .padding(.horizontal, 4)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -1178,9 +1231,11 @@ public struct PriceHistoryChartView: View {
         .padding(.vertical, 3.5)
         .background(
             Capsule().fill(isHovered ? Color.primary.opacity(0.11) : Color.primary.opacity(isHidden ? 0.03 : 0.06))
+                .allowsHitTesting(false)
         )
         .overlay(
             Capsule().strokeBorder(isHidden ? Color.white.opacity(0.06) : dotColor.opacity(0.32), lineWidth: 0.75)
+                .allowsHitTesting(false)
         )
         .onHover { hovering in
             if hovering {
@@ -1274,13 +1329,13 @@ public struct PriceHistoryChartView: View {
         let trimmed = interaction.newSourceURL.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, !interaction.isAddingSource else { return }
         interaction.isAddingSource = true
-        let existingCount = viewModel.selectedSources.count
+        let originalItemId = item.id
         let state = interaction
         let vm = viewModel
         Task { @MainActor in
-            await vm.addComparisonSource(url: trimmed, customName: nil)
+            let added = await vm.addComparisonSource(url: trimmed, customName: nil)
             state.isAddingSource = false
-            if vm.selectedSources.count > existingCount {
+            if added && vm.selectedItemId == originalItemId {
                 state.newSourceURL = ""
                 state.isAddSourceOpen = false
             }

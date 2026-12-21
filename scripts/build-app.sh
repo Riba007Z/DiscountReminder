@@ -20,7 +20,7 @@ for arg in "$@"; do
     esac
 done
 
-APP_NAME="DiscountReminder"
+APP_NAME="WishPal"
 DIST_DIR="$ROOT_DIR/dist"
 APP_BUNDLE="$DIST_DIR/$APP_NAME.app"
 CONTENTS_DIR="$APP_BUNDLE/Contents"

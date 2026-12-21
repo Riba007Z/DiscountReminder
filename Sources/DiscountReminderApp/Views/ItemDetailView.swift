@@ -60,6 +60,9 @@ public struct ItemDetailView: View {
                         drafts.titleDraft = newTitle
                     }
                 }
+                .onChange(of: item.notes) { _, newNotes in
+                    drafts.notesDraft = newNotes ?? ""
+                }
             } else {
                 emptyState
             }
@@ -128,6 +131,7 @@ public struct ItemDetailView: View {
                 .overlay(
                     RoundedRectangle(cornerRadius: 12, style: .continuous)
                         .strokeBorder(Color.white.opacity(0.14), lineWidth: 0.75)
+                        .allowsHitTesting(false)
                 )
 
                 VStack(alignment: .leading, spacing: 6) {
@@ -156,6 +160,7 @@ public struct ItemDetailView: View {
                         Text(item.title)
                             .font(.system(size: 17, weight: .bold))
                             .lineLimit(2)
+                            .contentShape(Rectangle())
                             .onTapGesture {
                                 drafts.titleDraft = item.title
                                 drafts.isEditingTitle = true
@@ -185,6 +190,7 @@ public struct ItemDetailView: View {
                                 .background(Capsule().fill(Color.primary.opacity(0.08)))
                                 .overlay(
                                     Capsule().strokeBorder(Color.white.opacity(0.12), lineWidth: 0.5)
+                                        .allowsHitTesting(false)
                                 )
                                 .contentShape(Capsule())
                             }
@@ -219,10 +225,13 @@ public struct ItemDetailView: View {
                             .background(Capsule().fill(Color.primary.opacity(0.08)))
                             .overlay(
                                 Capsule().strokeBorder(Color.white.opacity(0.14), lineWidth: 0.6)
+                                    .allowsHitTesting(false)
                             )
                             .foregroundStyle(Color.primary)
+                            .contentShape(Capsule())
                         }
                         .menuStyle(.borderlessButton)
+                        .menuIndicator(.hidden)
                         .fixedSize()
                         .help("Change product category")
                     }
@@ -320,7 +329,9 @@ public struct ItemDetailView: View {
                                         )
                                         .overlay(
                                             Capsule().strokeBorder(isMember ? Color(hex: group.colorHex) : Color.white.opacity(0.12), lineWidth: 0.75)
+                                                .allowsHitTesting(false)
                                         )
+                                        .contentShape(Capsule())
                                     }
                                     .buttonStyle(.plain)
                                 }
@@ -542,6 +553,8 @@ public struct ItemDetailView: View {
                         Text("Daily History Log (\(viewModel.selectedHistory.count))")
                             .font(.system(size: 12.5, weight: .semibold))
                     }
+                    .padding(.vertical, 2)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
 

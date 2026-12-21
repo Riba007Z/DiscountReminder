@@ -10,11 +10,11 @@ public enum MacAutoUpdaterError: LocalizedError {
     public var errorDescription: String? {
         switch self {
         case .notBundledApp:
-            return "Auto-update requires running the packaged DiscountReminder.app bundle."
+            return "Auto-update requires running the packaged WishPal.app bundle."
         case .extractionFailed(let msg):
             return "Could not extract update archive: \(msg)"
         case .appBundleNotFound:
-            return "DiscountReminder.app was not found inside the downloaded update."
+            return "WishPal.app was not found inside the downloaded update."
         }
     }
 }
@@ -25,19 +25,32 @@ public enum MacAutoUpdater {
     }
 
     /// Extracts a downloaded `.zip` or `.dmg`, replaces the currently running `.app` bundle
-    /// after this process exits, and automatically relaunches the updated app.
+    /// (migrating `DiscountReminder.app` to `WishPal.app`) after this process exits, and relaunches.
     public static func installArchiveAndRelaunch(archiveURL: URL) throws {
         guard isRunningFromAppBundle else {
             throw MacAutoUpdaterError.notBundledApp
         }
 
         let currentAppURL = Bundle.main.bundleURL
-        if currentAppURL.path.hasPrefix("/Volumes/") {
-            throw MacAutoUpdaterError.extractionFailed("Please move WishPal to /Applications first before auto-updating.")
+        let currentPath = currentAppURL.path
+        if currentPath.hasPrefix("/Volumes/") || currentPath.contains("/AppTranslocation/") {
+            throw MacAutoUpdaterError.extractionFailed("Please move WishPal.app to /Applications first before auto-updating.")
         }
+        let parentDir = currentAppURL.deletingLastPathComponent()
+        guard FileManager.default.isWritableFile(atPath: parentDir.path) else {
+            throw MacAutoUpdaterError.extractionFailed("Cannot write to \(parentDir.path). Move WishPal.app to /Applications or your ~/Applications folder.")
+        }
+
+        let targetAppURL: URL
+        if currentAppURL.lastPathComponent == "DiscountReminder.app" {
+            targetAppURL = parentDir.appendingPathComponent("WishPal.app", isDirectory: true)
+        } else {
+            targetAppURL = currentAppURL
+        }
+
         let fm = FileManager.default
         let extractDir = fm.temporaryDirectory
-            .appendingPathComponent("DiscountReminderExtract-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("WishPalExtract-\(UUID().uuidString)", isDirectory: true)
         try fm.createDirectory(at: extractDir, withIntermediateDirectories: true)
 
         let ext = archiveURL.pathExtension.lowercased()
@@ -65,7 +78,7 @@ public enum MacAutoUpdater {
             guard let found = findAppBundle(in: mountDir) else {
                 throw MacAutoUpdaterError.appBundleNotFound
             }
-            let copied = extractDir.appendingPathComponent("DiscountReminder.app", isDirectory: true)
+            let copied = extractDir.appendingPathComponent("WishPal.app", isDirectory: true)
             let copyStatus = runProcess("/usr/bin/ditto", [found.path, copied.path])
             guard copyStatus == 0 else {
                 throw MacAutoUpdaterError.extractionFailed("ditto copy from dmg failed (\(copyStatus))")
@@ -75,12 +88,13 @@ public enum MacAutoUpdater {
             throw MacAutoUpdaterError.extractionFailed("Unsupported update format: .\(ext)")
         }
 
-        // Write a tiny detached shell script to wait for exit, swap the .app, and relaunch.
+        // Write a tiny detached shell script to wait for exit, swap/migrate the .app, and relaunch.
         let pid = ProcessInfo.processInfo.processIdentifier
-        let scriptURL = fm.temporaryDirectory.appendingPathComponent("discountreminder-update-\(pid).sh")
+        let scriptURL = fm.temporaryDirectory.appendingPathComponent("wishpal-update-\(pid).sh")
         let escapedSource = shellQuote(sourceAppURL.path)
-        let escapedDest = shellQuote(currentAppURL.path)
-        let escapedBackup = shellQuote(currentAppURL.path + ".bak")
+        let escapedCurrent = shellQuote(currentAppURL.path)
+        let escapedTarget = shellQuote(targetAppURL.path)
+        let escapedBackup = shellQuote(targetAppURL.path + ".bak")
         let escapedTemp = shellQuote(extractDir.path)
         let escapedArchive = shellQuote(archiveURL.deletingLastPathComponent().path)
 
@@ -91,19 +105,22 @@ public enum MacAutoUpdater {
             sleep 0.2
         done
         rm -rf \(escapedBackup)
-        if [ -d \(escapedDest) ]; then
-            mv \(escapedDest) \(escapedBackup)
+        if [ -d \(escapedTarget) ]; then
+            mv \(escapedTarget) \(escapedBackup)
         fi
-        ditto \(escapedSource) \(escapedDest)
+        ditto \(escapedSource) \(escapedTarget)
+        if [ \(escapedCurrent) != \(escapedTarget) ] && [ -d \(escapedCurrent) ]; then
+            rm -rf \(escapedCurrent)
+        fi
         rm -rf \(escapedBackup) \(escapedTemp) \(escapedArchive)
-        /usr/bin/xattr -dr com.apple.quarantine \(escapedDest) 2>/dev/null || true
-        /usr/bin/open \(escapedDest)
+        /usr/bin/xattr -dr com.apple.quarantine \(escapedTarget) 2>/dev/null || true
+        /usr/bin/open \(escapedTarget)
         rm -f "$0"
         """
         try script.write(to: scriptURL, atomically: true, encoding: .utf8)
         _ = runProcess("/bin/chmod", ["+x", scriptURL.path])
 
-        AppLogger.info("Launching auto-updater script to replace \(currentAppURL.path)")
+        AppLogger.info("Launching auto-updater script: \(currentAppURL.path) -> \(targetAppURL.path)")
         let proc = Process()
         proc.executableURL = URL(fileURLWithPath: "/bin/bash")
         proc.arguments = [scriptURL.path]
@@ -117,8 +134,11 @@ public enum MacAutoUpdater {
     private static func findAppBundle(in directory: URL) -> URL? {
         let fm = FileManager.default
         if let items = try? fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) {
-            if let direct = items.first(where: { $0.lastPathComponent == "DiscountReminder.app" }) {
-                return direct
+            if let wishPal = items.first(where: { $0.lastPathComponent == "WishPal.app" }) {
+                return wishPal
+            }
+            if let legacy = items.first(where: { $0.lastPathComponent == "DiscountReminder.app" }) {
+                return legacy
             }
             if let anyApp = items.first(where: { $0.pathExtension == "app" }) {
                 return anyApp

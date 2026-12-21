@@ -115,11 +115,14 @@ public struct GlassCardModifier: ViewModifier {
                                     endPoint: .bottom
                                 )
                             )
+                            .allowsHitTesting(false)
                     )
+                    .allowsHitTesting(false)
             )
             .overlay(
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                     .strokeBorder(LiquidGlass.specularBorder, lineWidth: 1)
+                    .allowsHitTesting(false)
             )
     }
 }
@@ -136,10 +139,12 @@ public struct GlassPopoverModifier: ViewModifier {
             .background(
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                     .fill(.regularMaterial)
+                    .allowsHitTesting(false)
             )
             .overlay(
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                     .strokeBorder(LiquidGlass.specularBorder, lineWidth: 1)
+                    .allowsHitTesting(false)
             )
             .shadow(color: .black.opacity(0.35), radius: 22, x: 0, y: 10)
     }
@@ -181,10 +186,12 @@ public struct ApplePrimaryPillButtonStyle: ButtonStyle {
             .background(
                 Capsule()
                     .fill(configuration.isPressed ? accent.primary.opacity(0.85) : accent.primary)
+                    .allowsHitTesting(false)
             )
             .overlay(
                 Capsule()
                     .strokeBorder(Color.white.opacity(0.32), lineWidth: 0.75)
+                    .allowsHitTesting(false)
             )
             .contentShape(Capsule())
             .opacity(isEnabled ? 1.0 : 0.45)
@@ -214,6 +221,7 @@ public struct AppleGlassButtonStyle: ButtonStyle {
                             ? accent.soft
                             : Color.primary.opacity(configuration.isPressed ? 0.14 : 0.08)
                     )
+                    .allowsHitTesting(false)
             )
             .overlay(
                 Capsule()
@@ -221,6 +229,7 @@ public struct AppleGlassButtonStyle: ButtonStyle {
                         isActive ? accent.primary.opacity(0.55) : Color.white.opacity(0.18),
                         lineWidth: 0.75
                     )
+                    .allowsHitTesting(false)
             )
             .foregroundStyle(isActive ? accent.primary : Color.primary)
             .contentShape(Capsule())

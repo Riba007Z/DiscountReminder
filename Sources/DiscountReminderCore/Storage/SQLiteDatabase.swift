@@ -153,6 +153,36 @@ public final class SQLiteDatabase: @unchecked Sendable {
         return sqlite3_last_insert_rowid(db)
     }
 
+    public func withTransaction<T>(_ body: () throws -> T) throws -> T {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let db else { throw SQLiteError.executeFailed("Database closed") }
+
+        var errMsg: UnsafeMutablePointer<CChar>?
+        let beginRc = sqlite3_exec(db, "BEGIN IMMEDIATE;", nil, nil, &errMsg)
+        if beginRc != SQLITE_OK {
+            let msg = errMsg.map { String(cString: $0) } ?? String(cString: sqlite3_errmsg(db))
+            if let errMsg { sqlite3_free(errMsg) }
+            throw SQLiteError.executeFailed(msg)
+        }
+
+        do {
+            let result = try body()
+            var commitErr: UnsafeMutablePointer<CChar>?
+            let commitRc = sqlite3_exec(db, "COMMIT;", nil, nil, &commitErr)
+            if commitRc != SQLITE_OK {
+                let msg = commitErr.map { String(cString: $0) } ?? String(cString: sqlite3_errmsg(db))
+                if let commitErr { sqlite3_free(commitErr) }
+                _ = sqlite3_exec(db, "ROLLBACK;", nil, nil, nil)
+                throw SQLiteError.executeFailed(msg)
+            }
+            return result
+        } catch {
+            _ = sqlite3_exec(db, "ROLLBACK;", nil, nil, nil)
+            throw error
+        }
+    }
+
     public func query<T>(_ sql: String, _ params: [SQLiteValue] = [], map: (SQLiteRow) -> T) throws -> [T] {
         lock.lock()
         defer { lock.unlock() }

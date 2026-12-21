@@ -143,7 +143,7 @@ public final class GitHubUpdateService: @unchecked Sendable {
         let destDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("WishPalUpdate-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: destDir, withIntermediateDirectories: true)
-        let destURL = destDir.appendingPathComponent(fileName.isEmpty ? "DiscountReminder-macOS.zip" : fileName)
+        let destURL = destDir.appendingPathComponent(fileName.isEmpty ? "WishPal-macOS.zip" : fileName)
 
         FileManager.default.createFile(atPath: destURL.path, contents: nil)
         let handle = try FileHandle(forWritingTo: destURL)
@@ -242,7 +242,7 @@ public final class GitHubUpdateService: @unchecked Sendable {
     }
 
     private static func extractVersionString(from raw: String) -> String? {
-        guard let regex = try? NSRegularExpression(pattern: "v?(\\d+\\.\\d+(?:\\.\\d+)?)"),
+        guard let regex = try? NSRegularExpression(pattern: "v?(\\d+\\.\\d+(?:\\.\\d+){0,2})"),
               let match = regex.firstMatch(in: raw, range: NSRange(raw.startIndex..., in: raw)),
               let range = Range(match.range(at: 1), in: raw) else {
             return nil
@@ -259,7 +259,7 @@ public final class GitHubUpdateService: @unchecked Sendable {
         return Int(body[range])
     }
 
-    private static func parseVersionTuple(_ raw: String) -> (Int, Int, Int)? {
+    private static func parseVersionTuple(_ raw: String) -> (Int, Int, Int, Int)? {
         var cleaned = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         if cleaned.lowercased().hasPrefix("v") { cleaned.removeFirst() }
         if let dash = cleaned.firstIndex(of: "-") {
@@ -267,6 +267,11 @@ public final class GitHubUpdateService: @unchecked Sendable {
         }
         let parts = cleaned.split(separator: ".").compactMap { Int($0) }
         guard parts.count >= 2 else { return nil }
-        return (parts[0], parts[1], parts.count >= 3 ? parts[2] : 0)
+        return (
+            parts[0],
+            parts[1],
+            parts.count >= 3 ? parts[2] : 0,
+            parts.count >= 4 ? parts[3] : 0
+        )
     }
 }

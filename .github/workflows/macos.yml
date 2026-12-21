@@ -31,15 +31,15 @@ jobs:
           /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${GITHUB_RUN_NUMBER}" Packaging/Info.plist
           chmod +x scripts/build-app.sh
           ./scripts/build-app.sh --universal --dmg
-          cd dist && zip -r DiscountReminder-macOS.zip DiscountReminder.app
+          cd dist && zip -r WishPal-macOS.zip WishPal.app
 
       - name: Upload macOS app artifact
         uses: actions/upload-artifact@v4
         with:
-          name: DiscountReminder-macOS
+          name: WishPal-macOS
           path: |
-            dist/DiscountReminder-macOS.zip
-            dist/DiscountReminder-macOS.dmg
+            dist/WishPal-macOS.zip
+            dist/WishPal-macOS.dmg
 
       - name: Publish rolling release on push to apple
         if: github.event_name == 'push' && github.ref == 'refs/heads/apple'
@@ -49,12 +49,12 @@ jobs:
           TAG="macos-latest"
           VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Packaging/Info.plist)"
           TITLE="WishPal for macOS v${VERSION} (build ${GITHUB_RUN_NUMBER})"
-          NOTES="WishPal v${VERSION} build:${GITHUB_RUN_NUMBER} (synced with windows branch, commit ${GITHUB_SHA:0:7}). Download DiscountReminder-macOS.zip or use Check Updates inside the app."
+          NOTES="WishPal v${VERSION} build:${GITHUB_RUN_NUMBER} (synced with windows branch, commit ${GITHUB_SHA:0:7}). Download WishPal-macOS.zip or WishPal-macOS.dmg, or use Check Updates inside the app."
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" dist/DiscountReminder-macOS.zip dist/DiscountReminder-macOS.dmg --clobber
+            gh release upload "$TAG" dist/WishPal-macOS.zip dist/WishPal-macOS.dmg --clobber
             gh release edit "$TAG" --title "$TITLE" --notes "$NOTES" --latest
           else
-            gh release create "$TAG" dist/DiscountReminder-macOS.zip dist/DiscountReminder-macOS.dmg \
+            gh release create "$TAG" dist/WishPal-macOS.zip dist/WishPal-macOS.dmg \
               --title "$TITLE" \
               --notes "$NOTES" \
               --latest

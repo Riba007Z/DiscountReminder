@@ -710,16 +710,16 @@ public struct SidebarView: View {
 
         return VStack(spacing: 5) {
             HStack(spacing: 6) {
-                Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
-                    .font(.system(size: 9, weight: .bold))
-                    .foregroundStyle(Color.secondary)
-                    .frame(width: 10)
-
-                Circle()
-                    .fill(groupColor)
-                    .frame(width: 8, height: 8)
-
                 if isRenaming {
+                    Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(Color.secondary)
+                        .frame(width: 10)
+
+                    Circle()
+                        .fill(groupColor)
+                        .frame(width: 8, height: 8)
+
                     TextField("Group name", text: $uiState.renameGroupDraft)
                         .textFieldStyle(.plain)
                         .font(.system(size: 11.5, weight: .semibold))
@@ -739,6 +739,8 @@ public struct SidebarView: View {
                         Image(systemName: "checkmark")
                             .font(.system(size: 9.5, weight: .bold))
                             .foregroundStyle(LiquidGlass.appleGreen)
+                            .padding(4)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     Button {
@@ -747,26 +749,45 @@ public struct SidebarView: View {
                         Image(systemName: "xmark")
                             .font(.system(size: 9.5, weight: .bold))
                             .foregroundStyle(Color.secondary)
+                            .padding(4)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                 } else {
-                    Text(group.name)
-                        .font(.system(size: 11.5, weight: .semibold))
-                        .foregroundStyle(Color.primary)
-                        .lineLimit(1)
+                    HStack(spacing: 6) {
+                        Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
+                            .font(.system(size: 9, weight: .bold))
+                            .foregroundStyle(Color.secondary)
+                            .frame(width: 10)
 
-                    countBadge(items.count)
+                        Circle()
+                            .fill(groupColor)
+                            .frame(width: 8, height: 8)
 
-                    if group.excludeFromTotal {
-                        Text("excl")
-                            .font(.system(size: 8.5, weight: .bold))
-                            .foregroundStyle(LiquidGlass.appleAmber)
-                            .padding(.horizontal, 4)
-                            .padding(.vertical, 1)
-                            .background(Capsule().fill(LiquidGlass.appleAmber.opacity(0.18)))
+                        Text(group.name)
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundStyle(Color.primary)
+                            .lineLimit(1)
+
+                        countBadge(items.count)
+
+                        if group.excludeFromTotal {
+                            Text("excl")
+                                .font(.system(size: 8.5, weight: .bold))
+                                .foregroundStyle(LiquidGlass.appleAmber)
+                                .padding(.horizontal, 4)
+                                .padding(.vertical, 1)
+                                .background(Capsule().fill(LiquidGlass.appleAmber.opacity(0.18)))
+                        }
+
+                        Spacer(minLength: 4)
                     }
-
-                    Spacer(minLength: 4)
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        withAnimation(.easeInOut(duration: 0.16)) {
+                            uiState.toggleGroupExpanded(group.id)
+                        }
+                    }
 
                     Button {
                         viewModel.updateGroup(
@@ -779,7 +800,7 @@ public struct SidebarView: View {
                         Image(systemName: group.excludeFromTotal ? "eye.slash" : "eye")
                             .font(.system(size: 10, weight: .medium))
                             .foregroundStyle(group.excludeFromTotal ? LiquidGlass.appleAmber : Color.secondary.opacity(0.75))
-                            .padding(3)
+                            .padding(4)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -796,6 +817,7 @@ public struct SidebarView: View {
             .background(
                 RoundedRectangle(cornerRadius: 9, style: .continuous)
                     .fill(isTargeted ? groupColor.opacity(0.22) : Color.primary.opacity(0.06))
+                    .allowsHitTesting(false)
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 9, style: .continuous)
@@ -803,14 +825,8 @@ public struct SidebarView: View {
                         isTargeted ? groupColor : Color.white.opacity(0.10),
                         lineWidth: isTargeted ? 1.4 : 0.75
                     )
+                    .allowsHitTesting(false)
             )
-            .contentShape(Rectangle())
-            .onTapGesture {
-                guard !isRenaming else { return }
-                withAnimation(.easeInOut(duration: 0.16)) {
-                    uiState.toggleGroupExpanded(group.id)
-                }
-            }
             .dropDestination(for: String.self) { dropped, _ in
                 handleGroupDrop(dropped, toGroupId: group.id)
             } isTargeted: { targeted in
@@ -990,170 +1006,168 @@ public struct SidebarView: View {
         let isSelected = viewModel.selectedItemId == item.id
         let isBulkChecked = viewModel.selectedBulkIds.contains(item.id)
 
-        return HStack(spacing: 9) {
-            if viewModel.isMultiSelectMode {
-                Image(systemName: isBulkChecked ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 15))
-                    .foregroundStyle(isBulkChecked ? accent.primary : Color.secondary)
-            }
-
-            // Thumbnail
-            AsyncImage(url: item.imageUrl.flatMap(URL.init(string:))) { phase in
-                switch phase {
-                case .success(let image):
-                    image.resizable().scaledToFill()
-                default:
-                    Image(systemName: item.category.sfSymbol)
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 9) {
+                if viewModel.isMultiSelectMode {
+                    Image(systemName: isBulkChecked ? "checkmark.circle.fill" : "circle")
                         .font(.system(size: 15))
-                        .foregroundStyle(Color.secondary)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .background(Color.primary.opacity(0.06))
+                        .foregroundStyle(isBulkChecked ? accent.primary : Color.secondary)
                 }
-            }
-            .frame(width: 40, height: 40)
-            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .strokeBorder(Color.white.opacity(0.12), lineWidth: 0.5)
-            )
 
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 4) {
-                    Text(item.title)
-                        .font(.system(size: 12, weight: .semibold))
-                        .lineLimit(1)
-                    if item.isFavorite {
-                        Image(systemName: "star.fill")
-                            .font(.system(size: 9))
-                            .foregroundStyle(LiquidGlass.appleAmber)
-                    }
-                    if item.isMuted {
-                        Image(systemName: "bell.slash.fill")
-                            .font(.system(size: 9))
+                // Thumbnail
+                AsyncImage(url: item.imageUrl.flatMap(URL.init(string:))) { phase in
+                    switch phase {
+                    case .success(let image):
+                        image.resizable().scaledToFill()
+                    default:
+                        Image(systemName: item.category.sfSymbol)
+                            .font(.system(size: 15))
                             .foregroundStyle(Color.secondary)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .background(Color.primary.opacity(0.06))
                     }
                 }
+                .frame(width: 40, height: 40)
+                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .strokeBorder(Color.white.opacity(0.12), lineWidth: 0.5)
+                        .allowsHitTesting(false)
+                )
 
-                HStack(spacing: 5) {
-                    Text(item.formattedCurrentPrice)
-                        .font(.system(size: 12, weight: .bold, design: .rounded))
-                        .foregroundStyle(item.isOutOfStock ? Color.secondary : Color.primary)
-
-                    if let pct = item.discountPercent, pct > 0 {
-                        Text("-\(pct)%")
-                            .font(.system(size: 9.5, weight: .bold))
-                            .foregroundStyle(LiquidGlass.appleGreen)
-                            .padding(.horizontal, 4)
-                            .padding(.vertical, 1)
-                            .background(Capsule().fill(LiquidGlass.appleGreen.opacity(0.18)))
-                    }
-
-                    if item.isTargetHit {
-                        Image(systemName: "target")
-                            .font(.system(size: 9.5, weight: .bold))
-                            .foregroundStyle(LiquidGlass.appleGreen)
-                    } else if item.isAtHistoricalLow {
-                        Image(systemName: "star.circle.fill")
-                            .font(.system(size: 9.5))
-                            .foregroundStyle(LiquidGlass.appleAmber)
-                    }
-
-                    if item.isOutOfStock {
-                        Text("OOS")
-                            .font(.system(size: 9, weight: .bold))
-                            .foregroundStyle(LiquidGlass.appleRed)
-                    }
-                }
-
-                HStack(spacing: 6) {
-                    Text(item.shopId)
-                        .font(.system(size: 10))
-                        .foregroundStyle(Color.secondary.opacity(0.75))
-                        .lineLimit(1)
-                    Spacer()
-                    if !viewModel.isMultiSelectMode && !viewModel.viewLayout.showSidebarItemQuickActions && uiState.hoveredItemId == item.id {
-                        Button {
-                            viewModel.deleteItem(item)
-                        } label: {
-                            Image(systemName: "trash")
-                                .font(.system(size: 10.5))
-                                .foregroundStyle(LiquidGlass.appleRed)
-                                .padding(3)
-                                .contentShape(Rectangle())
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 4) {
+                        Text(item.title)
+                            .font(.system(size: 12, weight: .semibold))
+                            .lineLimit(1)
+                        if item.isFavorite {
+                            Image(systemName: "star.fill")
+                                .font(.system(size: 9))
+                                .foregroundStyle(LiquidGlass.appleAmber)
                         }
-                        .buttonStyle(.plain)
-                        .help("Delete \(item.title)")
-                    } else if viewModel.viewLayout.showSidebarPriorityBars && item.hasPriority {
-                        HStack(spacing: 1.5) {
-                            ForEach(1...5, id: \.self) { level in
-                                RoundedRectangle(cornerRadius: 1)
-                                    .fill(level <= item.priority ? Color(hex: item.priorityColorHex) : Color.primary.opacity(0.16))
-                                    .frame(width: 3, height: CGFloat(5 + level))
+                        if item.isMuted {
+                            Image(systemName: "bell.slash.fill")
+                                .font(.system(size: 9))
+                                .foregroundStyle(Color.secondary)
+                        }
+                    }
+
+                    HStack(spacing: 5) {
+                        Text(item.formattedCurrentPrice)
+                            .font(.system(size: 12, weight: .bold, design: .rounded))
+                            .foregroundStyle(item.isOutOfStock ? Color.secondary : Color.primary)
+
+                        if let pct = item.discountPercent, pct > 0 {
+                            Text("-\(pct)%")
+                                .font(.system(size: 9.5, weight: .bold))
+                                .foregroundStyle(LiquidGlass.appleGreen)
+                                .padding(.horizontal, 4)
+                                .padding(.vertical, 1)
+                                .background(Capsule().fill(LiquidGlass.appleGreen.opacity(0.18)))
+                        }
+
+                        if item.isTargetHit {
+                            Image(systemName: "target")
+                                .font(.system(size: 9.5, weight: .bold))
+                                .foregroundStyle(LiquidGlass.appleGreen)
+                        }
+
+                        if item.isOutOfStock {
+                            Text("OOS")
+                                .font(.system(size: 9, weight: .bold))
+                                .foregroundStyle(LiquidGlass.appleRed)
+                        }
+                    }
+
+                    HStack(spacing: 6) {
+                        Text(item.shopId)
+                            .font(.system(size: 10))
+                            .foregroundStyle(Color.secondary.opacity(0.75))
+                            .lineLimit(1)
+                        Spacer()
+                        if viewModel.viewLayout.showSidebarPriorityBars && item.hasPriority {
+                            HStack(spacing: 1.5) {
+                                ForEach(1...5, id: \.self) { level in
+                                    RoundedRectangle(cornerRadius: 1)
+                                        .fill(level <= item.priority ? Color(hex: item.priorityColorHex) : Color.primary.opacity(0.16))
+                                        .frame(width: 3, height: CGFloat(5 + level))
+                                }
                             }
                         }
                     }
                 }
-
-                if viewModel.viewLayout.showSidebarItemQuickActions && !viewModel.isMultiSelectMode {
-                    HStack(spacing: 6) {
-                        Button {
-                            viewModel.toggleFavorite(item)
-                        } label: {
-                            Image(systemName: item.isFavorite ? "star.fill" : "star")
-                                .font(.system(size: 10))
-                                .foregroundStyle(item.isFavorite ? LiquidGlass.appleAmber : Color.secondary)
-                                .padding(2)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .help(item.isFavorite ? "Remove favorite" : "Add to favorites")
-
-                        Button {
-                            viewModel.openInBrowser(item.url)
-                        } label: {
-                            Image(systemName: "arrow.up.right.square")
-                                .font(.system(size: 10))
-                                .foregroundStyle(Color.secondary)
-                                .padding(2)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .help("Open in store")
-
-                        Button {
-                            viewModel.refreshItem(item)
-                        } label: {
-                            Image(systemName: "arrow.clockwise")
-                                .font(.system(size: 10))
-                                .foregroundStyle(Color.secondary)
-                                .padding(2)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .help("Refresh price")
-
-                        Spacer(minLength: 4)
-
-                        Button {
-                            viewModel.deleteItem(item)
-                        } label: {
-                            Image(systemName: "trash")
-                                .font(.system(size: 10))
-                                .foregroundStyle(LiquidGlass.appleRed.opacity(0.9))
-                                .padding(2)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .help("Delete \(item.title)")
-                    }
-                    .padding(.top, 1)
+            }
+            .contentShape(Rectangle())
+            .draggable(String(item.id))
+            .onTapGesture {
+                if viewModel.isMultiSelectMode {
+                    viewModel.toggleBulkSelection(item.id)
+                } else {
+                    viewModel.selectedItemId = item.id
                 }
+            }
+
+            if !viewModel.isMultiSelectMode && (viewModel.viewLayout.showSidebarItemQuickActions || uiState.hoveredItemId == item.id) {
+                HStack(spacing: 6) {
+                    Button {
+                        viewModel.toggleFavorite(item)
+                    } label: {
+                        Image(systemName: item.isFavorite ? "star.fill" : "star")
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(item.isFavorite ? LiquidGlass.appleAmber : Color.secondary)
+                            .frame(width: 22, height: 18)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help(item.isFavorite ? "Remove favorite" : "Add to favorites")
+
+                    Button {
+                        viewModel.openInBrowser(item.url)
+                    } label: {
+                        Image(systemName: "arrow.up.right.square")
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(Color.secondary)
+                            .frame(width: 22, height: 18)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help("Open in store")
+
+                    Button {
+                        viewModel.refreshItem(item)
+                    } label: {
+                        Image(systemName: "arrow.clockwise")
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(Color.secondary)
+                            .frame(width: 22, height: 18)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help("Refresh price")
+
+                    Spacer(minLength: 4)
+
+                    Button {
+                        viewModel.deleteItem(item)
+                    } label: {
+                        Image(systemName: "trash")
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(LiquidGlass.appleRed)
+                            .frame(width: 24, height: 18)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help("Delete \(item.title)")
+                }
+                .padding(.top, 1)
+                .padding(.leading, 49)
             }
         }
         .padding(8)
         .background(
             RoundedRectangle(cornerRadius: 11, style: .continuous)
                 .fill(isSelected ? accent.soft : Color.white.opacity(0.04))
+                .allowsHitTesting(false)
         )
         .overlay(
             RoundedRectangle(cornerRadius: 11, style: .continuous)
@@ -1161,21 +1175,13 @@ public struct SidebarView: View {
                     isSelected ? accent.primary.opacity(0.72) : Color.white.opacity(0.08),
                     lineWidth: isSelected ? 1.1 : 0.75
                 )
+                .allowsHitTesting(false)
         )
-        .contentShape(Rectangle())
         .onHover { hovering in
             if hovering {
                 uiState.hoveredItemId = item.id
             } else if uiState.hoveredItemId == item.id {
                 uiState.hoveredItemId = nil
-            }
-        }
-        .draggable(String(item.id))
-        .onTapGesture {
-            if viewModel.isMultiSelectMode {
-                viewModel.toggleBulkSelection(item.id)
-            } else {
-                viewModel.selectedItemId = item.id
             }
         }
         .contextMenu {

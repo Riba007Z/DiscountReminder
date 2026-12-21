@@ -133,7 +133,7 @@ public final class LocalExtensionBridge: @unchecked Sendable {
         }
 
         if method == "GET" && path == "/health" {
-            sendJSON(connection: connection, status: "200 OK", body: ["ok": true, "app": "DiscountReminder"])
+            sendJSON(connection: connection, status: "200 OK", body: ["ok": true, "app": "WishPal"])
             return
         }
 

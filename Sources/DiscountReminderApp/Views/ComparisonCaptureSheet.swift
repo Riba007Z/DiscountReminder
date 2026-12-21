@@ -199,10 +199,18 @@ public struct ComparisonCaptureSheet: View {
                 .buttonStyle(AppleGlassButtonStyle())
                 .disabled(!controller.canGoForward)
 
-                Button { controller.reload() } label: {
+                Button {
+                    if controller.isLoading {
+                        controller.webView?.stopLoading()
+                        controller.isLoading = false
+                    } else {
+                        controller.reload()
+                    }
+                } label: {
                     Image(systemName: controller.isLoading ? "xmark" : "arrow.clockwise")
                 }
                 .buttonStyle(AppleGlassButtonStyle())
+                .help(controller.isLoading ? "Stop loading" : "Reload page")
 
                 TextField("https://www.ceneje.si/…", text: $controller.currentURLString)
                     .textFieldStyle(.roundedBorder)

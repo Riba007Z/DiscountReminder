@@ -37,6 +37,7 @@ public struct SettingsPopoverView: View {
                         Text("Daily (24h)").tag(24)
                     }
                     .labelsHidden()
+                    .pickerStyle(.menu)
                     .frame(width: 112)
 
                     Button("Check Now") {
@@ -156,6 +157,7 @@ public struct SettingsPopoverView: View {
                                 .background(
                                     RoundedRectangle(cornerRadius: 9, style: .continuous)
                                         .fill(isSelected ? info.soft : Color.primary.opacity(0.05))
+                                        .allowsHitTesting(false)
                                 )
                                 .overlay(
                                     RoundedRectangle(cornerRadius: 9, style: .continuous)
@@ -163,7 +165,9 @@ public struct SettingsPopoverView: View {
                                             isSelected ? info.primary : Color.white.opacity(0.10),
                                             lineWidth: isSelected ? 1.4 : 0.75
                                         )
+                                        .allowsHitTesting(false)
                                 )
+                                .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
                             }
                             .buttonStyle(.plain)
                             .help(info.name)
@@ -233,7 +237,7 @@ public struct SettingsPopoverView: View {
                         Spacer()
                         Text("Normal 100%")
                         Spacer()
-                        Text("XL 125%")
+                        Text("XL 116%")
                     }
                     .font(.system(size: 9.5))
                     .foregroundStyle(Color.secondary)
@@ -346,11 +350,11 @@ public struct SettingsPopoverView: View {
                                 .buttonStyle(ApplePrimaryPillButtonStyle())
                             }
                         } else {
-                            Button("Check Updates") {
+                            Button(viewModel.isCheckingUpdates ? "Checking…" : "Check Updates") {
                                 Task { await viewModel.checkForUpdates(silent: false) }
                             }
                             .buttonStyle(AppleGlassButtonStyle())
-                            .disabled(viewModel.isDownloadingUpdate)
+                            .disabled(viewModel.isDownloadingUpdate || viewModel.isCheckingUpdates)
                         }
                     }
 
@@ -374,6 +378,9 @@ public struct SettingsPopoverView: View {
                     .font(.system(size: 11.5))
                     .foregroundStyle(LiquidGlass.appleRed)
                     .buttonStyle(.plain)
+                    .padding(.vertical, 3)
+                    .padding(.horizontal, 6)
+                    .contentShape(Rectangle())
                 }
             }
             .padding(14)

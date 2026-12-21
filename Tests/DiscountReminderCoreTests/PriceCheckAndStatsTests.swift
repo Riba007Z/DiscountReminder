@@ -216,8 +216,8 @@ final class PriceCheckAndStatsTests: XCTestCase {
           "html_url": "https://github.com/Riba007Z/DiscountReminder/releases/tag/v0.9.0",
           "assets": [
             {
-              "name": "DiscountReminder-macOS.dmg",
-              "browser_download_url": "https://example.com/DiscountReminder-macOS.dmg"
+              "name": "WishPal-macOS.dmg",
+              "browser_download_url": "https://example.com/WishPal-macOS.dmg"
             }
           ]
         }
@@ -225,32 +225,33 @@ final class PriceCheckAndStatsTests: XCTestCase {
         let parsed = GitHubUpdateService.parseLatestReleaseJSON(sample, currentVersion: "0.8.0")
         XCTAssertEqual(parsed?.isUpdateAvailable, true)
         XCTAssertEqual(parsed?.latestTag, "v0.9.0")
-        XCTAssertEqual(parsed?.assetFileName, "DiscountReminder-macOS.dmg")
+        XCTAssertEqual(parsed?.assetFileName, "WishPal-macOS.dmg")
     }
 
     func testGitHubRollingReleaseUsesAssetUpdatedAtAndBuildNumber() {
         let sample = """
         {
           "tag_name": "macos-latest",
-          "name": "WishPal for macOS v0.7.3 (build 12)",
-          "body": "WishPal v0.7.3 build:12 (commit abc1234)",
+          "name": "WishPal for macOS v0.7.6.1 (build 12)",
+          "body": "WishPal v0.7.6.1 build:12 (commit abc1234)",
           "published_at": "2026-12-19T00:09:50Z",
           "html_url": "https://github.com/po6431/DiscountReminder/releases/tag/macos-latest",
           "assets": [
             {
-              "name": "DiscountReminder-macOS.zip",
+              "name": "WishPal-macOS.zip",
               "updated_at": "2026-12-20T21:57:26Z",
-              "browser_download_url": "https://example.com/DiscountReminder-macOS.zip"
+              "browser_download_url": "https://example.com/WishPal-macOS.zip"
             }
           ]
         }
         """.data(using: .utf8)!
-        let parsed = GitHubUpdateService.parseLatestReleaseJSON(sample, currentVersion: "0.7.3")
+        let parsed = GitHubUpdateService.parseLatestReleaseJSON(sample, currentVersion: "0.7.6")
         XCTAssertNotNil(parsed)
+        XCTAssertEqual(parsed?.isUpdateAvailable, true)
         XCTAssertEqual(parsed?.buildNumber, 12)
-        XCTAssertEqual(parsed?.releaseVersion, "0.7.3")
-        XCTAssertEqual(parsed?.assetFileName, "DiscountReminder-macOS.zip")
-        XCTAssertEqual(parsed?.displayLabel, "v0.7.3 (build 12)")
+        XCTAssertEqual(parsed?.releaseVersion, "0.7.6.1")
+        XCTAssertEqual(parsed?.assetFileName, "WishPal-macOS.zip")
+        XCTAssertEqual(parsed?.displayLabel, "v0.7.6.1 (build 12)")
         let expectedAssetDate = DateFormatting.date(fromISO8601: "2026-12-20T21:57:26Z")
         XCTAssertEqual(parsed?.publishedAt, expectedAssetDate)
     }

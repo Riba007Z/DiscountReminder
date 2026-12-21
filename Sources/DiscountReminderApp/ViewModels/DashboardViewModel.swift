@@ -28,7 +28,7 @@ private final class WeakDashboardBox: @unchecked Sendable {
 
 @MainActor
 public final class DashboardViewModel: ObservableObject {
-    public static let appVersion = "0.7.6"
+    public static let appVersion = "0.7.6.1"
     public static var appBuildNumber: Int {
         Int((Bundle.main.infoDictionary?["CFBundleVersion"] as? String) ?? "") ?? 0
     }
@@ -129,6 +129,7 @@ public final class DashboardViewModel: ObservableObject {
     @Published public var statusMessage: String?
     @Published public var statusIsError: Bool = false
     @Published public var updateInfo: UpdateCheckResult?
+    @Published public var isCheckingUpdates: Bool = false
     @Published public var isDownloadingUpdate: Bool = false
     @Published public var updateDownloadProgress: Double = 0
     @Published public var updateStatusText: String?
@@ -263,9 +264,9 @@ public final class DashboardViewModel: ObservableObject {
     public var uiScaleLabel: String {
         switch settings.uiScaleLevel {
         case 1: return "XS (85%)"
-        case 2: return "Small (93%)"
-        case 4: return "Large (112%)"
-        case 5: return "XL (125%)"
+        case 2: return "Small (92%)"
+        case 4: return "Large (108%)"
+        case 5: return "XL (116%)"
         default: return "Normal (100%)"
         }
     }
@@ -432,12 +433,18 @@ public final class DashboardViewModel: ObservableObject {
     // MARK: - Reloading
 
     public func reloadAll() {
-        allItems = (try? repo.getAllItems()) ?? []
-        groups = (try? repo.getAllGroups()) ?? []
-        groupMemberships = (try? repo.getAllGroupMemberships()) ?? [:]
-        notifications = (try? repo.getNotifications(limit: 50)) ?? []
-        unreadCount = (try? repo.getUnreadNotificationCount()) ?? 0
-        settings = (try? repo.getSettings()) ?? .default
+        do {
+            allItems = try repo.getAllItems()
+            groups = try repo.getAllGroups()
+            groupMemberships = try repo.getAllGroupMemberships()
+            notifications = try repo.getNotifications(limit: 50)
+            unreadCount = try repo.getUnreadNotificationCount()
+            settings = try repo.getSettings()
+        } catch {
+            AppLogger.error("Database reload failed: \(error.localizedDescription)")
+            showStatus("Could not reload database: \(error.localizedDescription)", isError: true)
+            return
+        }
         if lastAppliedDockPalette != settings.accentPalette {
             applyDockIcon(for: settings.accentPalette)
         }
@@ -1536,8 +1543,7 @@ public final class DashboardViewModel: ObservableObject {
             $0.widgetWidth = targetSize.width
             $0.widgetHeight = targetSize.height
         }
-        if let window = NSApp.keyWindow,
-           window.canBecomeMain,
+        if let window = NSApp.windows.first(where: { $0.canBecomeMain && $0.isVisible }),
            !window.styleMask.contains(.fullScreen) {
             var frame = window.frame
             let newWidth = CGFloat(targetSize.width)
@@ -1553,6 +1559,7 @@ public final class DashboardViewModel: ObservableObject {
     // MARK: - Backup / CSV / System Actions
 
     public func exportJSONBackup(onlyGroupId: Int64? = nil, suggestedName: String = "WishPal-Backup.json") {
+        NSApp.activate(ignoringOtherApps: true)
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.json]
         panel.nameFieldStringValue = suggestedName
@@ -1567,6 +1574,7 @@ public final class DashboardViewModel: ObservableObject {
     }
 
     public func importJSONBackup() {
+        NSApp.activate(ignoringOtherApps: true)
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.json]
         panel.allowsMultipleSelection = false
@@ -1582,6 +1590,7 @@ public final class DashboardViewModel: ObservableObject {
     }
 
     public func exportWishlistCSV() {
+        NSApp.activate(ignoringOtherApps: true)
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.commaSeparatedText]
         panel.nameFieldStringValue = "WishPal-Wishlist.csv"
@@ -1597,6 +1606,7 @@ public final class DashboardViewModel: ObservableObject {
 
     public func exportSelectedHistoryCSV() {
         guard let item = selectedItem else { return }
+        NSApp.activate(ignoringOtherApps: true)
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.commaSeparatedText]
         let safeTitle = item.title.prefix(32).replacingOccurrences(of: "/", with: "-")
@@ -1639,6 +1649,10 @@ public final class DashboardViewModel: ObservableObject {
     private static let lastBuildNumberKey = "dr_last_installed_build_num"
 
     public func checkForUpdates(silent: Bool = false) async {
+        guard !isCheckingUpdates else { return }
+        isCheckingUpdates = true
+        defer { isCheckingUpdates = false }
+
         if !silent {
             updateStatusText = "Checking GitHub Releases…"
         }
@@ -1724,7 +1738,9 @@ public final class DashboardViewModel: ObservableObject {
                     }
                 }
                 weakBox.value?.updateStatusText = "Installing and relaunching…"
-                try MacAutoUpdater.installArchiveAndRelaunch(archiveURL: archiveURL)
+                try await Task.detached(priority: .userInitiated) {
+                    try MacAutoUpdater.installArchiveAndRelaunch(archiveURL: archiveURL)
+                }.value
                 if let assetDate = info.publishedAt {
                     UserDefaults.standard.set(assetDate.timeIntervalSince1970, forKey: Self.lastReleaseDateKey)
                 }

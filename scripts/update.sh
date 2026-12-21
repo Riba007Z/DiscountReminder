@@ -10,14 +10,15 @@ echo "==> Checking for updates on branch apple..."
 git pull --ff-only
 NEW_HEAD="$(git rev-parse HEAD)"
 
-if [[ "$OLD_HEAD" == "$NEW_HEAD" && -d "$ROOT_DIR/dist/DiscountReminder.app" ]]; then
+if [[ "$OLD_HEAD" == "$NEW_HEAD" && -d "$ROOT_DIR/dist/WishPal.app" ]]; then
     echo "==> Already up to date ($NEW_HEAD). Opening app..."
-    open "$ROOT_DIR/dist/DiscountReminder.app"
+    open "$ROOT_DIR/dist/WishPal.app"
     exit 0
 fi
 
 echo "==> New version detected ($OLD_HEAD -> $NEW_HEAD). Rebuilding..."
+pkill -x WishPal 2>/dev/null || true
 pkill -x DiscountReminder 2>/dev/null || true
 "$SCRIPT_DIR/build-app.sh" --dmg
-echo "==> Launching updated DiscountReminder..."
-open "$ROOT_DIR/dist/DiscountReminder.app"
+echo "==> Launching updated WishPal..."
+open "$ROOT_DIR/dist/WishPal.app"

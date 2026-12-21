@@ -66,6 +66,7 @@ public struct SearchResultsPanel: View {
                             .background(Capsule().fill(Color.primary.opacity(0.09)))
                     }
                 }
+            .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
 
@@ -185,6 +186,7 @@ public struct SearchResultsPanel: View {
                                 .background(Capsule().fill(LiquidGlass.appleAmber.opacity(0.18)))
                         }
                     }
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
 
@@ -343,6 +345,8 @@ public struct SearchResultsPanel: View {
     }
 
     private func encodedQuery(_ query: String) -> String {
-        query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? query
+        var allowed = CharacterSet.urlQueryAllowed
+        allowed.remove(charactersIn: "&+=#?")
+        return query.addingPercentEncoding(withAllowedCharacters: allowed) ?? query
     }
 }

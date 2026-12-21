@@ -350,8 +350,7 @@ public final class DiscountRepository: @unchecked Sendable {
     }
 
     public func deleteItem(id: Int64) throws {
-        try db.execute("BEGIN IMMEDIATE;")
-        do {
+        try db.withTransaction {
             try db.run(
                 "DELETE FROM source_price_history WHERE source_id IN (SELECT id FROM tracked_item_sources WHERE item_id = ?);",
                 [.integer(id)]
@@ -361,10 +360,6 @@ public final class DiscountRepository: @unchecked Sendable {
             try db.run("DELETE FROM notifications WHERE item_id = ?;", [.integer(id)])
             try db.run("DELETE FROM price_history WHERE item_id = ?;", [.integer(id)])
             try db.run("DELETE FROM tracked_items WHERE id = ?;", [.integer(id)])
-            try db.execute("COMMIT;")
-        } catch {
-            try? db.execute("ROLLBACK;")
-            throw error
         }
     }
 
@@ -514,15 +509,10 @@ public final class DiscountRepository: @unchecked Sendable {
     }
 
     public func deleteGroup(id: Int64) throws {
-        try db.execute("BEGIN IMMEDIATE;")
-        do {
+        try db.withTransaction {
             try db.run("UPDATE tracked_items SET group_id = NULL WHERE group_id = ?;", [.integer(id)])
             try db.run("DELETE FROM item_group_memberships WHERE group_id = ?;", [.integer(id)])
             try db.run("DELETE FROM item_groups WHERE id = ?;", [.integer(id)])
-            try db.execute("COMMIT;")
-        } catch {
-            try? db.execute("ROLLBACK;")
-            throw error
         }
     }
 
@@ -725,11 +715,13 @@ public final class DiscountRepository: @unchecked Sendable {
             ("launch_at_login", settings.launchAtLogin ? "true" : "false"),
             ("accent_palette", settings.accentPalette.rawValue)
         ]
-        for (key, value) in entries {
-            try db.run("""
-                INSERT INTO app_settings (key, value) VALUES (?, ?)
-                ON CONFLICT(key) DO UPDATE SET value = excluded.value;
-                """, [.text(key), .text(value)])
+        try db.withTransaction {
+            for (key, value) in entries {
+                try db.run("""
+                    INSERT INTO app_settings (key, value) VALUES (?, ?)
+                    ON CONFLICT(key) DO UPDATE SET value = excluded.value;
+                    """, [.text(key), .text(value)])
+            }
         }
     }
 }

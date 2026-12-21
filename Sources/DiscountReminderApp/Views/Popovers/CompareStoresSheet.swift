@@ -254,6 +254,7 @@ public struct CompareStoresSheet: View {
                                     .foregroundStyle(Color.secondary)
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
 

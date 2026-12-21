@@ -160,7 +160,7 @@ async function init() {
   sendBtn.addEventListener("click", async () => {
     sendBtn.disabled = true;
     statusEl.className = "status";
-    statusEl.textContent = "Sending to DiscountReminder...";
+    statusEl.textContent = "Sending to WishPal...";
     try {
       const groupId = groupEl.value ? parseInt(groupEl.value, 10) : null;
       const priority = priorityEl.value ? parseInt(priorityEl.value, 10) : 0;
@@ -191,7 +191,7 @@ async function init() {
       }
     } catch {
       statusEl.className = "status err";
-      statusEl.textContent = "Make sure DiscountReminder is running.";
+      statusEl.textContent = "Make sure WishPal is running.";
       sendBtn.disabled = false;
     }
   });

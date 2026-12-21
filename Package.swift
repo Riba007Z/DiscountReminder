@@ -7,7 +7,7 @@ let package = Package(
         .macOS(.v14)
     ],
     products: [
-        .executable(name: "DiscountReminder", targets: ["DiscountReminderApp"]),
+        .executable(name: "WishPal", targets: ["DiscountReminderApp"]),
         .library(name: "DiscountReminderCore", targets: ["DiscountReminderCore"])
     ],
     targets: [

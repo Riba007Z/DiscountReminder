@@ -1,4 +1,4 @@
-# DiscountReminder for macOS
+# WishPal for macOS
 
 A native **Swift / SwiftUI** macOS menu bar & desktop price tracker with a **macOS Sequoia Liquid Glass** aesthetic (`apple` branch).
 
@@ -47,7 +47,7 @@ chmod +x scripts/build-app.sh
 ./scripts/build-app.sh --dmg
 ```
 
-Artifacts are written to `dist/DiscountReminder.app` and `dist/DiscountReminder-macOS.dmg`.
+Artifacts are written to `dist/WishPal.app` and `dist/WishPal-macOS.dmg`.
 
 Pass `--universal` to build a universal (`arm64` + `x86_64`) binary.
 
@@ -56,7 +56,7 @@ Pass `--universal` to build a universal (`arm64` + `x86_64`) binary.
 1. Open Chrome, Brave, or Edge and go to `chrome://extensions`.
 2. Enable **Developer mode**.
 3. Click **Load unpacked** and select the `extension/` folder from this repository.
-4. Keep DiscountReminder running in the menu bar and click the extension icon on any product page.
+4. Keep WishPal running in the menu bar and click the extension icon on any product page.
 
 ## Keyboard Shortcuts
 
