@@ -57,6 +57,72 @@ public sealed class BackupAndUpdateTests : IDisposable
     }
 
     [Fact]
+    public void GitHubUpdateService_VerifiesMaintainerPermissionsAndSelectsDraftDesktopPreview()
+    {
+        Assert.True(GitHubUpdateService.ParseRepoMaintainerPermissionJson("""{"permissions":{"admin":true,"push":true,"pull":true}}"""));
+        Assert.True(GitHubUpdateService.ParseRepoMaintainerPermissionJson("""{"permissions":{"admin":false,"maintain":true,"push":false}}"""));
+        Assert.True(GitHubUpdateService.ParseRepoMaintainerPermissionJson("""{"permissions":{"admin":false,"maintain":false,"push":true}}"""));
+        Assert.False(GitHubUpdateService.ParseRepoMaintainerPermissionJson("""{"permissions":{"admin":false,"maintain":false,"push":false,"pull":true}}"""));
+        Assert.False(GitHubUpdateService.ParseRepoMaintainerPermissionJson("""{"full_name":"Riba007Z/WishPal"}"""));
+
+        const string listJson = """
+            [
+              {
+                "tag_name": "v0.8.0-preview-4",
+                "html_url": "https://github.com/Riba007Z/WishPal/releases/tag/v0.8.0-preview-4",
+                "draft": false,
+                "prerelease": true,
+                "assets": [
+                  {
+                    "name": "WishPal-Web-Setup-0.8.0-preview-4.exe",
+                    "url": "https://api.github.com/repos/Riba007Z/WishPal/releases/assets/100",
+                    "browser_download_url": "https://github.com/Riba007Z/WishPal/releases/download/v0.8.0-preview-4/WishPal-Web-Setup-0.8.0-preview-4.exe"
+                  }
+                ]
+              },
+              {
+                "tag_name": "v0.8.0-preview-5",
+                "html_url": "https://github.com/Riba007Z/WishPal/releases/tag/v0.8.0-preview-5",
+                "draft": true,
+                "prerelease": true,
+                "assets": [
+                  {
+                    "name": "WishPal-Setup-0.8.0-preview-5.exe",
+                    "url": "https://api.github.com/repos/Riba007Z/WishPal/releases/assets/200",
+                    "browser_download_url": "https://github.com/Riba007Z/WishPal/releases/download/untagged/WishPal-Setup-0.8.0-preview-5.exe"
+                  }
+                ]
+              },
+              {
+                "tag_name": "v0.7.7",
+                "html_url": "https://github.com/Riba007Z/WishPal/releases/tag/v0.7.7",
+                "draft": false,
+                "prerelease": false,
+                "assets": [
+                  {
+                    "name": "WishPal-Setup-0.7.7.exe",
+                    "url": "https://api.github.com/repos/Riba007Z/WishPal/releases/assets/50",
+                    "browser_download_url": "https://github.com/Riba007Z/WishPal/releases/download/v0.7.7/WishPal-Setup-0.7.7.exe"
+                  }
+                ]
+              }
+            ]
+            """;
+
+        var preview = GitHubUpdateService.ParseReleasesListJson(listJson, new Version(0, 7, 7));
+        Assert.NotNull(preview);
+        Assert.True(preview.IsUpdateAvailable);
+        Assert.True(preview.IsPrereleaseOrDraft);
+        Assert.Equal("v0.8.0-preview-5", preview.LatestTag);
+        Assert.Equal("WishPal-Setup-0.8.0-preview-5.exe", preview.InstallerFileName);
+        Assert.Equal("https://api.github.com/repos/Riba007Z/WishPal/releases/assets/200", preview.ApiAssetUrl);
+
+        var sameMinorDraft = GitHubUpdateService.ParseReleasesListJson(listJson, new Version(0, 8, 0));
+        Assert.NotNull(sameMinorDraft);
+        Assert.True(sameMinorDraft.IsUpdateAvailable);
+    }
+
+    [Fact]
     public async Task BackupService_RoundTripPreservesTargetPriceGroupsHistoryAndSources()
     {
         var now = DateTimeOffset.UtcNow;
@@ -71,7 +137,17 @@ public sealed class BackupAndUpdateTests : IDisposable
         await _srcRepo.UpsertDailyPriceAsync(itemId, new DateOnly(2026, 12, 16), 54900, 59900, now);
 
         var group = await _srcRepo.CreateGroupAsync("Ski Gear");
+        await _srcRepo.SetGroupColorAsync(group.Id, "#F59E0B");
+        await _srcRepo.SetGroupExcludeFromTotalAsync(group.Id, true);
         await _srcRepo.SetItemGroupMembershipAsync(itemId, group.Id, true);
+
+        var group2 = await _srcRepo.CreateGroupAsync("Alpha Gear");
+        await _srcRepo.SaveGroupsOrderAsync([group.Id, group2.Id]);
+
+        var itemId2 = await _srcRepo.InsertItemAsync(new TrackedItem(
+            0, "amazon.de", "B09BAK0002", "https://www.amazon.de/dp/B09BAK0002",
+            "Second Item", null, "EUR", 2900, null, null, 2900, null, now, null, now, ProductCategory.Tech));
+        await _srcRepo.SaveItemsOrderAsync([itemId2, itemId]);
 
         var src = await _srcRepo.AddOrUpdateItemSourceAsync(
             itemId, "xspo.de", "https://www.xspo.de/elan-playmaker-101", "#3B82F6", "EUR", 53900, now);
@@ -84,17 +160,31 @@ public sealed class BackupAndUpdateTests : IDisposable
         Assert.Contains("Ski Gear", csv);
 
         var importRes = await BackupService.ImportJsonAsync(_dstRepo, json);
-        Assert.Equal(1, importRes.ImportedItems);
-        Assert.Equal(1, importRes.ImportedGroups);
+        Assert.Equal(2, importRes.ImportedItems);
+        Assert.Equal(2, importRes.ImportedGroups);
 
         var restoredItems = await _dstRepo.GetAllItemsAsync();
-        Assert.Single(restoredItems);
-        var restored = restoredItems[0];
+        Assert.Equal(2, restoredItems.Count);
+        var restored = restoredItems.Single(i => i.ExternalId == "B09BAK0001");
+        var restored2 = restoredItems.Single(i => i.ExternalId == "B09BAK0002");
         Assert.True(restored.IsFavorite);
         Assert.Equal(49900, restored.TargetPriceCents);
         Assert.Equal(5, restored.Priority);
         Assert.Equal("#EF4444", restored.PriorityColorHex);
         Assert.Equal("Size 178cm", restored.Notes);
+        Assert.True(restored2.SortOrder < restored.SortOrder);
+
+        var restoredGroups = await _dstRepo.GetAllGroupsAsync();
+        Assert.Equal(2, restoredGroups.Count);
+        Assert.Equal("Ski Gear", restoredGroups[0].Name);
+        Assert.Equal("#F59E0B", restoredGroups[0].ColorHex);
+        Assert.True(restoredGroups[0].ExcludeFromTotal);
+        Assert.Equal("Alpha Gear", restoredGroups[1].Name);
+
+        var restoredMemberships = await _dstRepo.GetAllGroupMembershipsAsync();
+        Assert.True(restoredMemberships.TryGetValue(restored.Id, out var gids));
+        Assert.Contains(restoredGroups[0].Id, gids);
+        Assert.False(restoredMemberships.ContainsKey(restored2.Id));
 
         var restoredHistory = await _dstRepo.GetPriceHistoryAsync(restored.Id);
         Assert.Single(restoredHistory);

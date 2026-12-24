@@ -285,6 +285,27 @@ public sealed class ProductSearchServiceTests
     }
 
     [Fact]
+    public void ParseKleinanzeigenSearchHtml_DoesNotConfusePostedDateWithPrice()
+    {
+        const string html = """
+            <html><body>
+              <article data-adid="3600419999" data-href="/s-anzeige/lenovo-legion-5/3600419999-278-1234">
+                <h2>Lenovo Legion 5 i7 / 32GB / 1 TB SSD / RTX 5070 / 15 Zoll OLED</h2>
+                <div class="aditem-main--top--right">11.12.2026</div>
+                <p class="aditem-main--middle--price-shipping--price">1.800 € VB</p>
+              </article>
+            </body></html>
+            """;
+
+        var results = ProductSearchService.ParseKleinanzeigenSearchHtml(html, "lenovo legion 5");
+
+        Assert.Single(results);
+        Assert.Equal(180000, results[0].PriceCents);
+        Assert.Null(ComparisonPageOfferParser.ExtractEmbeddedPriceCents("Posted 11.12.2026"));
+        Assert.Null(ComparisonPageOfferParser.ExtractEmbeddedPriceCents("1.800 € VB"));
+    }
+
+    [Fact]
     public void BuildUsedMarketplaceLinks_IncludesBolhaAndGlobalUsedSites()
     {
         var links = ProductSearchService.BuildUsedMarketplaceLinks("elan playmaker 101");

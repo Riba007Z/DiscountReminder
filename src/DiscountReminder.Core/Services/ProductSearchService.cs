@@ -458,8 +458,13 @@ public sealed partial class ProductSearchService
                 continue;
             }
 
-            var priceCents = ComparisonPageOfferParser.ExtractEmbeddedPriceCents(card.TextContent)
-                ?? ExtractWholeEuroPriceCents(card.TextContent);
+            var priceText = card.QuerySelector(
+                ".aditem-main--middle--price-shipping--price, [class*='price-shipping--price'], .aditem-details strong, [itemprop='price']")
+                ?.TextContent;
+            var priceCents = ComparisonPageOfferParser.ExtractEmbeddedPriceCents(priceText)
+                ?? ExtractWholeEuroPriceCents(priceText)
+                ?? ExtractWholeEuroPriceCents(card.TextContent)
+                ?? ComparisonPageOfferParser.ExtractEmbeddedPriceCents(card.TextContent);
             if (!priceCents.HasValue || priceCents.Value <= 0)
             {
                 continue;
@@ -1146,7 +1151,7 @@ public sealed partial class ProductSearchService
             : null;
     }
 
-    [GeneratedRegex(@"(\d{1,3}(?:\.\d{3})*|\d{1,5})\s*€")]
+    [GeneratedRegex(@"(\d{1,3}(?:[.\s]\d{3})+|\d{1,5})\s*€")]
     private static partial Regex WholeEuroPriceRegex();
 
     [GeneratedRegex(@"uddg=([^&]+)", RegexOptions.IgnoreCase)]

@@ -39,7 +39,7 @@ public sealed record AppSettings(
     AccentPalette AccentPalette = AccentPalette.EmeraldTeal,
     bool SearchVerifiedStoresOnly = false)
 {
-    public ViewLayoutPreferences EffectiveViewLayout => ViewLayout ?? ViewLayoutPreferences.Advanced;
+    public ViewLayoutPreferences EffectiveViewLayout => ViewLayout ?? ViewLayoutPreferences.Standard;
 
-    public static AppSettings Default => new(24, AppThemePreference.System, false, "Auto", false, 5, WishlistSortOption.RecentlyAdded, 0, 820, 560, false, "EUR", 3, 210, 240, ViewLayoutPreferences.Advanced, AccentPalette.EmeraldTeal, false);
+    public static AppSettings Default => new(24, AppThemePreference.System, false, "Auto", false, 5, WishlistSortOption.RecentlyAdded, 0, 820, 560, false, "EUR", 3, 210, 240, ViewLayoutPreferences.Standard, AccentPalette.EmeraldTeal, false);
 }

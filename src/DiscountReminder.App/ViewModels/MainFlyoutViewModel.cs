@@ -24,7 +24,7 @@ using Wpf.Ui.Appearance;
 
 namespace DiscountReminder.App.ViewModels;
 
-public sealed partial class MainFlyoutViewModel : ObservableObject
+public sealed partial class MainFlyoutViewModel : ObservableObject, IDisposable
 {
     private static readonly CultureInfo GermanCulture = CultureInfo.GetCultureInfo("de-DE");
 
@@ -109,6 +109,7 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
     public IReadOnlyList<SortOptionChoice> AvailableSortOptions { get; } =
     [
         new(WishlistSortOption.RecentlyAdded, "Recently Added"),
+        new(WishlistSortOption.Custom, "Custom Order"),
         new(WishlistSortOption.PriorityHighToLow, "Priority (High → Low)"),
         new(WishlistSortOption.PriorityLowToHigh, "Priority (Low → High)"),
         new(WishlistSortOption.NameAsc, "Name (A → Z)"),
@@ -745,6 +746,22 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
     private string? _hoverAlertPriceText;
 
     [ObservableProperty]
+    private string? _chartPeriodDeltaText;
+
+    [ObservableProperty]
+    private string _chartPeriodDeltaColor = "#10B981";
+
+    [ObservableProperty]
+    private string? _chartScrubReadoutText;
+
+    [ObservableProperty]
+    private bool _isChartZoomed;
+
+    private IReadOnlyList<PricePoint> _filteredChartPoints = [];
+    private string? _baseChartPeriodDeltaText;
+    private string _baseChartPeriodDeltaColor = "#10B981";
+
+    [ObservableProperty]
     private bool _isUpdateAvailable;
 
     [ObservableProperty]
@@ -761,6 +778,23 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
 
     [ObservableProperty]
     private string _updateProgressText = "0%";
+
+    [ObservableProperty]
+    private bool _isOwnerPreviewPanelVisible;
+
+    [ObservableProperty]
+    private bool _isOwnerPreviewEnabled = OwnerPreviewCredentialStore.HasSavedToken();
+
+    [ObservableProperty]
+    private string _ownerPreviewTokenInput = string.Empty;
+
+    [ObservableProperty]
+    private string? _ownerPreviewStatusText;
+
+    [ObservableProperty]
+    private bool _isVerifyingOwnerToken;
+
+    private int _versionTapCount;
 
     [ObservableProperty]
     private string? _backupStatusText;
@@ -939,6 +973,7 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
 
         var oldMuted = target.IsMuted;
         var newMuted = !oldMuted;
+        ApplyLocalItemUpdate(target.Id, i => i with { IsMuted = newMuted });
         await _repo.SetItemMutedAsync(target.Id, newMuted);
 
         PushUndo(
@@ -948,8 +983,6 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
                 await _repo.SetItemMutedAsync(target.Id, oldMuted);
                 await LoadAsync();
             });
-
-        await LoadAsync();
     }
 
     [RelayCommand]
@@ -1463,6 +1496,41 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
         }
 
         RequestShowFlyout?.Invoke();
+    }
+
+    [RelayCommand]
+    private void OpenSearchCandidateUrl(ProductSearchCandidate? candidate)
+    {
+        if (candidate is null || string.IsNullOrWhiteSpace(candidate.Url))
+        {
+            return;
+        }
+
+        if (Uri.TryCreate(candidate.Url.Trim(), UriKind.Absolute, out var uri)
+            && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps))
+        {
+            var outbound = _affiliateLinks.DecorateOutboundUrl(uri.AbsoluteUri);
+            Process.Start(new ProcessStartInfo(outbound) { UseShellExecute = true });
+        }
+    }
+
+    [RelayCommand]
+    private void CopySearchCandidateUrl(ProductSearchCandidate? candidate)
+    {
+        if (candidate is null || string.IsNullOrWhiteSpace(candidate.Url))
+        {
+            return;
+        }
+
+        try
+        {
+            System.Windows.Clipboard.SetText(candidate.Url.Trim());
+            BusyStatusText = "Copied product URL to clipboard.";
+        }
+        catch
+        {
+            // Ignore transient clipboard lock errors
+        }
     }
 
     [RelayCommand]
@@ -2087,20 +2155,99 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
         await CheckForUpdatesCoreAsync(silent: false);
     }
 
+    [RelayCommand]
+    private void TapVersionLabel()
+    {
+        if (IsOwnerPreviewEnabled)
+        {
+            IsOwnerPreviewPanelVisible = !IsOwnerPreviewPanelVisible;
+            return;
+        }
+
+        _versionTapCount++;
+        if (_versionTapCount >= 5)
+        {
+            _versionTapCount = 0;
+            IsOwnerPreviewPanelVisible = true;
+            OwnerPreviewStatusText ??= "Enter a GitHub token with maintainer/push access to Riba007Z/WishPal.";
+        }
+    }
+
+    [RelayCommand]
+    private void CloseOwnerPreviewPanel()
+    {
+        IsOwnerPreviewPanelVisible = false;
+    }
+
+    [RelayCommand]
+    private async Task EnableOwnerPreviewAsync()
+    {
+        var token = OwnerPreviewTokenInput?.Trim() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            OwnerPreviewStatusText = "Paste a GitHub Personal Access Token first.";
+            return;
+        }
+
+        IsVerifyingOwnerToken = true;
+        OwnerPreviewStatusText = "Verifying maintainer permissions on GitHub...";
+        try
+        {
+            var isMaintainer = await _updateService.VerifyRepoMaintainerAsync(token);
+            if (!isMaintainer)
+            {
+                OwnerPreviewStatusText = "Access denied: token must belong to a WishPal repo owner/collaborator.";
+                return;
+            }
+
+            OwnerPreviewCredentialStore.SaveToken(token);
+            OwnerPreviewTokenInput = string.Empty;
+            IsOwnerPreviewEnabled = true;
+            OwnerPreviewStatusText = "Owner preview channel active (verified collaborator).";
+            await CheckForUpdatesAsync();
+        }
+        finally
+        {
+            IsVerifyingOwnerToken = false;
+        }
+    }
+
+    [RelayCommand]
+    private void DisableOwnerPreview()
+    {
+        OwnerPreviewCredentialStore.ClearToken();
+        IsOwnerPreviewEnabled = false;
+        IsUpdateAvailable = false;
+        _latestUpdate = null;
+        OwnerPreviewStatusText = "Switched back to public stable releases.";
+        UpdateStatusText = null;
+    }
+
     private async Task CheckForUpdatesCoreAsync(bool silent)
     {
         if (!silent)
         {
-            UpdateStatusText = "Checking GitHub Releases...";
+            UpdateStatusText = IsOwnerPreviewEnabled
+                ? "Checking owner preview & draft releases..."
+                : "Checking GitHub Releases...";
         }
 
         var current = Assembly.GetExecutingAssembly().GetName().Version ?? new Version(1, 4, 1);
-        var result = await _updateService.CheckForUpdateAsync(current);
+        var ownerToken = IsOwnerPreviewEnabled ? OwnerPreviewCredentialStore.LoadToken() : null;
+        var usePreviewChannel = IsOwnerPreviewEnabled && !string.IsNullOrWhiteSpace(ownerToken);
+
+        var result = await _updateService.CheckForUpdateAsync(
+            current,
+            includeOwnerPreviews: usePreviewChannel,
+            githubToken: ownerToken);
+
         if (result is null)
         {
             if (!silent)
             {
-                UpdateStatusText = "Could not reach GitHub Releases.";
+                UpdateStatusText = usePreviewChannel
+                    ? "Could not reach GitHub or owner token was rejected."
+                    : "Could not reach GitHub Releases.";
             }
             return;
         }
@@ -2111,9 +2258,16 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
 
         if (!silent)
         {
-            UpdateStatusText = result.IsUpdateAvailable
-                ? $"New version {result.LatestTag} is available!"
-                : $"You're up to date ({CurrentAppVersionText}).";
+            if (result.IsUpdateAvailable)
+            {
+                UpdateStatusText = result.IsPrereleaseOrDraft
+                    ? $"Preview {result.LatestTag} is available!"
+                    : $"New version {result.LatestTag} is available!";
+            }
+            else
+            {
+                UpdateStatusText = $"You're up to date ({CurrentAppVersionText}).";
+            }
         }
     }
 
@@ -2125,7 +2279,7 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
             return;
         }
 
-        if (string.IsNullOrWhiteSpace(_latestUpdate.InstallerDownloadUrl))
+        if (string.IsNullOrWhiteSpace(_latestUpdate.InstallerDownloadUrl) && string.IsNullOrWhiteSpace(_latestUpdate.ApiAssetUrl))
         {
             Process.Start(new ProcessStartInfo(_latestUpdate.ReleaseUrl) { UseShellExecute = true });
             return;
@@ -2146,10 +2300,13 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
                     : $"Downloading {_latestUpdate.LatestTag}... {(int)Math.Round(pct)}%";
             });
 
+            var ownerToken = IsOwnerPreviewEnabled ? OwnerPreviewCredentialStore.LoadToken() : null;
             var path = await _updateService.DownloadInstallerAsync(
-                _latestUpdate.InstallerDownloadUrl,
-                _latestUpdate.InstallerFileName ?? $"DiscountReminder-Setup-{_latestUpdate.LatestTag}.exe",
-                progress);
+                _latestUpdate.InstallerDownloadUrl ?? string.Empty,
+                _latestUpdate.InstallerFileName ?? $"WishPal-Setup-{_latestUpdate.LatestTag}.exe",
+                progress,
+                githubToken: ownerToken,
+                apiAssetUrl: _latestUpdate.ApiAssetUrl);
 
             if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
             {
@@ -2718,6 +2875,58 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
         await LoadAsync();
     }
 
+    public async Task ReorderItemAsync(long draggedItemId, long targetItemId, long? sourceGroupId, long? targetGroupId)
+    {
+        if (draggedItemId == targetItemId) return;
+
+        if (sourceGroupId != targetGroupId)
+        {
+            if (targetGroupId.HasValue)
+            {
+                await _repo.SetItemGroupMembershipAsync(draggedItemId, targetGroupId.Value, true);
+                _groupExpandedState[targetGroupId.Value] = true;
+            }
+            if (sourceGroupId.HasValue)
+            {
+                await _repo.SetItemGroupMembershipAsync(draggedItemId, sourceGroupId.Value, false);
+            }
+        }
+
+        var orderedIds = SortItems(Items).Select(i => i.Id).ToList();
+        var fromIdx = orderedIds.IndexOf(draggedItemId);
+        var toIdx = orderedIds.IndexOf(targetItemId);
+        if (fromIdx >= 0 && toIdx >= 0)
+        {
+            var moved = orderedIds[fromIdx];
+            orderedIds.RemoveAt(fromIdx);
+            orderedIds.Insert(toIdx, moved);
+            await _repo.SaveItemsOrderAsync(orderedIds);
+        }
+
+        if (SelectedSortOption != WishlistSortOption.Custom)
+        {
+            SelectedSortOption = WishlistSortOption.Custom;
+        }
+
+        await LoadAsync();
+    }
+
+    public async Task ReorderGroupAsync(long draggedGroupId, long targetGroupId)
+    {
+        if (draggedGroupId == targetGroupId) return;
+
+        var orderedIds = _cachedGroups.Select(g => g.Id).ToList();
+        var fromIdx = orderedIds.IndexOf(draggedGroupId);
+        var toIdx = orderedIds.IndexOf(targetGroupId);
+        if (fromIdx < 0 || toIdx < 0) return;
+
+        var moved = orderedIds[fromIdx];
+        orderedIds.RemoveAt(fromIdx);
+        orderedIds.Insert(toIdx, moved);
+        await _repo.SaveGroupsOrderAsync(orderedIds);
+        await LoadAsync();
+    }
+
     public async Task RemoveItemFromGroupAsync(long itemId, long sourceGroupId)
     {
         var item = Items.FirstOrDefault(i => i.Id == itemId);
@@ -2867,6 +3076,7 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
         // Clicking the already-active priority level clears it back to 0 (None)
         var newPriority = oldPriority == clickedLevel ? 0 : Math.Clamp(clickedLevel, 0, 5);
 
+        ApplyLocalItemUpdate(item.Id, i => i with { Priority = newPriority });
         await _repo.SetItemPriorityAsync(item.Id, newPriority);
 
         PushUndo(
@@ -2878,8 +3088,6 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
                 await _repo.SetItemPriorityAsync(item.Id, oldPriority);
                 await LoadAsync();
             });
-
-        await LoadAsync();
     }
 
     [RelayCommand]
@@ -2890,6 +3098,7 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
 
         var oldValue = target.IsFavorite;
         var newValue = !oldValue;
+        ApplyLocalItemUpdate(target.Id, i => i with { IsFavorite = newValue });
         await _repo.SetItemFavoriteAsync(target.Id, newValue);
 
         PushUndo(
@@ -2899,8 +3108,30 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
                 await _repo.SetItemFavoriteAsync(target.Id, oldValue);
                 await LoadAsync();
             });
+    }
 
-        await LoadAsync();
+    private void ApplyLocalItemUpdate(long itemId, Func<TrackedItem, TrackedItem> transform)
+    {
+        var idx = -1;
+        for (var i = 0; i < Items.Count; i++)
+        {
+            if (Items[i].Id == itemId)
+            {
+                idx = i;
+                break;
+            }
+        }
+
+        if (idx < 0) return;
+
+        var updated = transform(Items[idx]);
+        Items[idx] = updated;
+        if (SelectedItem?.Id == itemId)
+        {
+            SelectedItem = updated;
+        }
+
+        RebuildSidebarCollections();
     }
 
     [RelayCommand]
@@ -3231,6 +3462,7 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
     private IEnumerable<TrackedItem> SortItems(IEnumerable<TrackedItem> source) =>
         SelectedSortOption switch
         {
+            WishlistSortOption.Custom => source.OrderBy(i => i.SortOrder).ThenByDescending(i => i.Id),
             WishlistSortOption.PriorityHighToLow => source
                 .OrderBy(i => i.Priority == 0 ? 1 : 0)
                 .ThenByDescending(i => i.Priority)
@@ -3286,6 +3518,11 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
             GraphLegendEntries.Clear();
             SelectedPriceStats = null;
             HasMultipleHistoryPoints = false;
+            _filteredChartPoints = [];
+            _baseChartPeriodDeltaText = null;
+            ChartPeriodDeltaText = null;
+            ChartScrubReadoutText = null;
+            IsChartZoomed = false;
             return;
         }
 
@@ -3300,6 +3537,11 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
         GraphLegendEntries.Clear();
 
         var filteredPrimary = FilterPointsByRange(points, SelectedChartRange);
+        _filteredChartPoints = filteredPrimary;
+        ChartScrubReadoutText = null;
+        IsChartZoomed = false;
+        UpdateBasePeriodDelta(filteredPrimary, item.Currency, SelectedChartRange);
+
         var primaryChartPoints = filteredPrimary
             .Select(p => new DateTimePoint(p.RecordedDate.ToDateTime(TimeOnly.MinValue), Math.Round(p.PriceCents / 100.0, 2)))
             .ToArray();
@@ -3309,22 +3551,23 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
             ? parsedAccent
             : new SKColor(16, 185, 129);
         var fill = new LinearGradientPaint(
-            [primaryColor.WithAlpha(extraSources.Count == 0 ? (byte)90 : (byte)35), primaryColor.WithAlpha(0)],
+            [primaryColor.WithAlpha(extraSources.Count == 0 ? (byte)105 : (byte)40), primaryColor.WithAlpha(0)],
             new SKPoint(0.5f, 0f),
             new SKPoint(0.5f, 1f));
 
+        var primaryCurrency = item.Currency;
         allSeries.Add(new LineSeries<DateTimePoint>
         {
             Name = item.ShopId,
             Values = primaryChartPoints,
             Fill = fill,
             Stroke = new SolidColorPaint(primaryColor, 2.5f),
-            GeometrySize = points.Count == 1 ? 8 : 5,
+            GeometrySize = primaryChartPoints.Length <= 12 ? (primaryChartPoints.Length == 1 ? 8 : 4.5) : 0,
             GeometryFill = new SolidColorPaint(primaryColor),
             GeometryStroke = new SolidColorPaint(SKColors.White, 1.5f),
-            LineSmoothness = 0.25,
+            LineSmoothness = 0.2,
             YToolTipLabelFormatter = point =>
-                $"{item.ShopId}: {((decimal)point.Coordinate.PrimaryValue).ToString("C2", GermanCulture)}"
+                $"{item.ShopId}: {CurrencyFormatter.FormatCents((int)Math.Round(point.Coordinate.PrimaryValue * 100), primaryCurrency)}"
         });
 
         GraphLegendEntries.Add(new GraphLegendEntry(
@@ -3358,18 +3601,19 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
                 .ToArray();
 
             var labelName = src.SourceName;
+            var srcCurrency = src.Currency;
             allSeries.Add(new LineSeries<DateTimePoint>
             {
                 Name = labelName,
                 Values = srcChartPoints,
                 Fill = null,
                 Stroke = new SolidColorPaint(skColor, 2.2f),
-                GeometrySize = srcChartPoints.Length == 1 ? 8 : 5,
+                GeometrySize = srcChartPoints.Length <= 12 ? (srcChartPoints.Length == 1 ? 8 : 4.5) : 0,
                 GeometryFill = new SolidColorPaint(skColor),
                 GeometryStroke = new SolidColorPaint(SKColors.White, 1.5f),
-                LineSmoothness = 0.25,
+                LineSmoothness = 0.2,
                 YToolTipLabelFormatter = point =>
-                    $"{labelName}: {((decimal)point.Coordinate.PrimaryValue).ToString("C2", GermanCulture)}"
+                    $"{labelName}: {CurrencyFormatter.FormatCents((int)Math.Round(point.Coordinate.PrimaryValue * 100), srcCurrency)}"
             });
 
             GraphLegendEntries.Add(new GraphLegendEntry(
@@ -3423,7 +3667,7 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
             ? (new SKColor(203, 213, 225), new SKColor(255, 255, 255, 26))
             : (new SKColor(51, 65, 85), new SKColor(15, 23, 42, 26));
         var labelPaint = new SolidColorPaint(labelColor);
-        var gridPaint = new SolidColorPaint(gridColor, 1);
+        var gridPaint = new SolidColorPaint(gridColor, 1) { PathEffect = new DashEffect([4, 4]) };
 
         XAxes =
         [
@@ -3435,6 +3679,7 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
             }
         ];
 
+        var axisCurrency = item.Currency;
         YAxes =
         [
             new Axis
@@ -3442,9 +3687,84 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
                 LabelsPaint = labelPaint,
                 TextSize = 11,
                 SeparatorsPaint = gridPaint,
-                Labeler = value => ((decimal)value).ToString("C0", GermanCulture)
+                Labeler = value => CurrencyFormatter.FormatCents((int)Math.Round(value * 100), axisCurrency)
             }
         ];
+    }
+
+    private void UpdateBasePeriodDelta(IReadOnlyList<PricePoint> filtered, string currency, string range)
+    {
+        if (filtered.Count < 2)
+        {
+            _baseChartPeriodDeltaText = null;
+            _baseChartPeriodDeltaColor = "#9CA3AF";
+            ChartPeriodDeltaText = null;
+            ChartPeriodDeltaColor = "#9CA3AF";
+            return;
+        }
+
+        var first = filtered[0].PriceCents;
+        var last = filtered[^1].PriceCents;
+        var (text, color) = FormatDelta(first, last, currency, range);
+        _baseChartPeriodDeltaText = text;
+        _baseChartPeriodDeltaColor = color;
+        ChartPeriodDeltaText = text;
+        ChartPeriodDeltaColor = color;
+    }
+
+    public void UpdateChartScrub(double dateTicks)
+    {
+        if (_filteredChartPoints.Count == 0 || SelectedItem is null)
+        {
+            ClearChartScrub();
+            return;
+        }
+
+        var targetTicks = (long)Math.Clamp(dateTicks, DateTime.MinValue.Ticks, DateTime.MaxValue.Ticks);
+        var closest = _filteredChartPoints[0];
+        var bestDiff = Math.Abs(closest.RecordedDate.ToDateTime(TimeOnly.MinValue).Ticks - targetTicks);
+        for (var i = 1; i < _filteredChartPoints.Count; i++)
+        {
+            var pt = _filteredChartPoints[i];
+            var diff = Math.Abs(pt.RecordedDate.ToDateTime(TimeOnly.MinValue).Ticks - targetTicks);
+            if (diff < bestDiff)
+            {
+                bestDiff = diff;
+                closest = pt;
+            }
+        }
+
+        var currency = SelectedItem.Currency;
+        ChartScrubReadoutText = $"{closest.RecordedDate.ToString("MMM d, yyyy", CultureInfo.InvariantCulture)} · {CurrencyFormatter.FormatCents(closest.PriceCents, currency)}";
+        if (_filteredChartPoints.Count >= 2)
+        {
+            var (text, color) = FormatDelta(_filteredChartPoints[0].PriceCents, closest.PriceCents, currency, SelectedChartRange);
+            ChartPeriodDeltaText = text;
+            ChartPeriodDeltaColor = color;
+        }
+    }
+
+    public void ClearChartScrub()
+    {
+        ChartScrubReadoutText = null;
+        ChartPeriodDeltaText = _baseChartPeriodDeltaText;
+        ChartPeriodDeltaColor = _baseChartPeriodDeltaColor;
+    }
+
+    private static (string Text, string ColorHex) FormatDelta(int startCents, int endCents, string currency, string range)
+    {
+        var diff = endCents - startCents;
+        var pct = startCents > 0 ? Math.Abs((double)diff / startCents * 100.0) : 0.0;
+        var suffix = range == "All" ? "all time" : range;
+        if (diff < 0)
+        {
+            return ($"▼ -{CurrencyFormatter.FormatCents(Math.Abs(diff), currency)} (-{pct:0.0}%) · {suffix}", "#10B981");
+        }
+        if (diff > 0)
+        {
+            return ($"▲ +{CurrencyFormatter.FormatCents(diff, currency)} (+{pct:0.0}%) · {suffix}", "#F87171");
+        }
+        return ($"• 0% · {suffix}", "#9CA3AF");
     }
 
     private static IReadOnlyList<PricePoint> FilterPointsByRange(IReadOnlyList<PricePoint> points, string range)
@@ -3506,5 +3826,31 @@ public sealed partial class MainFlyoutViewModel : ObservableObject
                 // Ignore transient UI refresh errors
             }
         });
+    }
+
+    public void Dispose()
+    {
+        _priceCheckService.StateChanged -= OnServiceStateChanged;
+        CancelAndDispose(ref _filterDebounceCts);
+        CancelAndDispose(ref _refreshAllCts);
+        CancelAndDispose(ref _historyCts);
+        CancelAndDispose(ref _comparisonCts);
+        CancelAndDispose(ref _settingsSaveDebounceCts);
+        _loadGate.Dispose();
+    }
+
+    private static void CancelAndDispose(ref CancellationTokenSource? cts)
+    {
+        if (cts is null) return;
+        try
+        {
+            cts.Cancel();
+            cts.Dispose();
+        }
+        catch
+        {
+            // Ignore disposal races on shutdown
+        }
+        cts = null;
     }
 }

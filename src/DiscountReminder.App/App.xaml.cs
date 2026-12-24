@@ -85,17 +85,17 @@ public partial class App : Application
         var repo = _services.GetRequiredService<DiscountRepository>();
         var settings = await repo.GetSettingsAsync();
         ApplyTheme(settings.Theme);
-        ApplyAccentPalette(settings.AccentPalette);
+        ApplyAccentPalette(settings.AccentPalette, updateShortcuts: false);
 
         var vm = _services.GetRequiredService<MainFlyoutViewModel>();
         vm.UnreadCountChanged += UpdateTrayBadge;
         vm.ThemeChanged += ApplyTheme;
-        vm.AccentPaletteChanged += ApplyAccentPalette;
+        vm.AccentPaletteChanged += p => ApplyAccentPalette(p, updateShortcuts: true);
         await vm.LoadAsync();
 
         _flyoutWindow = _services.GetRequiredService<FlyoutWindow>();
         SetupTrayIcon();
-        ApplyAccentPalette(vm.SelectedAccentPalette);
+        ApplyAccentPalette(vm.SelectedAccentPalette, updateShortcuts: true);
         UpdateTrayBadge(vm.UnreadCount);
 
         var scheduler = _services.GetRequiredService<DailyCheckScheduler>();
@@ -236,7 +236,9 @@ public partial class App : Application
         });
     }
 
-    public void ApplyAccentPalette(AccentPalette palette)
+    public void ApplyAccentPalette(AccentPalette palette) => ApplyAccentPalette(palette, updateShortcuts: true);
+
+    private void ApplyAccentPalette(AccentPalette palette, bool updateShortcuts)
     {
         Dispatcher.Invoke(() =>
         {
@@ -248,34 +250,59 @@ public partial class App : Application
             var soft = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(info.SoftHex);
             var buttonFg = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(info.ButtonForegroundHex);
 
-            Resources["AppAccentBrush"] = new SolidColorBrush(primary);
-            Resources["AppAccentSecondaryBrush"] = new SolidColorBrush(secondary);
-            Resources["AppAccentSoftBrush"] = new SolidColorBrush(soft);
-            Resources["AppAccentButtonForegroundBrush"] = new SolidColorBrush(buttonFg);
-            Resources["AppAccentHeaderGlowBrush"] = new LinearGradientBrush(
+            var primaryBrush = new SolidColorBrush(primary);
+            primaryBrush.Freeze();
+            var secondaryBrush = new SolidColorBrush(secondary);
+            secondaryBrush.Freeze();
+            var softBrush = new SolidColorBrush(soft);
+            softBrush.Freeze();
+            var buttonFgBrush = new SolidColorBrush(buttonFg);
+            buttonFgBrush.Freeze();
+            var glowBrush = new LinearGradientBrush(
                 System.Windows.Media.Color.FromArgb(40, primary.R, primary.G, primary.B),
                 System.Windows.Media.Color.FromArgb(0, primary.R, primary.G, primary.B),
                 new System.Windows.Point(0, 0),
                 new System.Windows.Point(1, 1));
+            glowBrush.Freeze();
+
+            Resources["AppAccentBrush"] = primaryBrush;
+            Resources["AppAccentSecondaryBrush"] = secondaryBrush;
+            Resources["AppAccentSoftBrush"] = softBrush;
+            Resources["AppAccentButtonForegroundBrush"] = buttonFgBrush;
+            Resources["AppAccentHeaderGlowBrush"] = glowBrush;
 
             if (_flyoutWindow is not null)
             {
                 TrayIconBadgeRenderer.ApplyWindowTaskbarIcon(_flyoutWindow, info.IconPackUri);
             }
 
-            try
+            if (updateShortcuts)
             {
-                using var icoStream = GetResourceStream(new Uri(info.IcoPackUri, UriKind.Absolute))?.Stream;
-                if (icoStream is not null)
+                try
                 {
-                    using var ms = new MemoryStream();
-                    icoStream.CopyTo(ms);
-                    ShortcutIconUpdater.UpdateForPalette(info, ms.ToArray());
+                    using var icoStream = GetResourceStream(new Uri(info.IcoPackUri, UriKind.Absolute))?.Stream;
+                    if (icoStream is not null)
+                    {
+                        using var ms = new MemoryStream();
+                        icoStream.CopyTo(ms);
+                        var bytes = ms.ToArray();
+                        _ = Task.Run(() =>
+                        {
+                            try
+                            {
+                                ShortcutIconUpdater.UpdateForPalette(info, bytes);
+                            }
+                            catch
+                            {
+                                // Keep existing shortcut icons if background update fails
+                            }
+                        });
+                    }
                 }
-            }
-            catch
-            {
-                // Keep existing shortcut icons if theme resource cannot be read
+                catch
+                {
+                    // Keep existing shortcut icons if theme resource cannot be read
+                }
             }
 
             UpdateTrayBadge(_lastUnreadCount);
@@ -357,6 +384,10 @@ public partial class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         _activationCts?.Cancel();
+        _activationCts?.Dispose();
+        _activationCts = null;
+        _activationEvent?.Dispose();
+        _activationEvent = null;
 
         if (_trayIcon is not null)
         {

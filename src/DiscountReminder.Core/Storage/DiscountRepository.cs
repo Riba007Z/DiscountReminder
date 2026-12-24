@@ -687,7 +687,7 @@ public sealed class DiscountRepository
     {
         await using var conn = await OpenConnectionAsync(ct);
         await using var cmd = conn.CreateCommand();
-        cmd.CommandText = "SELECT id, name, created_utc, exclude_from_total, color_hex FROM item_groups ORDER BY name COLLATE NOCASE ASC;";
+        cmd.CommandText = "SELECT id, name, created_utc, exclude_from_total, color_hex, sort_order FROM item_groups ORDER BY sort_order ASC, name COLLATE NOCASE ASC;";
 
         var list = new List<ItemGroup>();
         await using var reader = await cmd.ExecuteReaderAsync(ct);
@@ -696,15 +696,55 @@ public sealed class DiscountRepository
             var color = reader.FieldCount > 4 && !reader.IsDBNull(4) && !string.IsNullOrWhiteSpace(reader.GetString(4))
                 ? reader.GetString(4)
                 : "#60A5FA";
+            var sortOrder = reader.FieldCount > 5 && !reader.IsDBNull(5) ? reader.GetInt32(5) : 0;
             list.Add(new ItemGroup(
                 reader.GetInt64(0),
                 reader.GetString(1),
                 DateTimeOffset.Parse(reader.GetString(2), CultureInfo.InvariantCulture),
                 reader.FieldCount > 3 && !reader.IsDBNull(3) && reader.GetInt32(3) != 0,
-                color));
+                color,
+                sortOrder));
         }
 
         return list;
+    }
+
+    public async Task SaveItemsOrderAsync(IReadOnlyList<long> orderedItemIds, CancellationToken ct = default)
+    {
+        if (orderedItemIds.Count == 0) return;
+        await using var conn = await OpenConnectionAsync(ct);
+        await using var tx = await conn.BeginTransactionAsync(ct);
+        await using var cmd = conn.CreateCommand();
+        cmd.Transaction = (SqliteTransaction)tx;
+        cmd.CommandText = "UPDATE tracked_items SET sort_order = $order WHERE id = $id;";
+        var orderParam = cmd.Parameters.Add("$order", SqliteType.Integer);
+        var idParam = cmd.Parameters.Add("$id", SqliteType.Integer);
+        for (var i = 0; i < orderedItemIds.Count; i++)
+        {
+            orderParam.Value = i;
+            idParam.Value = orderedItemIds[i];
+            await cmd.ExecuteNonQueryAsync(ct);
+        }
+        await tx.CommitAsync(ct);
+    }
+
+    public async Task SaveGroupsOrderAsync(IReadOnlyList<long> orderedGroupIds, CancellationToken ct = default)
+    {
+        if (orderedGroupIds.Count == 0) return;
+        await using var conn = await OpenConnectionAsync(ct);
+        await using var tx = await conn.BeginTransactionAsync(ct);
+        await using var cmd = conn.CreateCommand();
+        cmd.Transaction = (SqliteTransaction)tx;
+        cmd.CommandText = "UPDATE item_groups SET sort_order = $order WHERE id = $id;";
+        var orderParam = cmd.Parameters.Add("$order", SqliteType.Integer);
+        var idParam = cmd.Parameters.Add("$id", SqliteType.Integer);
+        for (var i = 0; i < orderedGroupIds.Count; i++)
+        {
+            orderParam.Value = i;
+            idParam.Value = orderedGroupIds[i];
+            await cmd.ExecuteNonQueryAsync(ct);
+        }
+        await tx.CommitAsync(ct);
     }
 
     public async Task SetGroupExcludeFromTotalAsync(long groupId, bool excludeFromTotal, CancellationToken ct = default)
@@ -735,18 +775,26 @@ public sealed class DiscountRepository
         await using var conn = await OpenConnectionAsync(ct);
         await using var cmd = conn.CreateCommand();
         cmd.CommandText = """
-            INSERT OR IGNORE INTO item_groups (name, created_utc) VALUES ($name, $created);
-            SELECT id, name, created_utc FROM item_groups WHERE name = $name;
+            INSERT OR IGNORE INTO item_groups (name, created_utc, sort_order)
+            VALUES ($name, $created, COALESCE((SELECT MAX(sort_order) + 1 FROM item_groups), 0));
+            SELECT id, name, created_utc, exclude_from_total, color_hex, sort_order FROM item_groups WHERE name = $name;
             """;
         cmd.Parameters.AddWithValue("$name", trimmed);
         cmd.Parameters.AddWithValue("$created", now.ToString("O"));
 
         await using var reader = await cmd.ExecuteReaderAsync(ct);
         await reader.ReadAsync(ct);
+        var color = reader.FieldCount > 4 && !reader.IsDBNull(4) && !string.IsNullOrWhiteSpace(reader.GetString(4))
+            ? reader.GetString(4)
+            : "#60A5FA";
+        var sortOrder = reader.FieldCount > 5 && !reader.IsDBNull(5) ? reader.GetInt32(5) : 0;
         return new ItemGroup(
             reader.GetInt64(0),
             reader.GetString(1),
-            DateTimeOffset.Parse(reader.GetString(2), CultureInfo.InvariantCulture));
+            DateTimeOffset.Parse(reader.GetString(2), CultureInfo.InvariantCulture),
+            reader.FieldCount > 3 && !reader.IsDBNull(3) && reader.GetInt32(3) != 0,
+            color,
+            sortOrder);
     }
 
     public async Task RenameGroupAsync(long groupId, string newName, CancellationToken ct = default)
@@ -930,6 +978,7 @@ public sealed class DiscountRepository
         string? ean = null;
         var isMuted = false;
         var isInStock = true;
+        var sortOrder = 0;
 
         for (var i = 15; i < reader.FieldCount; i++)
         {
@@ -966,6 +1015,10 @@ public sealed class DiscountRepository
             {
                 isInStock = reader.GetInt32(i) != 0;
             }
+            else if (string.Equals(col, "sort_order", StringComparison.OrdinalIgnoreCase) && !reader.IsDBNull(i))
+            {
+                sortOrder = reader.GetInt32(i);
+            }
         }
 
         return new TrackedItem(
@@ -994,6 +1047,7 @@ public sealed class DiscountRepository
             Notes: notes,
             Ean: ean,
             IsMuted: isMuted,
-            IsInStock: isInStock);
+            IsInStock: isInStock,
+            SortOrder: sortOrder);
     }
 }

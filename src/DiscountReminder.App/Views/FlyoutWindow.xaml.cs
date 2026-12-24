@@ -15,14 +15,18 @@ namespace DiscountReminder.App.Views;
 public partial class FlyoutWindow : FluentWindow
 {
     private const string DragPayloadFormat = "DiscountReminder.DragItemPayload";
+    private const string GroupDragPayloadFormat = "WishPal.SidebarGroup";
 
     private sealed record DragItemPayload(long ItemId, long? SourceGroupId);
+    private sealed record DragGroupPayload(long GroupId);
 
     private readonly MainFlyoutViewModel _viewModel;
     private readonly DispatcherTimer _resizeSaveTimer;
     private DateTime _lastDeactivatedUtc = DateTime.MinValue;
     private System.Windows.Point _dragStartPoint;
     private DragItemPayload? _pendingDragPayload;
+    private System.Windows.Point _groupDragStartPoint;
+    private DragGroupPayload? _pendingGroupDragPayload;
     private bool _isDraggingAlertLine;
     private bool _isPanningChart;
     private System.Windows.Point _panLastMousePos;
@@ -429,26 +433,138 @@ public partial class FlyoutWindow : FluentWindow
         }
     }
 
+    private void SidebarItem_DragOver(object sender, System.Windows.DragEventArgs e)
+    {
+        if (e.Data.GetDataPresent(DragPayloadFormat)
+            && e.Data.GetData(DragPayloadFormat) is DragItemPayload payload
+            && sender is FrameworkElement fe
+            && fe.DataContext is TrackedItem targetItem
+            && payload.ItemId != targetItem.Id)
+        {
+            e.Effects = System.Windows.DragDropEffects.Move;
+        }
+        else
+        {
+            e.Effects = System.Windows.DragDropEffects.None;
+        }
+        e.Handled = true;
+    }
+
+    private async void SidebarItem_Drop(object sender, System.Windows.DragEventArgs e)
+    {
+        try
+        {
+            if (!e.Data.GetDataPresent(DragPayloadFormat)
+                || e.Data.GetData(DragPayloadFormat) is not DragItemPayload payload
+                || sender is not FrameworkElement fe
+                || fe.DataContext is not TrackedItem targetItem
+                || payload.ItemId == targetItem.Id)
+            {
+                return;
+            }
+
+            e.Handled = true;
+            var targetGroup = FindAncestorDataContext<SidebarGroupViewModel>(fe);
+            await _viewModel.ReorderItemAsync(payload.ItemId, targetItem.Id, payload.SourceGroupId, targetGroup?.GroupId);
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Error("SidebarItem_Drop failed", ex);
+        }
+    }
+
+    private void SidebarGroupHeader_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        _pendingGroupDragPayload = null;
+        if (e.OriginalSource is DependencyObject src && FindAncestor<System.Windows.Controls.TextBox>(src) is not null)
+        {
+            return;
+        }
+
+        if (sender is FrameworkElement fe
+            && fe.DataContext is SidebarGroupViewModel group
+            && !group.IsEditingName)
+        {
+            _groupDragStartPoint = e.GetPosition(null);
+            _pendingGroupDragPayload = new DragGroupPayload(group.GroupId);
+        }
+    }
+
+    private void SidebarGroupHeader_PreviewMouseMove(object sender, System.Windows.Input.MouseEventArgs e)
+    {
+        if (e.LeftButton != MouseButtonState.Pressed || _pendingGroupDragPayload is null)
+        {
+            return;
+        }
+
+        var currentPos = e.GetPosition(null);
+        if (Math.Abs(currentPos.X - _groupDragStartPoint.X) < SystemParameters.MinimumHorizontalDragDistance
+            && Math.Abs(currentPos.Y - _groupDragStartPoint.Y) < SystemParameters.MinimumVerticalDragDistance)
+        {
+            return;
+        }
+
+        var payload = _pendingGroupDragPayload;
+        _pendingGroupDragPayload = null;
+
+        if (sender is DependencyObject dragSource)
+        {
+            var data = new System.Windows.DataObject(GroupDragPayloadFormat, payload);
+            DragDrop.DoDragDrop(dragSource, data, System.Windows.DragDropEffects.Move);
+        }
+    }
+
     private void SidebarGroup_DragOver(object sender, System.Windows.DragEventArgs e)
     {
-        e.Effects = e.Data.GetDataPresent(DragPayloadFormat)
-            ? System.Windows.DragDropEffects.Move
-            : System.Windows.DragDropEffects.None;
+        if (e.Data.GetDataPresent(GroupDragPayloadFormat)
+            && e.Data.GetData(GroupDragPayloadFormat) is DragGroupPayload gPayload
+            && sender is FrameworkElement gfe
+            && gfe.DataContext is SidebarGroupViewModel targetGroup
+            && gPayload.GroupId != targetGroup.GroupId)
+        {
+            e.Effects = System.Windows.DragDropEffects.Move;
+        }
+        else if (e.Data.GetDataPresent(DragPayloadFormat))
+        {
+            e.Effects = System.Windows.DragDropEffects.Move;
+        }
+        else
+        {
+            e.Effects = System.Windows.DragDropEffects.None;
+        }
         e.Handled = true;
     }
 
     private async void SidebarGroup_Drop(object sender, System.Windows.DragEventArgs e)
     {
-        if (!e.Data.GetDataPresent(DragPayloadFormat)
-            || e.Data.GetData(DragPayloadFormat) is not DragItemPayload payload
-            || sender is not FrameworkElement fe
-            || fe.DataContext is not SidebarGroupViewModel targetGroup)
+        try
         {
-            return;
-        }
+            if (sender is not FrameworkElement fe || fe.DataContext is not SidebarGroupViewModel targetGroup)
+            {
+                return;
+            }
 
-        e.Handled = true;
-        await _viewModel.DropItemOnGroupAsync(payload.ItemId, targetGroup.GroupId);
+            if (e.Data.GetDataPresent(GroupDragPayloadFormat)
+                && e.Data.GetData(GroupDragPayloadFormat) is DragGroupPayload gPayload)
+            {
+                e.Handled = true;
+                await _viewModel.ReorderGroupAsync(gPayload.GroupId, targetGroup.GroupId);
+                return;
+            }
+
+            if (!e.Data.GetDataPresent(DragPayloadFormat)
+                || e.Data.GetData(DragPayloadFormat) is not DragItemPayload payload)
+            {
+                return;
+            }
+
+            e.Handled = true;
+            await _viewModel.DropItemOnGroupAsync(payload.ItemId, targetGroup.GroupId);
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Error("SidebarGroup_Drop failed", ex);
+        }
     }
 
     private void SidebarFavorites_DragOver(object sender, System.Windows.DragEventArgs e)
@@ -461,14 +577,21 @@ public partial class FlyoutWindow : FluentWindow
 
     private async void SidebarFavorites_Drop(object sender, System.Windows.DragEventArgs e)
     {
-        if (!e.Data.GetDataPresent(DragPayloadFormat)
-            || e.Data.GetData(DragPayloadFormat) is not DragItemPayload payload)
+        try
         {
-            return;
-        }
+            if (!e.Data.GetDataPresent(DragPayloadFormat)
+                || e.Data.GetData(DragPayloadFormat) is not DragItemPayload payload)
+            {
+                return;
+            }
 
-        e.Handled = true;
-        await _viewModel.DropItemOnFavoritesAsync(payload.ItemId);
+            e.Handled = true;
+            await _viewModel.DropItemOnFavoritesAsync(payload.ItemId);
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Error("SidebarFavorites_Drop failed", ex);
+        }
     }
 
     private void SidebarOutsideGroup_DragOver(object sender, System.Windows.DragEventArgs e)
@@ -489,15 +612,22 @@ public partial class FlyoutWindow : FluentWindow
 
     private async void SidebarOutsideGroup_Drop(object sender, System.Windows.DragEventArgs e)
     {
-        if (!e.Data.GetDataPresent(DragPayloadFormat)
-            || e.Data.GetData(DragPayloadFormat) is not DragItemPayload payload
-            || !payload.SourceGroupId.HasValue)
+        try
         {
-            return;
-        }
+            if (!e.Data.GetDataPresent(DragPayloadFormat)
+                || e.Data.GetData(DragPayloadFormat) is not DragItemPayload payload
+                || !payload.SourceGroupId.HasValue)
+            {
+                return;
+            }
 
-        e.Handled = true;
-        await _viewModel.RemoveItemFromGroupAsync(payload.ItemId, payload.SourceGroupId.Value);
+            e.Handled = true;
+            await _viewModel.RemoveItemFromGroupAsync(payload.ItemId, payload.SourceGroupId.Value);
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Error("SidebarOutsideGroup_Drop failed", ex);
+        }
     }
 
     private void PriceChart_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
@@ -531,6 +661,7 @@ public partial class FlyoutWindow : FluentWindow
     {
         if (_isPanningChart && e.RightButton == MouseButtonState.Pressed)
         {
+            ChartCrosshairLine.Visibility = Visibility.Collapsed;
             var curPos = e.GetPosition(PriceChart);
             PanChartByPixels(_panLastMousePos, curPos);
             _panLastMousePos = curPos;
@@ -540,28 +671,109 @@ public partial class FlyoutWindow : FluentWindow
 
         if (_isDraggingAlertLine && e.LeftButton == MouseButtonState.Pressed)
         {
+            ChartCrosshairLine.Visibility = Visibility.Collapsed;
+            ChartTargetClearButton.Visibility = Visibility.Collapsed;
             if (TryGetChartDataAtMouse(e, out _, out var priceEur) && priceEur > 0)
             {
                 _viewModel.PreviewTargetLineOnChart(priceEur);
             }
             e.Handled = true;
+            return;
+        }
+
+        var pos = e.GetPosition(PriceChart);
+        var maxCrosshairX = Math.Max(42, PriceChart.ActualWidth - 10);
+        if (pos.X >= 42 && pos.X <= maxCrosshairX && pos.Y >= 6 && pos.Y <= PriceChart.ActualHeight - 18)
+        {
+            ChartCrosshairLine.Margin = new Thickness(pos.X, 8, 0, 22);
+            ChartCrosshairLine.Visibility = Visibility.Visible;
+            if (TryGetChartDataAtMouse(e, out var xTicks, out _))
+            {
+                _viewModel.UpdateChartScrub(xTicks);
+            }
+        }
+        else
+        {
+            ChartCrosshairLine.Visibility = Visibility.Collapsed;
+            _viewModel.ClearChartScrub();
+        }
+
+        UpdateChartTargetClearButton(pos);
+    }
+
+    private void UpdateChartTargetClearButton(System.Windows.Point mousePos)
+    {
+        var targetCents = _viewModel.SelectedItem?.TargetPriceCents;
+        if (targetCents is null or <= 0)
+        {
+            ChartTargetClearButton.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        try
+        {
+            var targetPx = PriceChart.ScaleDataToPixels(new LvcPointD(0, targetCents.Value / 100.0));
+            if (double.IsNaN(targetPx.Y) || double.IsInfinity(targetPx.Y))
+            {
+                ChartTargetClearButton.Visibility = Visibility.Collapsed;
+                return;
+            }
+
+            if (Math.Abs(mousePos.Y - targetPx.Y) <= 14 || ChartTargetClearButton.IsMouseOver)
+            {
+                var top = Math.Clamp(targetPx.Y - 9, 4, Math.Max(4, PriceChart.ActualHeight - 22));
+                ChartTargetClearButton.Margin = new Thickness(0, top, 10, 0);
+                ChartTargetClearButton.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                ChartTargetClearButton.Visibility = Visibility.Collapsed;
+            }
+        }
+        catch
+        {
+            ChartTargetClearButton.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    private void PriceChartContainer_MouseLeave(object sender, System.Windows.Input.MouseEventArgs e)
+    {
+        ChartCrosshairLine.Visibility = Visibility.Collapsed;
+        ChartTargetClearButton.Visibility = Visibility.Collapsed;
+        _viewModel.ClearChartScrub();
+    }
+
+    private void ChartTargetClearButton_Click(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        ChartTargetClearButton.Visibility = Visibility.Collapsed;
+        if (_viewModel.ClearTargetPriceCommand.CanExecute(null))
+        {
+            _viewModel.ClearTargetPriceCommand.Execute(null);
         }
     }
 
     private async void PriceChart_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
     {
-        if (!_isDraggingAlertLine)
+        try
         {
-            return;
+            if (!_isDraggingAlertLine)
+            {
+                return;
+            }
+
+            _isDraggingAlertLine = false;
+            PriceChart.ReleaseMouseCapture();
+
+            if (TryGetChartDataAtMouse(e, out _, out var priceEur) && priceEur > 0)
+            {
+                e.Handled = true;
+                await _viewModel.CommitTargetPriceFromChartAsync(priceEur);
+            }
         }
-
-        _isDraggingAlertLine = false;
-        PriceChart.ReleaseMouseCapture();
-
-        if (TryGetChartDataAtMouse(e, out _, out var priceEur) && priceEur > 0)
+        catch (Exception ex)
         {
-            e.Handled = true;
-            await _viewModel.CommitTargetPriceFromChartAsync(priceEur);
+            AppLogger.Error("PriceChart_PreviewMouseLeftButtonUp failed", ex);
         }
     }
 
@@ -618,12 +830,21 @@ public partial class FlyoutWindow : FluentWindow
             }
         }
 
+        _viewModel.IsChartZoomed = true;
         e.Handled = true;
     }
 
     private void ResetChartView_Click(object sender, RoutedEventArgs e)
     {
         ResetChartZoomAndPan();
+    }
+
+    private void OwnerPreviewTokenBox_PasswordChanged(object sender, RoutedEventArgs e)
+    {
+        if (sender is Wpf.Ui.Controls.PasswordBox pb)
+        {
+            _viewModel.OwnerPreviewTokenInput = pb.Password;
+        }
     }
 
     private void ResetChartZoomAndPan()
@@ -639,6 +860,8 @@ public partial class FlyoutWindow : FluentWindow
             _viewModel.XAxes[0].MinLimit = null;
             _viewModel.XAxes[0].MaxLimit = null;
         }
+
+        _viewModel.IsChartZoomed = false;
     }
 
     private void PanChartByPixels(System.Windows.Point fromPx, System.Windows.Point toPx)
@@ -651,6 +874,7 @@ public partial class FlyoutWindow : FluentWindow
 
             var deltaY = p1.Y - p2.Y;
             var deltaX = p1.X - p2.X;
+            _viewModel.IsChartZoomed = true;
 
             if (_viewModel.YAxes.Length > 0)
             {
@@ -812,6 +1036,24 @@ public partial class FlyoutWindow : FluentWindow
                 ? VisualTreeHelper.GetParent(node)
                 : LogicalTreeHelper.GetParent(node);
         }
+    }
+
+    private static T? FindAncestor<T>(DependencyObject? current) where T : DependencyObject
+    {
+        var node = current;
+        while (node is not null)
+        {
+            if (node is T match)
+            {
+                return match;
+            }
+
+            node = node is Visual or System.Windows.Media.Media3D.Visual3D
+                ? VisualTreeHelper.GetParent(node)
+                : LogicalTreeHelper.GetParent(node);
+        }
+
+        return null;
     }
 
     private static T? FindAncestorDataContext<T>(DependencyObject? current) where T : class

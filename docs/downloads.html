@@ -1,0 +1,541 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Downloads — WishPal</title>
+  <meta name="description" content="Download WishPal installers for Windows, macOS, and Linux, or add the Web App on iPhone, iPad, and Android." />
+  <link rel="icon" type="image/png" href="assets/themes/emerald_teal.png" />
+  <style>
+    :root {
+      --bg: #f7f7f5;
+      --surface: #ffffff;
+      --surface-muted: #efefec;
+      --border: #e2e2dd;
+      --text: #161614;
+      --muted: #5c5c56;
+      --accent: #10b981;
+      --accent-soft: rgba(16, 185, 129, 0.12);
+      --accent-fg: #ffffff;
+      --badge-bg: #efefec;
+      --badge-fg: #4a4a44;
+      --shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 10px 26px rgba(0, 0, 0, 0.05);
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #111211;
+        --surface: #181918;
+        --surface-muted: #202220;
+        --border: #2a2c2a;
+        --text: #f0f0ec;
+        --muted: #9a9b95;
+        --badge-bg: #232523;
+        --badge-fg: #b8b9b2;
+        --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 14px 32px rgba(0, 0, 0, 0.36);
+      }
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Inter", "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    a { color: inherit; }
+
+    .container {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    header {
+      border-bottom: 1px solid var(--border);
+      background: var(--bg);
+    }
+
+    .nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 64px;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      text-decoration: none;
+      font-weight: 650;
+      font-size: 16px;
+      letter-spacing: -0.015em;
+    }
+
+    .brand img {
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+      display: block;
+    }
+
+    nav {
+      display: flex;
+      align-items: center;
+      gap: 24px;
+      font-size: 14px;
+      color: var(--muted);
+    }
+
+    nav a { text-decoration: none; }
+    nav a:hover, nav a.active { color: var(--text); font-weight: 500; }
+
+    .intro {
+      padding: 52px 0 32px;
+      max-width: 640px;
+    }
+
+    .eyebrow {
+      font-size: 13px;
+      color: var(--muted);
+      margin-bottom: 10px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .dot-sep {
+      width: 3px;
+      height: 3px;
+      border-radius: 50%;
+      background: var(--border);
+    }
+
+    h1 {
+      font-size: clamp(30px, 4.5vw, 42px);
+      line-height: 1.1;
+      letter-spacing: -0.03em;
+      margin: 0 0 12px;
+    }
+
+    .lead {
+      font-size: 16px;
+      color: var(--muted);
+      margin: 0;
+    }
+
+    .download-feedback {
+      min-height: 20px;
+      font-size: 13px;
+      color: var(--accent);
+      margin-top: 12px;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+      padding-bottom: 56px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .card.recommended {
+      border-color: var(--accent);
+    }
+
+    .card.full {
+      grid-column: 1 / -1;
+    }
+
+    .card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .card h2 {
+      margin: 0;
+      font-size: 17px;
+      font-weight: 650;
+      letter-spacing: -0.01em;
+    }
+
+    .card p {
+      margin: 0;
+      font-size: 14px;
+      color: var(--muted);
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 600;
+      background: var(--badge-bg);
+      color: var(--badge-fg);
+      border: 1px solid var(--border);
+    }
+
+    .badge-accent {
+      background: var(--accent-soft);
+      color: var(--accent);
+      border-color: transparent;
+    }
+
+    .badge-experimental {
+      background: rgba(245, 158, 11, 0.14);
+      color: #d97706;
+      border-color: rgba(245, 158, 11, 0.35);
+    }
+
+    .trust-note {
+      font-size: 12.5px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: auto;
+      padding-top: 4px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 9px 15px;
+      border-radius: 8px;
+      font-size: 13.5px;
+      font-weight: 600;
+      text-decoration: none;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      cursor: pointer;
+      transition: opacity 0.12s ease, border-color 0.12s ease;
+    }
+
+    .btn:hover { border-color: var(--muted); }
+
+    .btn-primary {
+      background: var(--accent);
+      color: var(--accent-fg);
+      border-color: transparent;
+    }
+
+    .btn-primary:hover { opacity: 0.9; border-color: transparent; }
+
+    .btn-disabled {
+      background: var(--surface-muted);
+      color: var(--muted);
+      cursor: default;
+    }
+    .btn-disabled:hover { border-color: var(--border); }
+
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 28px 0 40px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    footer .links {
+      display: flex;
+      gap: 18px;
+      flex-wrap: wrap;
+    }
+
+    footer a { text-decoration: none; }
+    footer a:hover { color: var(--text); text-decoration: underline; }
+
+    @media (max-width: 720px) {
+      .grid { grid-template-columns: 1fr; }
+      nav { gap: 16px; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="container nav">
+      <a class="brand" href="index.html">
+        <img src="assets/themes/emerald_teal.png" alt="WishPal logo" />
+        <span>WishPal</span>
+      </a>
+      <nav>
+        <a href="index.html#features">Features</a>
+        <a href="downloads.html" class="active">Downloads</a>
+        <a href="index.html#privacy">Privacy</a>
+        <a href="https://github.com/Riba007Z/WishPal">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="intro">
+      <div class="eyebrow">
+        <span id="versionLabel">v0.7.7</span>
+        <span class="dot-sep" aria-hidden="true"></span>
+        <span>Detected: <strong id="detectedOsText" style="color: var(--text);">Windows</strong></span>
+        <span class="dot-sep" aria-hidden="true"></span>
+        <span>Free &amp; open source (MIT)</span>
+      </div>
+      <h1>Download WishPal</h1>
+      <p class="lead">One-click installers that place WishPal in the right spot and launch it automatically — no extracting files or terminal commands.</p>
+      <div class="download-feedback" id="downloadFeedback" role="status" aria-live="polite"></div>
+    </section>
+
+    <section class="grid" aria-label="All download options">
+      <!-- Windows Native -->
+      <article class="card full recommended" id="card-windows">
+        <div class="card-head">
+          <h2>Windows 10 / 11 (64-bit) — Native Desktop</h2>
+          <span class="badge badge-accent" id="winBadge">Primary release</span>
+        </div>
+        <p>
+          Full native desktop app with system tray flyout, live themed icons, Windows notifications, local SQLite storage, and automatic in-app updates. Click <strong>Install</strong> and WishPal launches automatically.
+        </p>
+        <div class="actions">
+          <a class="btn btn-primary" id="dlInstaller" href="https://github.com/Riba007Z/WishPal/releases/latest/download/WishPal-Setup-0.7.7.exe" download>
+            Download Installer (<span id="installerName">WishPal-Setup-0.7.7.exe</span>)
+          </a>
+          <a class="btn" id="dlPortable" href="https://github.com/Riba007Z/WishPal/releases/latest/download/WishPal.exe" download>
+            Portable (<span id="portableName">WishPal.exe</span>)
+          </a>
+        </div>
+        <p class="trust-note">Unsigned open-source release — if Windows SmartScreen prompts, click <strong>More info → Run anyway</strong>.</p>
+      </article>
+
+      <!-- WishPal Web Installers (Cross-Platform) -->
+      <article class="card full" id="card-web">
+        <div class="card-head">
+          <h2>WishPal Web App — Platform Installers</h2>
+          <span class="badge badge-experimental">Experimental</span>
+        </div>
+        <p>
+          <strong>Windows Native Desktop above is the main supported app.</strong> The Web App is an experimental cross-platform preview for Windows, macOS, and Linux — it installs automatically and opens WishPal in your browser while desktop parity is being finalized.
+        </p>
+        <div class="actions">
+          <a class="btn" id="dlWebWin" href="https://github.com/Riba007Z/WishPal/releases/download/v0.8.0-preview-4/WishPal-Web-Setup-0.8.0-preview-4.exe" download>
+            Windows Web Setup (<span id="webWinName">WishPal-Web-Setup-0.8.0-preview-4.exe</span>)
+          </a>
+          <a class="btn" id="dlWebMac" href="https://github.com/Riba007Z/WishPal/releases/download/v0.8.0-preview-4/WishPal-Web-macOS-0.8.0-preview-4.dmg" download>
+            macOS Installer (<span id="webMacName">WishPal-Web-macOS-0.8.0-preview-4.dmg</span>)
+          </a>
+          <a class="btn" id="dlWebLinux" href="https://github.com/Riba007Z/WishPal/releases/download/v0.8.0-preview-4/WishPal-Web-Linux-0.8.0-preview-4.deb" download>
+            Linux Installer (<span id="webLinuxName">WishPal-Web-Linux-0.8.0-preview-4.deb</span>)
+          </a>
+        </div>
+      </article>
+
+      <!-- macOS Native -->
+      <article class="card" id="card-macos">
+        <div class="card-head">
+          <h2>macOS (Native SwiftUI)</h2>
+          <span class="badge">In progress</span>
+        </div>
+        <p>A native macOS port is in development on the <code>apple</code> branch. In the meantime, install <strong>WishPal Web</strong> via the <code>.dmg</code> above and drag it to Applications.</p>
+        <div class="actions">
+          <a class="btn" href="https://github.com/Riba007Z/WishPal/tree/apple">View apple branch</a>
+        </div>
+      </article>
+
+      <!-- Linux Native -->
+      <article class="card" id="card-linux">
+        <div class="card-head">
+          <h2>Linux (Desktop)</h2>
+          <span class="badge badge-accent">.deb installer above</span>
+        </div>
+        <p>Double-click the <code>.deb</code> installer above on Ubuntu, Debian, Mint, or Pop!_OS — it installs into your application menu automatically.</p>
+      </article>
+
+      <!-- Android & iOS -->
+      <article class="card" id="card-mobile">
+        <div class="card-head">
+          <h2>Android &amp; iOS (Mobile)</h2>
+          <span class="badge">Coming soon</span>
+        </div>
+        <p>Apple and Android require either App Store apps or a hosted URL (<em>Share → Add to Home Screen</em>). Hosted Web App + direct Android <code>.apk</code> are planned next.</p>
+      </article>
+
+      <!-- Browser Extension -->
+      <article class="card" id="card-extension">
+        <div class="card-head">
+          <h2>Browser Extension (Chrome / Edge)</h2>
+          <span class="badge">In progress</span>
+        </div>
+        <p>A separate 1-click companion extension to send product tabs directly to WishPal is currently being polished before public release.</p>
+      </article>
+    </section>
+  </main>
+
+  <footer class="container">
+    <span>WishPal · MIT License · Copyright © 2026 Riba007Z</span>
+    <div class="links">
+      <a href="index.html">Home</a>
+      <a href="https://github.com/Riba007Z/WishPal">Source on GitHub</a>
+      <a href="https://github.com/Riba007Z/WishPal/releases">All releases</a>
+      <a href="https://github.com/Riba007Z/WishPal/issues/new?title=Unsupported+store+request">Report a store</a>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      function detectOS() {
+        const uaData = navigator.userAgentData;
+        const platform = (uaData && uaData.platform ? uaData.platform : navigator.platform || '').toLowerCase();
+        const ua = (navigator.userAgent || '').toLowerCase();
+
+        if (/android|iphone|ipad|ipod|mobile/.test(ua)) return 'mobile';
+        if (platform.includes('win') || ua.includes('windows')) return 'windows';
+        if (platform.includes('mac') || ua.includes('mac os x') || ua.includes('macintosh')) return 'macos';
+        if (platform.includes('linux') || ua.includes('linux')) return 'linux';
+        return 'other';
+      }
+
+      const os = detectOS();
+      const osText = document.getElementById('detectedOsText');
+      const winCard = document.getElementById('card-windows');
+      const webCard = document.getElementById('card-web');
+      const winBadge = document.getElementById('winBadge');
+
+      const dlInstaller = document.getElementById('dlInstaller');
+      const dlPortable = document.getElementById('dlPortable');
+      const dlWebWin = document.getElementById('dlWebWin');
+      const dlWebMac = document.getElementById('dlWebMac');
+      const dlWebLinux = document.getElementById('dlWebLinux');
+
+      if (os === 'windows') {
+        osText.textContent = 'Windows';
+        winCard.classList.add('recommended');
+        winBadge.textContent = 'Recommended for your PC';
+      } else if (os === 'macos') {
+        osText.textContent = 'macOS';
+        webCard.classList.add('recommended');
+        dlWebMac.classList.add('btn-primary');
+      } else if (os === 'linux') {
+        osText.textContent = 'Linux';
+        webCard.classList.add('recommended');
+        dlWebLinux.classList.add('btn-primary');
+      } else if (os === 'mobile') {
+        osText.textContent = 'Mobile';
+        document.getElementById('card-mobile').classList.add('recommended');
+      } else {
+        osText.textContent = 'Desktop';
+        winCard.classList.add('recommended');
+      }
+
+      const installerNameEl = document.getElementById('installerName');
+      const portableNameEl = document.getElementById('portableName');
+      const webWinNameEl = document.getElementById('webWinName');
+      const webMacNameEl = document.getElementById('webMacName');
+      const webLinuxNameEl = document.getElementById('webLinuxName');
+      const versionLabel = document.getElementById('versionLabel');
+      const feedback = document.getElementById('downloadFeedback');
+
+      function bindDirectDownload(anchor, fallbackName) {
+        anchor.addEventListener('click', (e) => {
+          e.preventDefault();
+          const url = anchor.href;
+          const fileName = anchor.getAttribute('download') || fallbackName;
+          const a = document.createElement('a');
+          a.href = url;
+          a.setAttribute('download', fileName);
+          a.rel = 'noopener';
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          feedback.textContent = `Starting download of ${fileName}…`;
+          setTimeout(() => { feedback.textContent = ''; }, 6000);
+        });
+      }
+
+      bindDirectDownload(dlInstaller, 'WishPal-Setup-0.7.7.exe');
+      bindDirectDownload(dlPortable, 'WishPal.exe');
+      bindDirectDownload(dlWebWin, 'WishPal-Web-Setup-0.8.0-preview-4.exe');
+      bindDirectDownload(dlWebMac, 'WishPal-Web-macOS-0.8.0-preview-4.dmg');
+      bindDirectDownload(dlWebLinux, 'WishPal-Web-Linux-0.8.0-preview-4.deb');
+
+      fetch('https://api.github.com/repos/Riba007Z/WishPal/releases/latest', {
+        headers: { 'Accept': 'application/vnd.github+json' }
+      })
+        .then(r => r.ok ? r.json() : null)
+        .then(data => {
+          if (!data || !Array.isArray(data.assets)) return;
+          if (data.tag_name) versionLabel.textContent = data.tag_name;
+
+          const setupAsset = data.assets.find(a =>
+            typeof a.name === 'string' && /^wishpal-setup.*\.exe$/i.test(a.name) && a.browser_download_url
+          );
+          const portableAsset = data.assets.find(a =>
+            typeof a.name === 'string' && /^wishpal\.exe$/i.test(a.name) && a.browser_download_url
+          );
+
+          if (setupAsset) {
+            dlInstaller.href = setupAsset.browser_download_url;
+            dlInstaller.setAttribute('download', setupAsset.name);
+            installerNameEl.textContent = setupAsset.name;
+          }
+          if (portableAsset) {
+            dlPortable.href = portableAsset.browser_download_url;
+            dlPortable.setAttribute('download', portableAsset.name);
+            portableNameEl.textContent = portableAsset.name;
+          }
+        })
+        .catch(() => {});
+
+      fetch('https://api.github.com/repos/Riba007Z/WishPal/releases?per_page=10', {
+        headers: { 'Accept': 'application/vnd.github+json' }
+      })
+        .then(r => r.ok ? r.json() : null)
+        .then(releases => {
+          if (!Array.isArray(releases)) return;
+          let foundWin = false, foundMac = false, foundLinux = false;
+          for (const rel of releases) {
+            if (!Array.isArray(rel.assets)) continue;
+            if (!foundWin) {
+              const w = rel.assets.find(a => typeof a.name === 'string' && /^wishpal-web-setup.*\.exe$/i.test(a.name) && a.browser_download_url);
+              if (w) { dlWebWin.href = w.browser_download_url; dlWebWin.setAttribute('download', w.name); webWinNameEl.textContent = w.name; foundWin = true; }
+            }
+            if (!foundMac) {
+              const m = rel.assets.find(a => typeof a.name === 'string' && /^wishpal-web-macos.*\.dmg$/i.test(a.name) && a.browser_download_url);
+              if (m) { dlWebMac.href = m.browser_download_url; dlWebMac.setAttribute('download', m.name); webMacNameEl.textContent = m.name; foundMac = true; }
+            }
+            if (!foundLinux) {
+              const l = rel.assets.find(a => typeof a.name === 'string' && /^wishpal-web-linux.*\.deb$/i.test(a.name) && a.browser_download_url);
+              if (l) { dlWebLinux.href = l.browser_download_url; dlWebLinux.setAttribute('download', l.name); webLinuxNameEl.textContent = l.name; foundLinux = true; }
+            }
+            if (foundWin && foundMac && foundLinux) break;
+          }
+        })
+        .catch(() => {});
+    })();
+  </script>
+</body>
+</html>
