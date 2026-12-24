@@ -8,6 +8,14 @@
 - **Latest release:** [Download WishPal for Windows](https://github.com/Riba007Z/WishPal/releases/latest)
 - **Requirements:** Windows 10 or Windows 11 (64-bit). No account required.
 
+## Screenshots
+
+![WishPal desktop app showing grouped wishlist, target hit alert, and interactive price history chart](docs/assets/screenshots/wishpal-hero.png)
+
+| Price History & Target Alert | Customize View |
+| :---: | :---: |
+| ![Price History close-up with timeframe pills, live tooltip, and hover delete](docs/assets/screenshots/wishpal-chart.png) | ![Wishlist sidebar paired with Minimal, Standard, and Advanced Customize View](docs/assets/screenshots/wishpal-customize.png) |
+
 ## Key Features
 
 - **System tray widget & full app mode:** Opens docked above your taskbar or expands into a full resizable desktop window.

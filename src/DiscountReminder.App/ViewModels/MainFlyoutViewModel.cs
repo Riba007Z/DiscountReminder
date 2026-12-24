@@ -3580,7 +3580,7 @@ public sealed partial class MainFlyoutViewModel : ObservableObject, IDisposable
             GeometryStroke = new SolidColorPaint(SKColors.White, 1.5f),
             LineSmoothness = 0.2,
             YToolTipLabelFormatter = point =>
-                $"{item.ShopId}: {CurrencyFormatter.FormatCents((int)Math.Round(point.Coordinate.PrimaryValue * 100), primaryCurrency)}"
+                CurrencyFormatter.FormatCents((int)Math.Round(point.Coordinate.PrimaryValue * 100), primaryCurrency)
         });
 
         GraphLegendEntries.Add(new GraphLegendEntry(
@@ -3626,7 +3626,7 @@ public sealed partial class MainFlyoutViewModel : ObservableObject, IDisposable
                 GeometryStroke = new SolidColorPaint(SKColors.White, 1.5f),
                 LineSmoothness = 0.2,
                 YToolTipLabelFormatter = point =>
-                    $"{labelName}: {CurrencyFormatter.FormatCents((int)Math.Round(point.Coordinate.PrimaryValue * 100), srcCurrency)}"
+                    CurrencyFormatter.FormatCents((int)Math.Round(point.Coordinate.PrimaryValue * 100), srcCurrency)
             });
 
             GraphLegendEntries.Add(new GraphLegendEntry(
