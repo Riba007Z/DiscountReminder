@@ -19,6 +19,17 @@ public partial class ComparisonCaptureWindow : FluentWindow
         WindowTitleBar.Title = $"Import Prices from {label}";
         UrlLabel.Text = url;
         Loaded += OnLoaded;
+        Closed += (_, _) =>
+        {
+            try
+            {
+                WebView.Dispose();
+            }
+            catch
+            {
+                // Ignore WebView disposal errors during window teardown
+            }
+        };
     }
 
     public IReadOnlyList<(string Seller, int PriceCents, string Currency, string Url)> ImportedOffers { get; private set; } = [];

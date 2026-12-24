@@ -26,9 +26,18 @@ public sealed class WebViewBrowserFallbackFetcher : IBrowserFallbackFetcher
             return null;
         }
 
-        return await Application.Current.Dispatcher.InvokeAsync(() =>
+        var tcs = new TaskCompletionSource<ProductFetchResult?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        BrowserCaptureWindow? win = null;
+
+        await Application.Current.Dispatcher.InvokeAsync(() =>
         {
-            var win = new BrowserCaptureWindow(
+            if (ct.IsCancellationRequested)
+            {
+                tcs.TrySetResult(null);
+                return;
+            }
+
+            win = new BrowserCaptureWindow(
                 item.Url,
                 _amazonProvider,
                 _universalProvider,
@@ -36,7 +45,25 @@ public sealed class WebViewBrowserFallbackFetcher : IBrowserFallbackFetcher
                 autoCapture: true,
                 silentBackground: true);
 
-            return win.ShowDialog() == true ? win.CapturedResult : null;
+            win.Closed += (_, _) => tcs.TrySetResult(win.CapturedResult);
+            win.Show();
         });
+
+        using var reg = ct.Register(() =>
+        {
+            var currentWin = win;
+            if (currentWin is not null)
+            {
+                _ = Application.Current.Dispatcher.InvokeAsync(() =>
+                {
+                    if (currentWin.IsLoaded)
+                    {
+                        currentWin.Close();
+                    }
+                });
+            }
+        });
+
+        return await tcs.Task.ConfigureAwait(false);
     }
 }

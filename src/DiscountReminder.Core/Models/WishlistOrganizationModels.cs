@@ -5,7 +5,8 @@ public sealed record ItemGroup(
     string Name,
     DateTimeOffset CreatedUtc,
     bool ExcludeFromTotal = false,
-    string ColorHex = "#60A5FA");
+    string ColorHex = "#60A5FA",
+    int SortOrder = 0);
 
 public sealed record TrackedItemSource(
     long Id,
@@ -37,7 +38,8 @@ public enum WishlistSortOption
     NameDesc,
     PriceLowToHigh,
     PriceHighToLow,
-    BiggestDiscount
+    BiggestDiscount,
+    Custom
 }
 
 public enum SearchSortOption

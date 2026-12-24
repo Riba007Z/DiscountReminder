@@ -53,32 +53,63 @@ public sealed class UniversalShopProvider : IShopProvider
 
         try
         {
-            using var request = new HttpRequestMessage(HttpMethod.Get, uri);
-            request.Headers.TryAddWithoutValidation("User-Agent",
-                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36");
-            request.Headers.TryAddWithoutValidation("Accept",
-                "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8");
-            request.Headers.TryAddWithoutValidation("Accept-Language", "de-DE,de;q=0.9,en-US;q=0.8,en;q=0.7");
+            var currentUri = uri;
+            HttpResponseMessage? response = null;
+            const int maxManualRedirects = 5;
 
-            using var response = await _httpClient.SendAsync(request, ct);
-            if (response.StatusCode == HttpStatusCode.TooManyRequests
-                || response.StatusCode == HttpStatusCode.Forbidden
-                || response.StatusCode == HttpStatusCode.ServiceUnavailable)
+            for (var hop = 0; hop <= maxManualRedirects; hop++)
+            {
+                using var request = new HttpRequestMessage(HttpMethod.Get, currentUri);
+                request.Headers.TryAddWithoutValidation("User-Agent",
+                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36");
+                request.Headers.TryAddWithoutValidation("Accept",
+                    "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8");
+                request.Headers.TryAddWithoutValidation("Accept-Language", "de-DE,de;q=0.9,en-US;q=0.8,en;q=0.7");
+
+                response?.Dispose();
+                response = await _httpClient.SendAsync(request, ct);
+
+                var status = (int)response.StatusCode;
+                if (status is 301 or 302 or 303 or 307 or 308
+                    && response.Headers.Location is { } location
+                    && hop < maxManualRedirects)
+                {
+                    var nextUri = location.IsAbsoluteUri ? location : new Uri(currentUri, location);
+                    // .NET SocketsHttpHandler blocks HTTPS->HTTP redirects (e.g., https://tradeinn.com -> http://www.tradeinn.com).
+                    // Upgrade downgraded redirects to HTTPS cleanly.
+                    if (currentUri.Scheme == Uri.UriSchemeHttps && nextUri.Scheme == Uri.UriSchemeHttp)
+                    {
+                        nextUri = new UriBuilder(nextUri) { Scheme = Uri.UriSchemeHttps, Port = -1 }.Uri;
+                    }
+
+                    currentUri = nextUri;
+                    continue;
+                }
+
+                break;
+            }
+
+            using var finalResponse = response!;
+            var finalUri = finalResponse.RequestMessage?.RequestUri ?? currentUri;
+
+            if (finalResponse.StatusCode == HttpStatusCode.TooManyRequests
+                || finalResponse.StatusCode == HttpStatusCode.Forbidden
+                || finalResponse.StatusCode == HttpStatusCode.ServiceUnavailable)
             {
                 return ProductFetchResult.Failure(
                     FetchErrorKind.RateLimitedOrBlocked,
-                    $"{NormalizeHost(uri.Host)} blocked automated access (HTTP {(int)response.StatusCode}).");
+                    $"{NormalizeHost(finalUri.Host)} blocked automated access (HTTP {(int)finalResponse.StatusCode}).");
             }
 
-            if (!response.IsSuccessStatusCode)
+            if (!finalResponse.IsSuccessStatusCode)
             {
                 return ProductFetchResult.Failure(
                     FetchErrorKind.NetworkOrParseError,
-                    $"{NormalizeHost(uri.Host)} returned HTTP {(int)response.StatusCode}.");
+                    $"{NormalizeHost(finalUri.Host)} returned HTTP {(int)finalResponse.StatusCode}.");
             }
 
-            var html = await response.Content.ReadAsStringAsync(ct);
-            return ParseHtml(html, response.RequestMessage?.RequestUri ?? uri);
+            var html = await finalResponse.Content.ReadAsStringAsync(ct);
+            return ParseHtml(html, finalUri);
         }
         catch (TaskCanceledException) when (!ct.IsCancellationRequested)
         {
@@ -430,6 +461,14 @@ public sealed class UniversalShopProvider : IShopProvider
                     return parsed;
                 }
             }
+        }
+
+        // TradeInn network (trekkinn/snowinn/bikeinn/etc.) stores EUR price in hidden input
+        var tradeInnVal = doc.QuerySelector("input#precio_producto_euros")?.GetAttribute("value");
+        var tradeInnPrice = TryParseFlexiblePriceToCents(tradeInnVal);
+        if (tradeInnPrice.HasValue)
+        {
+            return tradeInnPrice;
         }
 
         return null;

@@ -28,11 +28,15 @@
         <conv:BoolToVisibilityConverter x:Key="BoolToVis" />
         <conv:ThumbnailImageConverter x:Key="ThumbImg" />
         <conv:MultiSelectCheckConverter x:Key="MultiSelectCheck" />
+        <conv:SelectedItemMatchConverter x:Key="SelectedItemMatch" />
 
         <DataTemplate x:Key="WishlistItemCardTemplate">
             <Button Command="{Binding DataContext.SelectItemCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                     CommandParameter="{Binding}"
                     Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType=Window}}"
+                    AllowDrop="True"
+                    DragOver="SidebarItem_DragOver"
+                    Drop="SidebarItem_Drop"
                     PreviewMouseLeftButtonDown="SidebarItem_PreviewMouseLeftButtonDown"
                     PreviewMouseMove="SidebarItem_PreviewMouseMove"
                     HorizontalAlignment="Stretch"
@@ -67,12 +71,22 @@
                 </Button.ContextMenu>
                 <Border CornerRadius="8"
                         Padding="7,6"
-                        Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
                         BorderThickness="1.5">
                     <Border.Style>
                         <Style TargetType="Border">
+                            <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorDefaultBrush}" />
                             <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
                             <Style.Triggers>
+                                <DataTrigger Value="True">
+                                    <DataTrigger.Binding>
+                                        <MultiBinding Converter="{StaticResource SelectedItemMatch}">
+                                            <Binding Path="Id" />
+                                            <Binding Path="DataContext.SelectedItem.Id" RelativeSource="{RelativeSource AncestorType=Window}" />
+                                        </MultiBinding>
+                                    </DataTrigger.Binding>
+                                    <Setter Property="Background" Value="{DynamicResource AppAccentSoftBrush}" />
+                                    <Setter Property="BorderBrush" Value="{DynamicResource AppAccentBrush}" />
+                                </DataTrigger>
                                 <DataTrigger Value="True">
                                     <DataTrigger.Binding>
                                         <MultiBinding Converter="{StaticResource MultiSelectCheck}">
@@ -89,12 +103,36 @@
                     </Border.Style>
                     <Grid>
                         <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="38" />
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
 
                         <Border Grid.Column="0"
+                                Width="3"
+                                CornerRadius="1.5"
+                                Margin="-3,3,4,3"
+                                Background="{DynamicResource AppAccentBrush}">
+                            <Border.Style>
+                                <Style TargetType="Border">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Value="True">
+                                            <DataTrigger.Binding>
+                                                <MultiBinding Converter="{StaticResource SelectedItemMatch}">
+                                                    <Binding Path="Id" />
+                                                    <Binding Path="DataContext.SelectedItem.Id" RelativeSource="{RelativeSource AncestorType=Window}" />
+                                                </MultiBinding>
+                                            </DataTrigger.Binding>
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Style>
+                        </Border>
+
+                        <Border Grid.Column="1"
                                 Width="34"
                                 Height="34"
                                 CornerRadius="6"
@@ -104,7 +142,7 @@
                             <Image Source="{Binding ImageUrl, Converter={StaticResource ThumbImg}, ConverterParameter=96}" Stretch="Uniform" />
                         </Border>
 
-                        <StackPanel Grid.Column="1" Margin="7,0,4,0" VerticalAlignment="Center">
+                        <StackPanel Grid.Column="2" Margin="7,0,4,0" VerticalAlignment="Center">
                             <TextBlock Text="{Binding Title}"
                                        FontSize="12"
                                        FontWeight="Medium"
@@ -155,7 +193,7 @@
                             </StackPanel>
                         </StackPanel>
 
-                        <StackPanel Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right">
+                        <StackPanel Grid.Column="3" VerticalAlignment="Center" HorizontalAlignment="Right">
                             <Button Command="{Binding DataContext.ToggleFavoriteCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                     CommandParameter="{Binding}"
                                     ToolTip="Favourite / unfavourite"
@@ -795,7 +833,9 @@
                                                     Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
                                                     BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
                                                     BorderThickness="1"
-                                                    Margin="0,0,0,4">
+                                                    Margin="0,0,0,4"
+                                                    PreviewMouseLeftButtonDown="SidebarGroupHeader_PreviewMouseLeftButtonDown"
+                                                    PreviewMouseMove="SidebarGroupHeader_PreviewMouseMove">
                                                 <Grid>
                                                     <Grid.ColumnDefinitions>
                                                         <ColumnDefinition Width="Auto" />
@@ -1207,50 +1247,81 @@
                                             <ItemsControl ItemsSource="{Binding SearchResults}">
                                                 <ItemsControl.ItemTemplate>
                                                     <DataTemplate>
-                                                        <Button Command="{Binding DataContext.SelectSearchResultCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                                CommandParameter="{Binding}"
-                                                                HorizontalAlignment="Stretch"
-                                                                HorizontalContentAlignment="Stretch"
-                                                                Background="Transparent"
-                                                                BorderThickness="0"
-                                                                Padding="0"
+                                                        <Border CornerRadius="8"
+                                                                Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                                                                BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                                                                BorderThickness="1"
                                                                 Margin="0,0,0,5"
-                                                                Cursor="Hand">
-                                                            <Border CornerRadius="8"
-                                                                    Padding="8,6"
-                                                                    Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
-                                                                    BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
-                                                                    BorderThickness="1">
-                                                                <Grid>
-                                                                    <Grid.ColumnDefinitions>
-                                                                        <ColumnDefinition Width="36" />
-                                                                        <ColumnDefinition Width="*" />
-                                                                        <ColumnDefinition Width="Auto" />
-                                                                    </Grid.ColumnDefinitions>
+                                                                Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType=Window}}">
+                                                            <Border.ContextMenu>
+                                                                <ContextMenu>
+                                                                    <MenuItem Header="Track Item"
+                                                                              Command="{Binding PlacementTarget.Tag.SelectSearchResultCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                                              CommandParameter="{Binding}" />
+                                                                    <MenuItem Header="Open on Website"
+                                                                              Command="{Binding PlacementTarget.Tag.OpenSearchCandidateUrlCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                                              CommandParameter="{Binding}" />
+                                                                    <MenuItem Header="Copy Product URL"
+                                                                              Command="{Binding PlacementTarget.Tag.CopySearchCandidateUrlCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                                              CommandParameter="{Binding}" />
+                                                                </ContextMenu>
+                                                            </Border.ContextMenu>
+                                                            <Grid>
+                                                                <Grid.ColumnDefinitions>
+                                                                    <ColumnDefinition Width="*" />
+                                                                    <ColumnDefinition Width="Auto" />
+                                                                </Grid.ColumnDefinitions>
+                                                                <Button Grid.Column="0"
+                                                                        Command="{Binding DataContext.SelectSearchResultCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                        CommandParameter="{Binding}"
+                                                                        HorizontalAlignment="Stretch"
+                                                                        HorizontalContentAlignment="Stretch"
+                                                                        Background="Transparent"
+                                                                        BorderThickness="0"
+                                                                        Padding="8,6"
+                                                                        ToolTip="Click to track this item"
+                                                                        Cursor="Hand">
+                                                                    <Grid>
+                                                                        <Grid.ColumnDefinitions>
+                                                                            <ColumnDefinition Width="36" />
+                                                                            <ColumnDefinition Width="*" />
+                                                                            <ColumnDefinition Width="Auto" />
+                                                                        </Grid.ColumnDefinitions>
 
-                                                                    <Border Grid.Column="0" Width="32" Height="32" CornerRadius="5" Background="White" Padding="2">
-                                                                        <Image Source="{Binding ImageUrl, Converter={StaticResource ThumbImg}, ConverterParameter=96}" Stretch="Uniform" />
-                                                                    </Border>
+                                                                        <Border Grid.Column="0" Width="32" Height="32" CornerRadius="5" Background="White" Padding="2">
+                                                                            <Image Source="{Binding ImageUrl, Converter={StaticResource ThumbImg}, ConverterParameter=96}" Stretch="Uniform" />
+                                                                        </Border>
 
-                                                                    <StackPanel Grid.Column="1" Margin="8,0,8,0" VerticalAlignment="Center">
-                                                                        <TextBlock Text="{Binding Title}"
-                                                                                   FontSize="12"
-                                                                                   FontWeight="Medium"
-                                                                                   TextTrimming="CharacterEllipsis" />
-                                                                        <TextBlock Text="{Binding SourceName}"
-                                                                                   FontSize="10.5"
-                                                                                   Opacity="0.6" />
-                                                                    </StackPanel>
+                                                                        <StackPanel Grid.Column="1" Margin="8,0,8,0" VerticalAlignment="Center">
+                                                                            <TextBlock Text="{Binding Title}"
+                                                                                       FontSize="12"
+                                                                                       FontWeight="Medium"
+                                                                                       TextTrimming="CharacterEllipsis" />
+                                                                            <TextBlock Text="{Binding SourceName}"
+                                                                                       FontSize="10.5"
+                                                                                       Opacity="0.6" />
+                                                                        </StackPanel>
 
-                                                                    <TextBlock Grid.Column="2"
-                                                                               Text="{Binding FormattedPrice}"
-                                                                               FontSize="12.5"
-                                                                               FontWeight="Bold"
-                                                                               Foreground="{DynamicResource AppAccentBrush}"
-                                                                               VerticalAlignment="Center" />
-                                                                </Grid>
-                                                            </Border>
-                                                        </Button>
+                                                                        <TextBlock Grid.Column="2"
+                                                                                   Text="{Binding FormattedPrice}"
+                                                                                   FontSize="12.5"
+                                                                                   FontWeight="Bold"
+                                                                                   Foreground="{DynamicResource AppAccentBrush}"
+                                                                                   VerticalAlignment="Center" />
+                                                                    </Grid>
+                                                                </Button>
+                                                                <ui:Button Grid.Column="1"
+                                                                           Command="{Binding DataContext.OpenSearchCandidateUrlCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                           CommandParameter="{Binding}"
+                                                                           ToolTip="Open product page on website"
+                                                                           Appearance="Transparent"
+                                                                           Padding="7,6"
+                                                                           Margin="0,0,4,0"
+                                                                           VerticalAlignment="Center">
+                                                                    <ui:SymbolIcon Symbol="Open24" FontSize="14" />
+                                                                </ui:Button>
+                                                            </Grid>
+                                                        </Border>
                                                     </DataTemplate>
                                                 </ItemsControl.ItemTemplate>
                                             </ItemsControl>
@@ -1352,50 +1423,81 @@
                                                 <ItemsControl ItemsSource="{Binding UsedSearchResults}">
                                                     <ItemsControl.ItemTemplate>
                                                         <DataTemplate>
-                                                            <Button Command="{Binding DataContext.SelectSearchResultCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                                    CommandParameter="{Binding}"
-                                                                    HorizontalAlignment="Stretch"
-                                                                    HorizontalContentAlignment="Stretch"
-                                                                    Background="Transparent"
-                                                                    BorderThickness="0"
-                                                                    Padding="0"
+                                                            <Border CornerRadius="8"
+                                                                    Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                                                                    BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                                                                    BorderThickness="1"
                                                                     Margin="0,0,0,5"
-                                                                    Cursor="Hand">
-                                                                <Border CornerRadius="8"
-                                                                        Padding="8,6"
-                                                                        Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
-                                                                        BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
-                                                                        BorderThickness="1">
-                                                                    <Grid>
-                                                                        <Grid.ColumnDefinitions>
-                                                                            <ColumnDefinition Width="36" />
-                                                                            <ColumnDefinition Width="*" />
-                                                                            <ColumnDefinition Width="Auto" />
-                                                                        </Grid.ColumnDefinitions>
+                                                                    Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType=Window}}">
+                                                                <Border.ContextMenu>
+                                                                    <ContextMenu>
+                                                                        <MenuItem Header="Track Item"
+                                                                                  Command="{Binding PlacementTarget.Tag.SelectSearchResultCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                                                  CommandParameter="{Binding}" />
+                                                                        <MenuItem Header="Open on Website"
+                                                                                  Command="{Binding PlacementTarget.Tag.OpenSearchCandidateUrlCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                                                  CommandParameter="{Binding}" />
+                                                                        <MenuItem Header="Copy Product URL"
+                                                                                  Command="{Binding PlacementTarget.Tag.CopySearchCandidateUrlCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                                                  CommandParameter="{Binding}" />
+                                                                    </ContextMenu>
+                                                                </Border.ContextMenu>
+                                                                <Grid>
+                                                                    <Grid.ColumnDefinitions>
+                                                                        <ColumnDefinition Width="*" />
+                                                                        <ColumnDefinition Width="Auto" />
+                                                                    </Grid.ColumnDefinitions>
+                                                                    <Button Grid.Column="0"
+                                                                            Command="{Binding DataContext.SelectSearchResultCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                            CommandParameter="{Binding}"
+                                                                            HorizontalAlignment="Stretch"
+                                                                            HorizontalContentAlignment="Stretch"
+                                                                            Background="Transparent"
+                                                                            BorderThickness="0"
+                                                                            Padding="8,6"
+                                                                            ToolTip="Click to track this listing"
+                                                                            Cursor="Hand">
+                                                                        <Grid>
+                                                                            <Grid.ColumnDefinitions>
+                                                                                <ColumnDefinition Width="36" />
+                                                                                <ColumnDefinition Width="*" />
+                                                                                <ColumnDefinition Width="Auto" />
+                                                                            </Grid.ColumnDefinitions>
 
-                                                                        <Border Grid.Column="0" Width="32" Height="32" CornerRadius="5" Background="White" Padding="2">
-                                                                            <Image Source="{Binding ImageUrl, Converter={StaticResource ThumbImg}, ConverterParameter=96}" Stretch="Uniform" />
-                                                                        </Border>
+                                                                            <Border Grid.Column="0" Width="32" Height="32" CornerRadius="5" Background="White" Padding="2">
+                                                                                <Image Source="{Binding ImageUrl, Converter={StaticResource ThumbImg}, ConverterParameter=96}" Stretch="Uniform" />
+                                                                            </Border>
 
-                                                                        <StackPanel Grid.Column="1" Margin="8,0,8,0" VerticalAlignment="Center">
-                                                                            <TextBlock Text="{Binding Title}"
-                                                                                       FontSize="12"
-                                                                                       FontWeight="Medium"
-                                                                                       TextTrimming="CharacterEllipsis" />
-                                                                            <TextBlock Text="{Binding SourceName}"
-                                                                                       FontSize="10.5"
-                                                                                       Opacity="0.6" />
-                                                                        </StackPanel>
+                                                                            <StackPanel Grid.Column="1" Margin="8,0,8,0" VerticalAlignment="Center">
+                                                                                <TextBlock Text="{Binding Title}"
+                                                                                           FontSize="12"
+                                                                                           FontWeight="Medium"
+                                                                                           TextTrimming="CharacterEllipsis" />
+                                                                                <TextBlock Text="{Binding SourceName}"
+                                                                                           FontSize="10.5"
+                                                                                           Opacity="0.6" />
+                                                                            </StackPanel>
 
-                                                                        <TextBlock Grid.Column="2"
-                                                                                   Text="{Binding FormattedPrice}"
-                                                                                   FontSize="12.5"
-                                                                                   FontWeight="Bold"
-                                                                                   Foreground="#F59E0B"
-                                                                                   VerticalAlignment="Center" />
-                                                                    </Grid>
-                                                                </Border>
-                                                            </Button>
+                                                                            <TextBlock Grid.Column="2"
+                                                                                       Text="{Binding FormattedPrice}"
+                                                                                       FontSize="12.5"
+                                                                                       FontWeight="Bold"
+                                                                                       Foreground="#F59E0B"
+                                                                                       VerticalAlignment="Center" />
+                                                                        </Grid>
+                                                                    </Button>
+                                                                    <ui:Button Grid.Column="1"
+                                                                               Command="{Binding DataContext.OpenSearchCandidateUrlCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                               CommandParameter="{Binding}"
+                                                                               ToolTip="Open listing on website"
+                                                                               Appearance="Transparent"
+                                                                               Padding="7,6"
+                                                                               Margin="0,0,4,0"
+                                                                               VerticalAlignment="Center">
+                                                                        <ui:SymbolIcon Symbol="Open24" FontSize="14" />
+                                                                    </ui:Button>
+                                                                </Grid>
+                                                            </Border>
                                                         </DataTemplate>
                                                     </ItemsControl.ItemTemplate>
                                                 </ItemsControl>
@@ -1925,62 +2027,88 @@
                                 Visibility="{Binding ShowPriceGraph, Converter={StaticResource BoolToVis}}">
                             <StackPanel>
                                 <Grid Margin="0,0,0,8">
-                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <WrapPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
                                         <TextBlock Text="Price History"
                                                    FontSize="13.5"
                                                    FontWeight="SemiBold"
                                                    VerticalAlignment="Center"
                                                    Margin="0,0,8,0" />
-                                        <ui:Button Content="7D" Command="{Binding SelectChartRangeCommand}" CommandParameter="7D" FontSize="10.5" Padding="6,2" Margin="0,0,3,0">
-                                            <ui:Button.Style>
-                                                <Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
-                                                    <Setter Property="Appearance" Value="Transparent" />
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding SelectedChartRange}" Value="7D">
-                                                            <Setter Property="Appearance" Value="Primary" />
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </ui:Button.Style>
-                                        </ui:Button>
-                                        <ui:Button Content="30D" Command="{Binding SelectChartRangeCommand}" CommandParameter="30D" FontSize="10.5" Padding="6,2" Margin="0,0,3,0">
-                                            <ui:Button.Style>
-                                                <Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
-                                                    <Setter Property="Appearance" Value="Transparent" />
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding SelectedChartRange}" Value="30D">
-                                                            <Setter Property="Appearance" Value="Primary" />
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </ui:Button.Style>
-                                        </ui:Button>
-                                        <ui:Button Content="90D" Command="{Binding SelectChartRangeCommand}" CommandParameter="90D" FontSize="10.5" Padding="6,2" Margin="0,0,3,0">
-                                            <ui:Button.Style>
-                                                <Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
-                                                    <Setter Property="Appearance" Value="Transparent" />
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding SelectedChartRange}" Value="90D">
-                                                            <Setter Property="Appearance" Value="Primary" />
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </ui:Button.Style>
-                                        </ui:Button>
-                                        <ui:Button Content="All" Command="{Binding SelectChartRangeCommand}" CommandParameter="All" FontSize="10.5" Padding="6,2">
-                                            <ui:Button.Style>
-                                                <Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
-                                                    <Setter Property="Appearance" Value="Transparent" />
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding SelectedChartRange}" Value="All">
-                                                            <Setter Property="Appearance" Value="Primary" />
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </ui:Button.Style>
-                                        </ui:Button>
-                                    </StackPanel>
-                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                        <Border Background="{DynamicResource ApplicationBackgroundBrush}"
+                                                BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
+                                                BorderThickness="1"
+                                                CornerRadius="7"
+                                                Padding="2"
+                                                Margin="0,0,8,0"
+                                                VerticalAlignment="Center">
+                                            <StackPanel Orientation="Horizontal">
+                                                <ui:Button Content="7D" Command="{Binding SelectChartRangeCommand}" CommandParameter="7D" FontSize="10.5" Padding="6,2" Margin="0,0,2,0">
+                                                    <ui:Button.Style>
+                                                        <Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
+                                                            <Setter Property="Appearance" Value="Transparent" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding SelectedChartRange}" Value="7D">
+                                                                    <Setter Property="Appearance" Value="Primary" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </ui:Button.Style>
+                                                </ui:Button>
+                                                <ui:Button Content="30D" Command="{Binding SelectChartRangeCommand}" CommandParameter="30D" FontSize="10.5" Padding="6,2" Margin="0,0,2,0">
+                                                    <ui:Button.Style>
+                                                        <Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
+                                                            <Setter Property="Appearance" Value="Transparent" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding SelectedChartRange}" Value="30D">
+                                                                    <Setter Property="Appearance" Value="Primary" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </ui:Button.Style>
+                                                </ui:Button>
+                                                <ui:Button Content="90D" Command="{Binding SelectChartRangeCommand}" CommandParameter="90D" FontSize="10.5" Padding="6,2" Margin="0,0,2,0">
+                                                    <ui:Button.Style>
+                                                        <Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
+                                                            <Setter Property="Appearance" Value="Transparent" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding SelectedChartRange}" Value="90D">
+                                                                    <Setter Property="Appearance" Value="Primary" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </ui:Button.Style>
+                                                </ui:Button>
+                                                <ui:Button Content="All" Command="{Binding SelectChartRangeCommand}" CommandParameter="All" FontSize="10.5" Padding="6,2">
+                                                    <ui:Button.Style>
+                                                        <Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
+                                                            <Setter Property="Appearance" Value="Transparent" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding SelectedChartRange}" Value="All">
+                                                                    <Setter Property="Appearance" Value="Primary" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </ui:Button.Style>
+                                                </ui:Button>
+                                            </StackPanel>
+                                        </Border>
+                                        <TextBlock Text="{Binding ChartScrubReadoutText}"
+                                                   FontSize="11.5"
+                                                   FontWeight="SemiBold"
+                                                   VerticalAlignment="Center"
+                                                   Margin="0,0,8,0"
+                                                   Visibility="{Binding ChartScrubReadoutText, Converter={StaticResource BoolToVis}}" />
+                                        <TextBlock Text="{Binding ChartPeriodDeltaText}"
+                                                   FontSize="11"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{Binding ChartPeriodDeltaColor}"
+                                                   VerticalAlignment="Center"
+                                                   Visibility="{Binding ChartPeriodDeltaText, Converter={StaticResource BoolToVis}}" />
+                                    </WrapPanel>
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                                         <ui:Button Content="+ Add Store"
                                                    Command="{Binding ToggleAddGraphSourceCommand}"
                                                    ToolTip="Track another store URL on this graph"
@@ -2097,16 +2225,29 @@
                                     <ui:Button Content="Reset View"
                                                Click="ResetChartView_Click"
                                                ToolTip="Reset chart zoom &amp; pan (or double right-click on graph)"
-                                               Appearance="Transparent"
+                                               Appearance="Secondary"
                                                FontSize="10.5"
-                                               Padding="6,3"
-                                               Margin="0,0,6,4" />
+                                               Padding="7,3"
+                                               Margin="0,0,6,4"
+                                               Visibility="{Binding IsChartZoomed, Converter={StaticResource BoolToVis}}" />
 
-                                    <TextBlock Text="Left-click graph: set alert · Scroll: zoom · Right-drag: pan"
-                                               FontSize="10.5"
-                                               Opacity="0.5"
-                                               VerticalAlignment="Center"
-                                               Margin="0,0,6,4" />
+                                    <Border Width="18"
+                                            Height="18"
+                                            CornerRadius="9"
+                                            Background="{DynamicResource ApplicationBackgroundBrush}"
+                                            BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
+                                            BorderThickness="1"
+                                            Margin="0,0,6,4"
+                                            VerticalAlignment="Center"
+                                            Cursor="Help"
+                                            ToolTip="Click graph to set alert · Hover alert line to delete · Scroll to zoom · Right-drag to pan">
+                                        <TextBlock Text="?"
+                                                   FontSize="10.5"
+                                                   FontWeight="SemiBold"
+                                                   Opacity="0.7"
+                                                   HorizontalAlignment="Center"
+                                                   VerticalAlignment="Center" />
+                                    </Border>
 
                                     <TextBlock Text="{Binding HoverAlertPriceText}"
                                                FontSize="11.5"
@@ -2121,21 +2262,63 @@
                                         ClipToBounds="True"
                                         Padding="4,2"
                                         Background="{Binding GraphCanvasBrush}">
-                                    <lvc:CartesianChart x:Name="PriceChart"
-                                                        Background="{Binding GraphCanvasBrush}"
-                                                        Series="{Binding PriceSeries}"
-                                                        Sections="{Binding ChartSections}"
-                                                        XAxes="{Binding XAxes}"
-                                                        YAxes="{Binding YAxes}"
-                                                        AnimationsSpeed="00:00:00.200"
-                                                        Cursor="Cross"
-                                                        PreviewMouseLeftButtonDown="PriceChart_PreviewMouseLeftButtonDown"
-                                                        PreviewMouseLeftButtonUp="PriceChart_PreviewMouseLeftButtonUp"
-                                                        PreviewMouseRightButtonDown="PriceChart_PreviewMouseRightButtonDown"
-                                                        PreviewMouseRightButtonUp="PriceChart_PreviewMouseRightButtonUp"
-                                                        PreviewMouseMove="PriceChart_PreviewMouseMove"
-                                                        PreviewMouseWheel="PriceChart_PreviewMouseWheel"
-                                                        Height="{Binding ChartHeight}" />
+                                    <Grid x:Name="PriceChartContainer"
+                                          MouseLeave="PriceChartContainer_MouseLeave">
+                                        <lvc:CartesianChart x:Name="PriceChart"
+                                                            Background="{Binding GraphCanvasBrush}"
+                                                            Series="{Binding PriceSeries}"
+                                                            Sections="{Binding ChartSections}"
+                                                            XAxes="{Binding XAxes}"
+                                                            YAxes="{Binding YAxes}"
+                                                            AnimationsSpeed="00:00:00.200"
+                                                            Cursor="Cross"
+                                                            PreviewMouseLeftButtonDown="PriceChart_PreviewMouseLeftButtonDown"
+                                                            PreviewMouseLeftButtonUp="PriceChart_PreviewMouseLeftButtonUp"
+                                                            PreviewMouseRightButtonDown="PriceChart_PreviewMouseRightButtonDown"
+                                                            PreviewMouseRightButtonUp="PriceChart_PreviewMouseRightButtonUp"
+                                                            PreviewMouseMove="PriceChart_PreviewMouseMove"
+                                                            PreviewMouseWheel="PriceChart_PreviewMouseWheel"
+                                                            Height="{Binding ChartHeight}" />
+                                        <Border x:Name="ChartCrosshairLine"
+                                                Width="1"
+                                                HorizontalAlignment="Left"
+                                                VerticalAlignment="Stretch"
+                                                IsHitTestVisible="False"
+                                                Visibility="Collapsed"
+                                                Background="{DynamicResource ControlStrokeColorDefaultBrush}"
+                                                Opacity="0.7"
+                                                Margin="0,8,0,22" />
+                                        <Button x:Name="ChartTargetClearButton"
+                                                Visibility="Collapsed"
+                                                Width="18"
+                                                Height="18"
+                                                Padding="0"
+                                                VerticalAlignment="Top"
+                                                HorizontalAlignment="Right"
+                                                Margin="0,0,10,0"
+                                                Cursor="Hand"
+                                                Background="#F59E0B"
+                                                Foreground="#140E08"
+                                                BorderThickness="0"
+                                                FontSize="12"
+                                                FontWeight="Bold"
+                                                Content="×"
+                                                ToolTip="Delete alert price"
+                                                Click="ChartTargetClearButton_Click">
+                                            <Button.Template>
+                                                <ControlTemplate TargetType="Button">
+                                                    <Border Background="{TemplateBinding Background}"
+                                                            CornerRadius="9"
+                                                            Width="{TemplateBinding Width}"
+                                                            Height="{TemplateBinding Height}">
+                                                        <ContentPresenter HorizontalAlignment="Center"
+                                                                          VerticalAlignment="Center"
+                                                                          Margin="0,-1,0,0" />
+                                                    </Border>
+                                                </ControlTemplate>
+                                            </Button.Template>
+                                        </Button>
+                                    </Grid>
                                 </Border>
 
                                 <!-- Mouse-Resizable Graph Bottom Grip Handle -->
@@ -3033,7 +3216,25 @@
                             <StackPanel>
                                 <Grid Margin="0,0,0,6">
                                     <TextBlock Text="Updates" FontSize="12" FontWeight="SemiBold" Opacity="0.8" VerticalAlignment="Center" />
-                                    <TextBlock Text="{Binding CurrentAppVersionText}" FontSize="11" Opacity="0.6" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                        <Border Visibility="{Binding IsOwnerPreviewEnabled, Converter={StaticResource BoolToVis}}"
+                                                Background="#26F59E0B"
+                                                BorderBrush="#88F59E0B"
+                                                BorderThickness="1"
+                                                CornerRadius="4"
+                                                Padding="5,1"
+                                                Margin="0,0,6,0"
+                                                VerticalAlignment="Center">
+                                            <TextBlock Text="PREVIEW" FontSize="9" FontWeight="Bold" Foreground="#F59E0B" />
+                                        </Border>
+                                        <Button Command="{Binding TapVersionLabelCommand}"
+                                                Background="Transparent"
+                                                BorderThickness="0"
+                                                Padding="2,1"
+                                                Cursor="Arrow">
+                                            <TextBlock Text="{Binding CurrentAppVersionText}" FontSize="11" Opacity="0.6" />
+                                        </Button>
+                                    </StackPanel>
                                 </Grid>
                                 <WrapPanel Orientation="Horizontal">
                                     <ui:Button Content="Check for Updates"
@@ -3092,6 +3293,61 @@
                                            TextWrapping="Wrap"
                                            Margin="0,5,0,0"
                                            Visibility="{Binding UpdateStatusText, Converter={StaticResource BoolToVis}}" />
+
+                                <!-- Hidden Owner Preview Channel (Revealed by 5 clicks on version label) -->
+                                <Border Visibility="{Binding IsOwnerPreviewPanelVisible, Converter={StaticResource BoolToVis}}"
+                                        Background="{DynamicResource ApplicationBackgroundBrush}"
+                                        BorderBrush="#66F59E0B"
+                                        BorderThickness="1"
+                                        CornerRadius="8"
+                                        Padding="10,8"
+                                        Margin="0,8,0,0">
+                                    <StackPanel>
+                                        <Grid Margin="0,0,0,6">
+                                            <TextBlock Text="Owner Preview Channel (Maintainers Only)"
+                                                       FontSize="11"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="#F59E0B"
+                                                       VerticalAlignment="Center" />
+                                            <ui:Button Content="×"
+                                                       Command="{Binding CloseOwnerPreviewPanelCommand}"
+                                                       Appearance="Transparent"
+                                                       FontSize="11"
+                                                       Padding="4,1"
+                                                       HorizontalAlignment="Right" />
+                                        </Grid>
+
+                                        <StackPanel Visibility="{Binding IsOwnerPreviewEnabled, Converter={StaticResource BoolToVis}, ConverterParameter=Invert}">
+                                            <ui:PasswordBox x:Name="OwnerPreviewTokenBox"
+                                                            PlaceholderText="GitHub token (Contents: Read)"
+                                                            FontSize="11"
+                                                            Margin="0,0,0,6"
+                                                            PasswordChanged="OwnerPreviewTokenBox_PasswordChanged" />
+                                            <ui:Button Content="Verify &amp; Enable"
+                                                       Command="{Binding EnableOwnerPreviewCommand}"
+                                                       Appearance="Primary"
+                                                       FontSize="11"
+                                                       Padding="8,4"
+                                                       HorizontalAlignment="Left" />
+                                        </StackPanel>
+
+                                        <StackPanel Visibility="{Binding IsOwnerPreviewEnabled, Converter={StaticResource BoolToVis}}">
+                                            <ui:Button Content="Disable Preview Channel"
+                                                       Command="{Binding DisableOwnerPreviewCommand}"
+                                                       Appearance="Secondary"
+                                                       FontSize="11"
+                                                       Padding="8,4"
+                                                       HorizontalAlignment="Left" />
+                                        </StackPanel>
+
+                                        <TextBlock Text="{Binding OwnerPreviewStatusText}"
+                                                   FontSize="10.5"
+                                                   Opacity="0.75"
+                                                   TextWrapping="Wrap"
+                                                   Margin="0,6,0,0"
+                                                   Visibility="{Binding OwnerPreviewStatusText, Converter={StaticResource BoolToVis}}" />
+                                    </StackPanel>
+                                </Border>
                             </StackPanel>
                         </Border>
 

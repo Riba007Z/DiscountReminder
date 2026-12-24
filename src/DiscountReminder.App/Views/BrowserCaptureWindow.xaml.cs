@@ -23,6 +23,7 @@ public partial class BrowserCaptureWindow : FluentWindow
     private string? _capturedImageUrl;
     private int? _capturedOriginalPriceCents;
     private int? _capturedDiscountPercent;
+    private CancellationTokenSource? _silentTimeoutCts;
 
     public BrowserCaptureWindow(
         string url,
@@ -61,6 +62,36 @@ public partial class BrowserCaptureWindow : FluentWindow
         }
 
         Loaded += OnLoaded;
+        Closed += OnClosed;
+    }
+
+    private void OnClosed(object? sender, EventArgs e)
+    {
+        if (_silentTimeoutCts is not null)
+        {
+            _silentTimeoutCts.Cancel();
+            _silentTimeoutCts.Dispose();
+            _silentTimeoutCts = null;
+        }
+
+        try
+        {
+            WebView.Dispose();
+        }
+        catch
+        {
+            // Ignore WebView disposal errors during window teardown
+        }
+    }
+
+    private void CloseWithResult(bool result)
+    {
+        if (!_silentBackground)
+        {
+            DialogResult = result;
+        }
+
+        Close();
     }
 
     public string CapturedUrl { get; private set; } = string.Empty;
@@ -94,8 +125,7 @@ public partial class BrowserCaptureWindow : FluentWindow
 
                     if (_silentBackground)
                     {
-                        DialogResult = false;
-                        Close();
+                        CloseWithResult(false);
                         return;
                     }
 
@@ -107,24 +137,39 @@ public partial class BrowserCaptureWindow : FluentWindow
 
             if (_silentBackground)
             {
-                _ = Task.Delay(TimeSpan.FromSeconds(12)).ContinueWith(_ =>
-                {
-                    Dispatcher.Invoke(() =>
-                    {
-                        if (IsLoaded && CapturedResult is null)
-                        {
-                            DialogResult = false;
-                            Close();
-                        }
-                    });
-                });
+                _silentTimeoutCts = new CancellationTokenSource();
+                _ = CloseSilentAfterTimeoutAsync(_silentTimeoutCts.Token);
             }
 
             WebView.Source = new Uri(_initialUrl);
         }
         catch (Exception ex)
         {
+            if (_silentBackground)
+            {
+                CloseWithResult(false);
+                return;
+            }
             CaptureStatusText.Text = $"Could not start Edge WebView2: {ex.Message}. You can still type Title & Price below and Save.";
+        }
+    }
+
+    private async Task CloseSilentAfterTimeoutAsync(CancellationToken ct)
+    {
+        try
+        {
+            await Task.Delay(TimeSpan.FromSeconds(12), ct);
+            await Dispatcher.InvokeAsync(() =>
+            {
+                if (IsLoaded && CapturedResult is null)
+                {
+                    CloseWithResult(false);
+                }
+            });
+        }
+        catch (OperationCanceledException)
+        {
+            // Window closed before timeout elapsed
         }
     }
 
@@ -156,8 +201,7 @@ public partial class BrowserCaptureWindow : FluentWindow
             {
                 if (_silentBackground)
                 {
-                    DialogResult = false;
-                    Close();
+                    CloseWithResult(false);
                     return;
                 }
 
@@ -199,8 +243,7 @@ public partial class BrowserCaptureWindow : FluentWindow
             {
                 if (_silentBackground)
                 {
-                    DialogResult = false;
-                    Close();
+                    CloseWithResult(false);
                     return;
                 }
 
@@ -263,8 +306,7 @@ public partial class BrowserCaptureWindow : FluentWindow
             discountPercent: disc,
             currency: currency);
 
-        DialogResult = true;
-        Close();
+        CloseWithResult(true);
     }
 
     private void SelectCurrency(string? currency)

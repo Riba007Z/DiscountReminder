@@ -8,7 +8,7 @@
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
     <AssemblyName>WishPal</AssemblyName>
-    <Version>0.7.7</Version>
+    <Version>0.8.0</Version>
     <Product>WishPal</Product>
     <Company>WishPal</Company>
     <Authors>Riba007Z</Authors>
@@ -16,6 +16,7 @@
     <FileDescription>WishPal — Price Tracker &amp; Deal Reminder</FileDescription>
     <Copyright>Copyright © 2026 WishPal</Copyright>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
   </PropertyGroup>
 
   <ItemGroup>

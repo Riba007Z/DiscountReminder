@@ -225,6 +225,33 @@ public sealed class DiscountRepositoryTests : IDisposable
         Assert.False(reverted.SearchVerifiedStoresOnly);
     }
 
+    [Fact]
+    public async Task SaveOrder_PersistsCustomItemAndGroupOrdering()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var a = await _repo.InsertItemAsync(new TrackedItem(
+            0, "amazon.de", "B09ORD0001", "https://www.amazon.de/dp/B09ORD0001",
+            "Item A", null, "EUR", 1000, null, null, 1000, null, now, null, now));
+        var b = await _repo.InsertItemAsync(new TrackedItem(
+            0, "amazon.de", "B09ORD0002", "https://www.amazon.de/dp/B09ORD0002",
+            "Item B", null, "EUR", 2000, null, null, 2000, null, now, null, now));
+        var c = await _repo.InsertItemAsync(new TrackedItem(
+            0, "amazon.de", "B09ORD0003", "https://www.amazon.de/dp/B09ORD0003",
+            "Item C", null, "EUR", 3000, null, null, 3000, null, now, null, now));
+
+        await _repo.SaveItemsOrderAsync([c, a, b]);
+        var items = (await _repo.GetAllItemsAsync()).OrderBy(i => i.SortOrder).Select(i => i.Id).ToList();
+        Assert.Equal([c, a, b], items);
+
+        var gAlpha = await _repo.CreateGroupAsync("Alpha");
+        var gBeta = await _repo.CreateGroupAsync("Beta");
+        var gGamma = await _repo.CreateGroupAsync("Gamma");
+
+        await _repo.SaveGroupsOrderAsync([gGamma.Id, gAlpha.Id, gBeta.Id]);
+        var groups = (await _repo.GetAllGroupsAsync()).Select(g => g.Id).ToList();
+        Assert.Equal([gGamma.Id, gAlpha.Id, gBeta.Id], groups);
+    }
+
     public void Dispose()
     {
         SqliteConnection.ClearAllPools();

@@ -24,7 +24,8 @@ public sealed record TrackedItem(
     string? Notes = null,
     string? Ean = null,
     bool IsMuted = false,
-    bool IsInStock = true)
+    bool IsInStock = true,
+    int SortOrder = 0)
 {
     public bool IsOutOfStock => !IsInStock;
 

@@ -38,14 +38,17 @@ public sealed class ThumbnailImageConverter : IValueConverter
         {
             if (Cache.Count >= MaxCacheEntries)
             {
-                Cache.Clear();
+                foreach (var oldKey in Cache.Keys.Take(50))
+                {
+                    Cache.TryRemove(oldKey, out _);
+                }
             }
 
             var bmp = new BitmapImage();
             bmp.BeginInit();
             bmp.UriSource = uri;
             bmp.DecodePixelWidth = decodeWidth;
-            bmp.CacheOption = BitmapCacheOption.OnDemand;
+            bmp.CacheOption = BitmapCacheOption.OnLoad;
             bmp.CreateOptions = BitmapCreateOptions.IgnoreColorProfile;
             bmp.EndInit();
 

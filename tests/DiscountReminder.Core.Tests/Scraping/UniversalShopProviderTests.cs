@@ -172,4 +172,47 @@ public sealed class UniversalShopProviderTests
     {
         Assert.Equal(expected, UniversalShopProvider.IsAntiBotChallengePage(html, title));
     }
+
+    [Fact]
+    public async Task FetchProductAsync_UpgradesHttpsToHttpRedirectAndSucceeds()
+    {
+        var calls = new List<Uri>();
+        var handler = new StubRedirectHandler(req =>
+        {
+            calls.Add(req.RequestUri!);
+            if (req.RequestUri!.Host == "tradeinn.com")
+            {
+                var r = new HttpResponseMessage(System.Net.HttpStatusCode.MovedPermanently);
+                r.Headers.Location = new Uri("http://www.tradeinn.com/trekkinn/en/item/123/p");
+                return r;
+            }
+
+            return new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+            {
+                Content = new StringContent("""
+                    <html><head>
+                    <meta property="og:title" content="Oakley Jacket" />
+                    <meta property="product:price:amount" content="73.49" />
+                    <meta property="product:price:currency" content="EUR" />
+                    </head><body><h1>Oakley Jacket</h1></body></html>
+                    """)
+            };
+        });
+
+        using var http = new HttpClient(handler);
+        var provider = new UniversalShopProvider(http);
+        var res = await provider.FetchProductAsync("https://tradeinn.com/trekkinn/en/item/123/p");
+
+        Assert.True(res.IsSuccess);
+        Assert.Equal(7349, res.CurrentPriceCents);
+        Assert.Equal(2, calls.Count);
+        Assert.Equal("https", calls[1].Scheme);
+        Assert.Equal("www.tradeinn.com", calls[1].Host);
+    }
+
+    private sealed class StubRedirectHandler(Func<HttpRequestMessage, HttpResponseMessage> responder) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(responder(request));
+    }
 }

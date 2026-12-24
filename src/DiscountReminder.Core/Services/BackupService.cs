@@ -16,11 +16,20 @@ public sealed class BackupService
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase
     };
 
+    private sealed class BackupGroupDetail
+    {
+        public string Name { get; set; } = string.Empty;
+        public string ColorHex { get; set; } = "#60A5FA";
+        public bool ExcludeFromTotal { get; set; }
+        public int SortOrder { get; set; }
+    }
+
     private sealed class BackupDocument
     {
         public int FormatVersion { get; set; } = 1;
         public DateTimeOffset ExportedUtc { get; set; } = DateTimeOffset.UtcNow;
         public List<string> Groups { get; set; } = [];
+        public List<BackupGroupDetail>? GroupDetails { get; set; }
         public List<BackupItem> Items { get; set; } = [];
     }
 
@@ -41,6 +50,7 @@ public sealed class BackupService
         public string? Notes { get; set; }
         public string Category { get; set; } = "All";
         public bool IsFavorite { get; set; }
+        public int SortOrder { get; set; }
         public List<string> Groups { get; set; } = [];
         public List<BackupPricePoint> History { get; set; } = [];
         public List<BackupSource> ExtraSources { get; set; } = [];
@@ -77,12 +87,21 @@ public sealed class BackupService
             ? allItems.Where(i => memberships.TryGetValue(i.Id, out var set) && set.Contains(onlyGroupId.Value)).ToList()
             : allItems.ToList();
 
+        var groupsToExport = onlyGroupId.HasValue
+            ? allGroups.Where(g => g.Id == onlyGroupId.Value).ToList()
+            : allGroups.ToList();
+
         var doc = new BackupDocument
         {
             ExportedUtc = DateTimeOffset.UtcNow,
-            Groups = onlyGroupId.HasValue
-                ? allGroups.Where(g => g.Id == onlyGroupId.Value).Select(g => g.Name).ToList()
-                : allGroups.Select(g => g.Name).ToList()
+            Groups = groupsToExport.Select(g => g.Name).ToList(),
+            GroupDetails = groupsToExport.Select(g => new BackupGroupDetail
+            {
+                Name = g.Name,
+                ColorHex = g.ColorHex,
+                ExcludeFromTotal = g.ExcludeFromTotal,
+                SortOrder = g.SortOrder
+            }).ToList()
         };
 
         foreach (var item in itemsToExport)
@@ -111,6 +130,7 @@ public sealed class BackupService
                 Notes = item.Notes,
                 Category = item.Category.ToString(),
                 IsFavorite = item.IsFavorite,
+                SortOrder = item.SortOrder,
                 Groups = itemGroupNames,
                 History = history.Select(h => new BackupPricePoint
                 {
@@ -193,6 +213,36 @@ public sealed class BackupService
             .ToDictionary(g => g.Name, g => g.Id, StringComparer.OrdinalIgnoreCase);
 
         var importedGroups = 0;
+        if (doc.GroupDetails is { Count: > 0 })
+        {
+            var orderedGroupIds = new List<long>();
+            foreach (var gd in doc.GroupDetails.OrderBy(g => g.SortOrder))
+            {
+                if (string.IsNullOrWhiteSpace(gd.Name)) continue;
+                var trimmed = gd.Name.Trim();
+                if (!existingGroups.TryGetValue(trimmed, out var gid))
+                {
+                    var created = await repo.CreateGroupAsync(trimmed, ct);
+                    gid = created.Id;
+                    existingGroups[created.Name] = gid;
+                    importedGroups++;
+                }
+
+                if (!string.IsNullOrWhiteSpace(gd.ColorHex))
+                {
+                    await repo.SetGroupColorAsync(gid, gd.ColorHex.Trim(), ct);
+                }
+
+                await repo.SetGroupExcludeFromTotalAsync(gid, gd.ExcludeFromTotal, ct);
+                orderedGroupIds.Add(gid);
+            }
+
+            if (orderedGroupIds.Count > 0)
+            {
+                await repo.SaveGroupsOrderAsync(orderedGroupIds, ct);
+            }
+        }
+
         foreach (var gName in doc.Groups.Where(n => !string.IsNullOrWhiteSpace(n)))
         {
             var trimmed = gName.Trim();
@@ -206,6 +256,8 @@ public sealed class BackupService
 
         var importedItems = 0;
         var updatedExisting = 0;
+        var importedItemOrder = new List<(long ItemId, int SortOrder, int Index)>();
+        var itemIndex = 0;
 
         foreach (var bi in doc.Items)
         {
@@ -273,6 +325,8 @@ public sealed class BackupService
                 updatedExisting++;
             }
 
+            importedItemOrder.Add((itemId, bi.SortOrder, itemIndex++));
+
             foreach (var gName in bi.Groups.Where(n => !string.IsNullOrWhiteSpace(n)))
             {
                 var trimmed = gName.Trim();
@@ -315,6 +369,16 @@ public sealed class BackupService
                     }
                 }
             }
+        }
+
+        if (importedItemOrder.Any(x => x.SortOrder != 0))
+        {
+            var orderedIds = importedItemOrder
+                .OrderBy(x => x.SortOrder)
+                .ThenBy(x => x.Index)
+                .Select(x => x.ItemId)
+                .ToList();
+            await repo.SaveItemsOrderAsync(orderedIds, ct);
         }
 
         return new BackupImportResult(importedItems, updatedExisting, importedGroups);

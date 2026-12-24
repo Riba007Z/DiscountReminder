@@ -77,13 +77,19 @@ public static partial class ComparisonPageOfferParser
             return null;
         }
 
-        var direct = UniversalShopProvider.TryParseFlexiblePriceToCents(raw);
+        var sanitized = DatePatternRegex().Replace(raw, " ");
+        if (string.IsNullOrWhiteSpace(sanitized))
+        {
+            return null;
+        }
+
+        var direct = UniversalShopProvider.TryParseFlexiblePriceToCents(sanitized);
         if (direct.HasValue)
         {
             return direct;
         }
 
-        var match = EmbeddedPriceRegex().Match(raw);
+        var match = EmbeddedPriceRegex().Match(sanitized);
         if (!match.Success)
         {
             return null;
@@ -430,6 +436,9 @@ public static partial class ComparisonPageOfferParser
         return null;
     }
 
-    [GeneratedRegex(@"(\d{1,3}(?:[.\s]\d{3})*,\d{2}|\d{1,3}(?:,\d{3})*\.\d{2}|\d+[.,]\d{2})")]
+    [GeneratedRegex(@"\b\d{1,2}\.\d{1,2}\.\d{2,4}\b")]
+    private static partial Regex DatePatternRegex();
+
+    [GeneratedRegex(@"(\d{1,3}(?:[.\s]\d{3})*,\d{2}|\d{1,3}(?:,\d{3})*\.\d{2}|\d+[.,]\d{2})(?!\d)")]
     private static partial Regex EmbeddedPriceRegex();
 }
