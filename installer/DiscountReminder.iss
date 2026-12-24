@@ -1,5 +1,5 @@
 #define MyAppName "WishPal"
-#define MyAppVersion "0.8.0-preview-2"
+#define MyAppVersion "0.8.0"
 #define MyAppPublisher "Riba007Z"
 #define MyAppURL "https://github.com/Riba007Z/WishPal"
 #define MyAppExeName "WishPal.exe"
