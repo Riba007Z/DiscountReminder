@@ -86,7 +86,8 @@ public sealed class GitHubUpdateService
         Version currentVersion,
         bool includeOwnerPreviews = false,
         string? githubToken = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        string? currentVersionTag = null)
     {
         try
         {
@@ -113,7 +114,7 @@ public sealed class GitHubUpdateService
                 }
 
                 var listJson = await previewResp.Content.ReadAsStringAsync(timeoutCts.Token);
-                return ParseReleasesListJson(listJson, currentVersion);
+                return ParseReleasesListJson(listJson, currentVersion, currentVersionTag);
             }
 
             using var req = new HttpRequestMessage(HttpMethod.Get, LatestReleaseApiUrl);
@@ -127,7 +128,7 @@ public sealed class GitHubUpdateService
             }
 
             var json = await resp.Content.ReadAsStringAsync(timeoutCts.Token);
-            return ParseLatestReleaseJson(json, currentVersion);
+            return ParseLatestReleaseJson(json, currentVersion, currentVersionTag);
         }
         catch
         {
@@ -135,7 +136,10 @@ public sealed class GitHubUpdateService
         }
     }
 
-    public static UpdateCheckResult? ParseReleasesListJson(string json, Version currentVersion)
+    public static UpdateCheckResult? ParseReleasesListJson(
+        string json,
+        Version currentVersion,
+        string? currentVersionTag = null)
     {
         if (string.IsNullOrWhiteSpace(json))
         {
@@ -156,19 +160,18 @@ public sealed class GitHubUpdateService
                 Math.Max(0, currentVersion.Build));
 
             UpdateCheckResult? best = null;
-            Version? bestVersion = null;
+            string? bestTag = null;
             var bestHasSetup = false;
 
             foreach (var release in doc.RootElement.EnumerateArray())
             {
-                var parsed = ParseSingleReleaseElement(release, normalizedCurrent, isOwnerChannel: true);
+                var parsed = ParseSingleReleaseElement(release, normalizedCurrent, isOwnerChannel: true, currentVersionTag);
                 if (parsed is null)
                 {
                     continue;
                 }
 
-                var ver = TryParseTagVersion(parsed.LatestTag);
-                if (ver is null)
+                if (TryParseSemVer(parsed.LatestTag) is null)
                 {
                     continue;
                 }
@@ -176,11 +179,10 @@ public sealed class GitHubUpdateService
                 var hasSetup = !string.IsNullOrWhiteSpace(parsed.InstallerDownloadUrl) || !string.IsNullOrWhiteSpace(parsed.ApiAssetUrl);
                 if (best is null
                     || (hasSetup && !bestHasSetup)
-                    || (hasSetup == bestHasSetup && ver > bestVersion)
-                    || (hasSetup == bestHasSetup && ver == bestVersion && parsed.IsPrereleaseOrDraft && !best.IsPrereleaseOrDraft))
+                    || (hasSetup == bestHasSetup && CompareSemVerTags(parsed.LatestTag, bestTag!) > 0))
                 {
                     best = parsed;
-                    bestVersion = ver;
+                    bestTag = parsed.LatestTag;
                     bestHasSetup = hasSetup;
                 }
             }
@@ -193,7 +195,10 @@ public sealed class GitHubUpdateService
         }
     }
 
-    public static UpdateCheckResult? ParseLatestReleaseJson(string json, Version currentVersion)
+    public static UpdateCheckResult? ParseLatestReleaseJson(
+        string json,
+        Version currentVersion,
+        string? currentVersionTag = null)
     {
         if (string.IsNullOrWhiteSpace(json))
         {
@@ -207,7 +212,7 @@ public sealed class GitHubUpdateService
                 Math.Max(0, currentVersion.Major),
                 Math.Max(0, currentVersion.Minor),
                 Math.Max(0, currentVersion.Build));
-            return ParseSingleReleaseElement(doc.RootElement, normalizedCurrent, isOwnerChannel: false);
+            return ParseSingleReleaseElement(doc.RootElement, normalizedCurrent, isOwnerChannel: false, currentVersionTag);
         }
         catch
         {
@@ -215,7 +220,11 @@ public sealed class GitHubUpdateService
         }
     }
 
-    private static UpdateCheckResult? ParseSingleReleaseElement(JsonElement root, Version normalizedCurrent, bool isOwnerChannel)
+    private static UpdateCheckResult? ParseSingleReleaseElement(
+        JsonElement root,
+        Version normalizedCurrent,
+        bool isOwnerChannel,
+        string? currentVersionTag)
     {
         var tag = root.TryGetProperty("tag_name", out var tagEl) ? tagEl.GetString()?.Trim() : null;
         var htmlUrl = root.TryGetProperty("html_url", out var urlEl) ? urlEl.GetString()?.Trim() : null;
@@ -224,8 +233,7 @@ public sealed class GitHubUpdateService
             return null;
         }
 
-        var latestVersion = TryParseTagVersion(tag);
-        if (latestVersion is null)
+        if (TryParseSemVer(tag) is null)
         {
             return null;
         }
@@ -258,8 +266,11 @@ public sealed class GitHubUpdateService
             }
         }
 
-        var isAvailable = latestVersion > normalizedCurrent
-            || (isOwnerChannel && isPreview && latestVersion == normalizedCurrent);
+        var isAvailable = IsReleaseNewerThanCurrent(tag, normalizedCurrent, currentVersionTag);
+        if (!isOwnerChannel && isPreview)
+        {
+            isAvailable = false;
+        }
 
         return new UpdateCheckResult(
             IsUpdateAvailable: isAvailable,
@@ -269,6 +280,98 @@ public sealed class GitHubUpdateService
             InstallerFileName: installerName,
             ApiAssetUrl: apiAssetUrl,
             IsPrereleaseOrDraft: isPreview);
+    }
+
+    public static bool IsReleaseNewerThanCurrent(string releaseTag, Version currentNumericVersion, string? currentVersionTag = null)
+    {
+        var release = TryParseSemVer(releaseTag);
+        if (release is null)
+        {
+            return false;
+        }
+
+        var normalizedCurrent = new Version(
+            Math.Max(0, currentNumericVersion.Major),
+            Math.Max(0, currentNumericVersion.Minor),
+            Math.Max(0, currentNumericVersion.Build));
+
+        var current = !string.IsNullOrWhiteSpace(currentVersionTag)
+            ? TryParseSemVer(currentVersionTag) ?? (normalizedCurrent, null)
+            : (normalizedCurrent, null);
+
+        return CompareSemVer(release.Value, current) > 0;
+    }
+
+    private static int CompareSemVerTags(string leftTag, string rightTag)
+    {
+        var left = TryParseSemVer(leftTag);
+        var right = TryParseSemVer(rightTag);
+        if (left is null && right is null) return 0;
+        if (left is null) return -1;
+        if (right is null) return 1;
+        return CompareSemVer(left.Value, right.Value);
+    }
+
+    private static int CompareSemVer((Version BaseVersion, string? Prerelease) left, (Version BaseVersion, string? Prerelease) right)
+    {
+        var baseCmp = left.BaseVersion.CompareTo(right.BaseVersion);
+        if (baseCmp != 0)
+        {
+            return baseCmp;
+        }
+
+        var leftHasPre = !string.IsNullOrWhiteSpace(left.Prerelease);
+        var rightHasPre = !string.IsNullOrWhiteSpace(right.Prerelease);
+        if (!leftHasPre && !rightHasPre) return 0;
+        if (!leftHasPre && rightHasPre) return 1;  // stable > prerelease
+        if (leftHasPre && !rightHasPre) return -1; // prerelease < stable
+
+        var leftTokens = left.Prerelease!.Split(['.', '-'], StringSplitOptions.RemoveEmptyEntries);
+        var rightTokens = right.Prerelease!.Split(['.', '-'], StringSplitOptions.RemoveEmptyEntries);
+        var len = Math.Min(leftTokens.Length, rightTokens.Length);
+        for (var i = 0; i < len; i++)
+        {
+            var lIsNum = int.TryParse(leftTokens[i], out var lNum);
+            var rIsNum = int.TryParse(rightTokens[i], out var rNum);
+            var cmp = (lIsNum && rIsNum)
+                ? lNum.CompareTo(rNum)
+                : string.Compare(leftTokens[i], rightTokens[i], StringComparison.OrdinalIgnoreCase);
+            if (cmp != 0)
+            {
+                return cmp;
+            }
+        }
+
+        return leftTokens.Length.CompareTo(rightTokens.Length);
+    }
+
+    private static (Version BaseVersion, string? Prerelease)? TryParseSemVer(string tag)
+    {
+        var clean = tag.Trim().TrimStart('v', 'V');
+        var plusIdx = clean.IndexOf('+');
+        if (plusIdx > 0)
+        {
+            clean = clean[..plusIdx];
+        }
+
+        string? prerelease = null;
+        var dashIdx = clean.IndexOf('-');
+        if (dashIdx > 0)
+        {
+            prerelease = clean[(dashIdx + 1)..].Trim();
+            clean = clean[..dashIdx];
+        }
+
+        if (!Version.TryParse(clean, out var parsed))
+        {
+            return null;
+        }
+
+        var normalized = new Version(
+            Math.Max(0, parsed.Major),
+            Math.Max(0, parsed.Minor),
+            Math.Max(0, parsed.Build));
+        return (normalized, string.IsNullOrWhiteSpace(prerelease) ? null : prerelease);
     }
 
     public async Task<string?> DownloadInstallerAsync(

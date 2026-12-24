@@ -861,13 +861,24 @@ public sealed partial class MainFlyoutViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     private string _editSelectedTitleText = string.Empty;
 
-    public string CurrentAppVersionText
+    public string CurrentAppVersionText => $"v{GetCurrentVersionTag()}";
+
+    private static string GetCurrentVersionTag()
     {
-        get
+        var asm = Assembly.GetExecutingAssembly();
+        var infoVer = asm.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion?.Trim();
+        if (!string.IsNullOrWhiteSpace(infoVer))
         {
-            var v = Assembly.GetExecutingAssembly().GetName().Version ?? new Version(1, 4, 1);
-            return $"v{v.Major}.{v.Minor}.{Math.Max(0, v.Build)}";
+            var plusIdx = infoVer.IndexOf('+');
+            var clean = plusIdx > 0 ? infoVer[..plusIdx].Trim() : infoVer;
+            if (!string.IsNullOrWhiteSpace(clean))
+            {
+                return clean.TrimStart('v', 'V');
+            }
         }
+
+        var v = asm.GetName().Version ?? new Version(1, 4, 1);
+        return $"{v.Major}.{v.Minor}.{Math.Max(0, v.Build)}";
     }
 
     public string UnreadBadgeText => UnreadCount > 9 ? "9+" : UnreadCount.ToString(CultureInfo.InvariantCulture);
@@ -2233,13 +2244,15 @@ public sealed partial class MainFlyoutViewModel : ObservableObject, IDisposable
         }
 
         var current = Assembly.GetExecutingAssembly().GetName().Version ?? new Version(1, 4, 1);
+        var currentTag = GetCurrentVersionTag();
         var ownerToken = IsOwnerPreviewEnabled ? OwnerPreviewCredentialStore.LoadToken() : null;
         var usePreviewChannel = IsOwnerPreviewEnabled && !string.IsNullOrWhiteSpace(ownerToken);
 
         var result = await _updateService.CheckForUpdateAsync(
             current,
             includeOwnerPreviews: usePreviewChannel,
-            githubToken: ownerToken);
+            githubToken: ownerToken,
+            currentVersionTag: currentTag);
 
         if (result is null)
         {

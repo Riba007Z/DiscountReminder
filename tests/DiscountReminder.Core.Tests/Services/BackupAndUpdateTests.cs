@@ -117,9 +117,55 @@ public sealed class BackupAndUpdateTests : IDisposable
         Assert.Equal("WishPal-Setup-0.8.0-preview-5.exe", preview.InstallerFileName);
         Assert.Equal("https://api.github.com/repos/Riba007Z/WishPal/releases/assets/200", preview.ApiAssetUrl);
 
-        var sameMinorDraft = GitHubUpdateService.ParseReleasesListJson(listJson, new Version(0, 8, 0));
+        var sameMinorDraft = GitHubUpdateService.ParseReleasesListJson(listJson, new Version(0, 8, 0), "0.8.0-preview-1");
         Assert.NotNull(sameMinorDraft);
         Assert.True(sameMinorDraft.IsUpdateAvailable);
+
+        var exactSamePreview = GitHubUpdateService.ParseReleasesListJson(listJson, new Version(0, 8, 0), "0.8.0-preview-5");
+        Assert.NotNull(exactSamePreview);
+        Assert.False(exactSamePreview.IsUpdateAvailable);
+
+        var olderPreview = GitHubUpdateService.ParseReleasesListJson(listJson, new Version(0, 8, 0), "0.8.0-preview-4");
+        Assert.NotNull(olderPreview);
+        Assert.True(olderPreview.IsUpdateAvailable);
+
+        const string stableAndPreviewJson = """
+            [
+              {
+                "tag_name": "v0.8.0-preview-1",
+                "html_url": "https://github.com/Riba007Z/WishPal/releases/tag/v0.8.0-preview-1",
+                "draft": true,
+                "prerelease": true,
+                "assets": [
+                  {
+                    "name": "WishPal-Setup-0.8.0-preview-1.exe",
+                    "url": "https://api.github.com/repos/Riba007Z/WishPal/releases/assets/1"
+                  }
+                ]
+              },
+              {
+                "tag_name": "v0.8.0",
+                "html_url": "https://github.com/Riba007Z/WishPal/releases/tag/v0.8.0",
+                "draft": false,
+                "prerelease": false,
+                "assets": [
+                  {
+                    "name": "WishPal-Setup-0.8.0.exe",
+                    "url": "https://api.github.com/repos/Riba007Z/WishPal/releases/assets/2"
+                  }
+                ]
+              }
+            ]
+            """;
+
+        var upgradeToStable = GitHubUpdateService.ParseReleasesListJson(stableAndPreviewJson, new Version(0, 8, 0), "0.8.0-preview-1");
+        Assert.NotNull(upgradeToStable);
+        Assert.True(upgradeToStable.IsUpdateAvailable);
+        Assert.Equal("v0.8.0", upgradeToStable.LatestTag);
+
+        var preview1From077 = GitHubUpdateService.ParseReleasesListJson(listJson, new Version(0, 7, 7), "0.7.7");
+        Assert.NotNull(preview1From077);
+        Assert.True(preview1From077.IsUpdateAvailable);
     }
 
     [Fact]
