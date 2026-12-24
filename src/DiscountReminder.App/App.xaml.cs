@@ -57,8 +57,6 @@ public partial class App : Application
             args.SetObserved();
         };
 
-        AppLogger.Info("DiscountReminder starting up.");
-
         _singleInstanceMutex = new Mutex(initiallyOwned: true, MutexName, out var isNewInstance);
         if (!isNewInstance)
         {
@@ -67,14 +65,13 @@ public partial class App : Application
             return;
         }
 
+        AppDataPaths.EnsureInitialized();
+        AppLogger.Info("WishPal starting up.");
+
         StartActivationListener();
         RegisterToastActivationHandler();
 
-        var appDataDir = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "DiscountReminder");
-        Directory.CreateDirectory(appDataDir);
-        var dbPath = Path.Combine(appDataDir, "prices.db");
+        var dbPath = AppDataPaths.DatabasePath;
         var connectionString = $"Data Source={dbPath}";
         DatabaseInitializer.Initialize(connectionString);
 
@@ -139,15 +136,9 @@ public partial class App : Application
         services.AddSingleton<GitHubUpdateService>();
         services.AddSingleton<LocalExtensionBridge>();
         services.AddSingleton(_ =>
-        {
-            var cfgDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DiscountReminder");
-            return AffiliateLinkService.LoadFromFileOrDefault(Path.Combine(cfgDir, "affiliates.json"));
-        });
+            AffiliateLinkService.LoadFromFileOrDefault(AppDataPaths.AffiliatesConfigPath));
         services.AddSingleton(sp =>
-        {
-            var cfgDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DiscountReminder");
-            return ProductFeedService.LoadFromFileOrDefault(sp.GetRequiredService<HttpClient>(), Path.Combine(cfgDir, "integrations.json"));
-        });
+            ProductFeedService.LoadFromFileOrDefault(sp.GetRequiredService<HttpClient>(), AppDataPaths.IntegrationsConfigPath));
         services.AddSingleton<MainFlyoutViewModel>();
         services.AddSingleton<FlyoutWindow>();
     }

@@ -245,189 +245,79 @@
       border: 1px solid var(--border);
     }
 
-    /* Interactive Window Preview */
+    /* Screenshots Showcase */
     .preview-section {
       padding: 16px 0 64px;
     }
 
-    .app-frame {
-      background: var(--surface);
+    .screenshot-hero {
+      margin: 0;
+      border-radius: 14px;
       border: 1px solid var(--border);
-      border-radius: 12px;
+      overflow: hidden;
+      background: #14171a;
       box-shadow: var(--shadow);
-      overflow: hidden;
     }
 
-    .app-titlebar {
-      height: 40px;
-      border-bottom: 1px solid var(--border);
-      padding: 0 14px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      font-size: 12.5px;
-      background: var(--surface-muted);
-    }
-
-    .app-titlebar-left {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      font-weight: 600;
-    }
-
-    .app-titlebar-left img {
-      width: 18px;
-      height: 18px;
-      border-radius: 4px;
-    }
-
-    .app-titlebar-right {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      color: var(--muted);
-      font-size: 11.5px;
-    }
-
-    .app-body {
-      display: grid;
-      grid-template-columns: 230px 1fr;
-      min-height: 300px;
-    }
-
-    .app-sidebar {
-      border-right: 1px solid var(--border);
-      padding: 14px;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-
-    .sidebar-heading {
-      font-size: 11px;
-      text-transform: uppercase;
-      letter-spacing: 0.06em;
-      color: var(--muted);
-      font-weight: 600;
-      margin-bottom: 2px;
-    }
-
-    .list-item {
-      padding: 9px 10px;
-      border-radius: 8px;
-      border: 1px solid transparent;
-      font-size: 12.5px;
-    }
-
-    .list-item.active {
-      background: var(--accent-soft);
-      border-color: var(--accent);
-    }
-
-    .list-item-name {
-      font-weight: 600;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-
-    .list-item-meta {
-      margin-top: 2px;
-      display: flex;
-      justify-content: space-between;
-      font-size: 11.5px;
-      color: var(--muted);
-    }
-
-    .price-drop {
-      color: var(--accent);
-      font-weight: 600;
-    }
-
-    .app-main {
-      padding: 18px 20px;
-      display: flex;
-      flex-direction: column;
-      gap: 16px;
-    }
-
-    .product-head {
-      display: flex;
-      justify-content: space-between;
-      align-items: flex-start;
-      gap: 16px;
-      flex-wrap: wrap;
-    }
-
-    .product-title {
-      font-size: 16px;
-      font-weight: 650;
-      margin: 0 0 2px;
-      letter-spacing: -0.01em;
-    }
-
-    .product-store {
-      font-size: 12.5px;
-      color: var(--muted);
-    }
-
-    .product-price {
-      text-align: right;
-    }
-
-    .product-price strong {
-      font-size: 22px;
-      font-weight: 700;
-      color: var(--accent);
-      letter-spacing: -0.02em;
-    }
-
-    .product-price span {
+    .screenshot-hero img {
       display: block;
-      font-size: 11.5px;
-      color: var(--muted);
-    }
-
-    .chart-box {
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 12px 14px 10px;
-      background: var(--bg);
-    }
-
-    .chart-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      font-size: 11.5px;
-      color: var(--muted);
-      margin-bottom: 8px;
-    }
-
-    .chart-legend {
-      display: flex;
-      gap: 14px;
-      align-items: center;
-    }
-
-    .legend-item {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-    }
-
-    .swatch-dot {
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-      display: inline-block;
-    }
-
-    .chart-svg {
       width: 100%;
-      height: 148px;
+      height: auto;
+    }
+
+    .screenshot-grid {
+      display: grid;
+      grid-template-columns: 1.366fr 1fr;
+      gap: 16px;
+      margin-top: 16px;
+    }
+
+    .screenshot-card {
+      margin: 0;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      overflow: hidden;
+      background: var(--surface);
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+    }
+
+    .screenshot-card img {
       display: block;
+      width: 100%;
+      height: auto;
+      background: #14171a;
+    }
+
+    .screenshot-card figcaption {
+      padding: 12px 14px;
+      font-size: 13px;
+      color: var(--muted);
+      border-top: 1px solid var(--border);
+      line-height: 1.45;
+      flex: 1;
+    }
+
+    .inline-link {
+      color: var(--text);
+      font-weight: 500;
+      text-decoration: none;
+    }
+
+    .inline-link:hover {
+      text-decoration: underline;
+    }
+
+    .trust-note {
+      font-size: 12.5px;
+      color: var(--muted);
+      margin-top: -4px;
+    }
+
+    .trust-note strong {
+      color: var(--text);
+      font-weight: 500;
     }
 
     /* Theme Picker below frame */
@@ -575,10 +465,10 @@
 
     @media (max-width: 720px) {
       .hero { padding-top: 44px; }
-      .app-body { grid-template-columns: 1fr; }
-      .app-sidebar { border-right: none; border-bottom: 1px solid var(--border); }
+      .screenshot-grid { grid-template-columns: 1fr; }
       .feature-list, .two-col { grid-template-columns: 1fr; gap: 24px; }
-      nav { gap: 16px; }
+      .nav { height: auto; min-height: 60px; padding: 12px 24px; flex-wrap: wrap; gap: 10px 16px; }
+      nav { gap: 14px; flex-wrap: wrap; }
     }
   </style>
 </head>
@@ -591,6 +481,7 @@
       </a>
       <nav>
         <a href="#features">Features</a>
+        <a href="downloads.html">Downloads</a>
         <a href="#privacy">Privacy</a>
         <a href="https://github.com/Riba007Z/WishPal">GitHub</a>
       </nav>
@@ -635,6 +526,12 @@
             Detected: <strong id="detectedOsText">Windows</strong>
             <span class="dot-sep" aria-hidden="true"></span>
             <span id="releaseSubtext">Windows 10/11 (64-bit) installer · Direct download</span>
+            <span class="dot-sep" aria-hidden="true"></span>
+            <a class="inline-link" href="downloads.html">All downloads</a>
+          </div>
+
+          <div class="trust-note">
+            Free &amp; open-source (MIT) — if Windows SmartScreen prompts on an unsigned build, click <strong>More info → Run anyway</strong>.
           </div>
 
           <div class="download-feedback" id="downloadFeedback" role="status" aria-live="polite"></div>
@@ -642,86 +539,20 @@
       </div>
     </section>
 
-    <section class="preview-section" aria-label="WishPal interface preview">
-      <div class="app-frame">
-        <div class="app-titlebar">
-          <div class="app-titlebar-left">
-            <img id="previewLogo" src="assets/themes/emerald_teal.png" alt="" />
-            <span>WishPal</span>
-          </div>
-          <div class="app-titlebar-right">
-            <span>All stores synced locally</span>
-          </div>
-        </div>
+    <section class="preview-section" aria-label="WishPal interface screenshots">
+      <figure class="screenshot-hero">
+        <img src="assets/screenshots/wishpal-hero.png" alt="WishPal desktop app showing grouped wishlist, target hit alert, and interactive price history chart" />
+      </figure>
 
-        <div class="app-body">
-          <aside class="app-sidebar">
-            <div class="sidebar-heading">My List · €206.48</div>
-            <div class="list-item active">
-              <div class="list-item-name">Logitech MX Keys Mini</div>
-              <div class="list-item-meta">
-                <span>amazon.de</span>
-                <span class="price-drop">€78.30 (-24%)</span>
-              </div>
-            </div>
-            <div class="list-item">
-              <div class="list-item-name">MikroTik hEX S (E60iUGS)</div>
-              <div class="list-item-meta">
-                <span>amazon.de</span>
-                <span>€72.65</span>
-              </div>
-            </div>
-            <div class="list-item">
-              <div class="list-item-name">Sony WH-CH720N</div>
-              <div class="list-item-meta">
-                <span>2 stores</span>
-                <span class="price-drop">€55.53</span>
-              </div>
-            </div>
-          </aside>
-
-          <div class="app-main">
-            <div class="product-head">
-              <div>
-                <h2 class="product-title">Logitech MX Keys Mini</h2>
-                <div class="product-store">Tracked across amazon.de and 1 other store · Priority 4/5</div>
-              </div>
-              <div class="product-price">
-                <strong>€78.30</strong>
-                <span>Target alert: €75.00</span>
-              </div>
-            </div>
-
-            <div class="chart-box">
-              <div class="chart-header">
-                <span>Price history (90D)</span>
-                <div class="chart-legend">
-                  <span class="legend-item"><i class="swatch-dot" id="legendPrimary" style="background: var(--accent);"></i>amazon.de</span>
-                  <span class="legend-item"><i class="swatch-dot" style="background: #3898ff;"></i>Other store</span>
-                </div>
-              </div>
-
-              <svg class="chart-svg" viewBox="0 0 560 148" preserveAspectRatio="none" aria-label="Sample price history chart">
-                <line x1="0" y1="20" x2="560" y2="20" stroke="var(--chart-grid)" stroke-width="1" />
-                <line x1="0" y1="60" x2="560" y2="60" stroke="var(--chart-grid)" stroke-width="1" />
-                <line x1="0" y1="100" x2="560" y2="100" stroke="var(--chart-grid)" stroke-width="1" />
-                <line x1="0" y1="138" x2="560" y2="138" stroke="var(--chart-grid)" stroke-width="1" />
-
-                <!-- Target line -->
-                <line x1="0" y1="116" x2="560" y2="116" stroke="#f59e0b" stroke-width="1.25" stroke-dasharray="5 5" />
-
-                <!-- Secondary store -->
-                <polyline fill="none" stroke="#3898ff" stroke-width="2" stroke-linejoin="round"
-                  points="0,42 70,42 120,56 210,56 270,38 350,38 410,68 490,68 560,72" />
-
-                <!-- Primary store -->
-                <polyline id="chartPrimaryLine" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linejoin="round"
-                  points="0,28 80,28 150,48 230,44 300,74 370,64 435,96 500,90 560,102" />
-                <circle id="chartPrimaryDot" cx="560" cy="102" r="4" fill="var(--accent)" />
-              </svg>
-            </div>
-          </div>
-        </div>
+      <div class="screenshot-grid">
+        <figure class="screenshot-card">
+          <img src="assets/screenshots/wishpal-chart.png" alt="Price History close-up with timeframe pills, crosshair tooltip, and hover delete button on target line" />
+          <figcaption>Interactive price chart — timeframe pills, crosshair tooltip, and click-to-set target alerts.</figcaption>
+        </figure>
+        <figure class="screenshot-card">
+          <img src="assets/screenshots/wishpal-customize.png" alt="Wishlist sidebar paired with Minimal, Standard, and Advanced Customize View" />
+          <figcaption>Minimal, Standard, or Advanced — tailor the sidebar, product card, and chart to your taste.</figcaption>
+        </figure>
       </div>
 
       <div class="theme-bar">
@@ -768,7 +599,7 @@
           <h2 class="section-title">Privacy</h2>
           <p>
             WishPal stores your wishlist, price history, groups, and settings locally in a SQLite database at
-            <code>%LocalAppData%\DiscountReminder\prices.db</code>. There are no accounts, no cloud servers, and no usage telemetry.
+            <code>%LocalAppData%\WishPal\prices.db</code>. There are no accounts, no cloud servers, and no usage telemetry.
           </p>
           <p>
             Outbound requests are only made to the store pages you track or search, plus GitHub Releases to check for updates.
@@ -814,7 +645,6 @@
 
       const swatchesEl = document.getElementById('themeSwatches');
       const navLogo = document.getElementById('navLogo');
-      const previewLogo = document.getElementById('previewLogo');
       const favicon = document.getElementById('favicon');
       const activeThemeName = document.getElementById('activeThemeName');
 
@@ -824,7 +654,6 @@
         document.documentElement.style.setProperty('--accent-fg', t.fg);
         document.documentElement.style.setProperty('--accent-soft', t.soft);
         navLogo.src = iconPath;
-        previewLogo.src = iconPath;
         favicon.href = iconPath;
         activeThemeName.textContent = t.name;
 

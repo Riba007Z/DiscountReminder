@@ -1,11 +1,11 @@
 # WishPal Privacy Policy
 
-*Last updated: December 21, 2026*
+*Last updated: December 24, 2026*
 
 WishPal is built to respect your privacy. There are no accounts, no cloud sync servers, and no usage telemetry.
 
 ## What WishPal Stores
-- All tracked products, price history, groups, notes, and settings are stored **locally on your computer** in `%LOCALAPPDATA%\DiscountReminder\prices.db` (plus temporary icon and browser cache files in the same folder).
+- All tracked products, price history, groups, notes, and settings are stored **locally on your computer** in `%LOCALAPPDATA%\WishPal\prices.db` (plus temporary icon and browser cache files in the same folder).
 - You can export or delete your data at any time. When uninstalling WishPal, cached icons/logs/browser profiles are removed automatically and you are asked whether to delete your saved wishlist database as well.
 
 ## Network Requests

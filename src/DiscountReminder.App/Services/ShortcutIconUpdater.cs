@@ -2,6 +2,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.ComTypes;
 using System.Text;
+using DiscountReminder.Core.Storage;
 using Microsoft.Win32;
 
 namespace DiscountReminder.App.Services;
@@ -66,8 +67,7 @@ public static class ShortcutIconUpdater
             {
                 try
                 {
-                    var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-                    var iconsDir = Path.Combine(localAppData, "DiscountReminder", "Icons");
+                    var iconsDir = AppDataPaths.IconsDirectory;
                     Directory.CreateDirectory(iconsDir);
 
                     var icoPath = Path.Combine(iconsDir, $"wishpal_{info.AssetKey}.ico");
