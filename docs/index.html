@@ -3,8 +3,51 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>WishPal — Desktop Price Tracker</title>
-  <meta name="description" content="A quiet, local-first Windows price tracker. Monitor webshop prices, compare stores on one chart, and get notified when something drops." />
+  <title>WishPal — Free Windows Price Tracker &amp; Deal Alert App</title>
+  <meta name="description" content="Free, open-source, local-first Windows price tracker. Monitor Amazon and online store prices, compare shops on one interactive chart, preview store pages live, and get instant price drop alerts." />
+  <meta name="robots" content="index, follow" />
+  <link rel="canonical" href="https://riba007z.github.io/WishPal/" />
+
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="WishPal" />
+  <meta property="og:title" content="WishPal — Free Windows Price Tracker &amp; Deal Alert App" />
+  <meta property="og:description" content="Monitor Amazon and online store prices locally on Windows, compare competing shops on one interactive chart, preview store pages live, and get instant price drop alerts." />
+  <meta property="og:url" content="https://riba007z.github.io/WishPal/" />
+  <meta property="og:image" content="https://riba007z.github.io/WishPal/assets/screenshots/wishpal-hero.png" />
+  <meta property="og:image:width" content="2560" />
+  <meta property="og:image:height" content="1560" />
+  <meta property="og:image:alt" content="WishPal desktop app showing grouped wishlist, target hit alert, and interactive price history chart" />
+
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="WishPal — Free Windows Price Tracker &amp; Deal Alert App" />
+  <meta name="twitter:description" content="Monitor Amazon and online store prices locally on Windows, compare competing shops on one chart, and get instant price drop alerts." />
+  <meta name="twitter:image" content="https://riba007z.github.io/WishPal/assets/screenshots/wishpal-hero.png" />
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "WishPal",
+    "description": "Free, open-source, local-first Windows price tracker. Monitor Amazon and online store prices, compare shops on one interactive chart, preview store pages live, and get instant price drop alerts.",
+    "applicationCategory": "ShoppingApplication",
+    "operatingSystem": "Windows 10, Windows 11",
+    "softwareVersion": "0.9.1",
+    "url": "https://riba007z.github.io/WishPal/",
+    "downloadUrl": "https://github.com/Riba007Z/WishPal/releases/latest",
+    "screenshot": "https://riba007z.github.io/WishPal/assets/screenshots/wishpal-hero.png",
+    "license": "https://opensource.org/licenses/MIT",
+    "offers": {
+      "@type": "Offer",
+      "price": "0",
+      "priceCurrency": "EUR"
+    },
+    "author": {
+      "@type": "Person",
+      "name": "Riba007Z",
+      "url": "https://github.com/Riba007Z"
+    }
+  }
+  </script>
   <link rel="icon" type="image/png" href="assets/themes/emerald_teal.png" id="favicon" />
   <style>
     :root {
@@ -320,9 +363,9 @@
       font-weight: 500;
     }
 
-    /* Theme Picker below frame */
+    /* Theme Picker below hero screenshot */
     .theme-bar {
-      margin-top: 14px;
+      margin: 14px 0 18px;
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -541,8 +584,13 @@
 
     <section class="preview-section" aria-label="WishPal interface screenshots">
       <figure class="screenshot-hero">
-        <img src="assets/screenshots/wishpal-hero.png" alt="WishPal desktop app showing grouped wishlist, target hit alert, and interactive price history chart" />
+        <img id="heroScreenshot" src="assets/screenshots/wishpal-hero.png" alt="WishPal desktop app showing grouped wishlist, target hit alert, and interactive price history chart (Emerald Teal theme)" />
       </figure>
+
+      <div class="theme-bar">
+        <span>Preview matched icon &amp; color themes: <strong id="activeThemeName" style="color: var(--text);">Emerald Teal</strong></span>
+        <div class="theme-swatches" id="themeSwatches" role="group" aria-label="Theme swatches"></div>
+      </div>
 
       <div class="screenshot-grid">
         <figure class="screenshot-card">
@@ -553,11 +601,6 @@
           <img src="assets/screenshots/wishpal-customize.png" alt="Wishlist sidebar paired with Minimal, Standard, and Advanced Customize View" />
           <figcaption>Minimal, Standard, or Advanced — tailor the sidebar, product card, and chart to your taste.</figcaption>
         </figure>
-      </div>
-
-      <div class="theme-bar">
-        <span>Preview matched icon &amp; color themes: <strong id="activeThemeName" style="color: var(--text);">Emerald Teal</strong></span>
-        <div class="theme-swatches" id="themeSwatches" role="group" aria-label="Theme swatches"></div>
       </div>
     </section>
 
@@ -633,20 +676,29 @@
   <script>
     (function () {
       const themes = [
-        { key: 'emerald_teal', name: 'Emerald Teal', accent: '#10b981', fg: '#ffffff', soft: 'rgba(16, 185, 129, 0.14)' },
-        { key: 'obsidian_emerald', name: 'Obsidian Emerald', accent: '#16c987', fg: '#0c1218', soft: 'rgba(22, 201, 135, 0.14)' },
-        { key: 'sunset_coral', name: 'Sunset Coral', accent: '#ff764e', fg: '#ffffff', soft: 'rgba(255, 118, 78, 0.15)' },
-        { key: 'royal_blue', name: 'Royal Blue', accent: '#3898ff', fg: '#ffffff', soft: 'rgba(56, 152, 255, 0.15)' },
-        { key: 'electric_violet', name: 'Electric Violet', accent: '#a855f7', fg: '#ffffff', soft: 'rgba(168, 85, 247, 0.15)' },
-        { key: 'amber_gold', name: 'Amber Gold', accent: '#f59e0b', fg: '#140e08', soft: 'rgba(245, 158, 11, 0.15)' },
-        { key: 'mono_dark', name: 'Mono Black', accent: '#27272a', fg: '#f4f4f5', soft: 'rgba(113, 113, 122, 0.18)' },
-        { key: 'mono_light', name: 'Mono White', accent: '#d4d4d8', fg: '#18181b', soft: 'rgba(161, 161, 170, 0.2)' }
+        { key: 'emerald_teal', name: 'Emerald Teal', accent: '#10b981', fg: '#ffffff', soft: 'rgba(16, 185, 129, 0.14)', hero: 'assets/screenshots/wishpal-hero.png' },
+        { key: 'obsidian_emerald', name: 'Obsidian Emerald', accent: '#16c987', fg: '#0c1218', soft: 'rgba(22, 201, 135, 0.14)', hero: 'assets/screenshots/wishpal-hero-obsidian_emerald.png' },
+        { key: 'sunset_coral', name: 'Sunset Coral', accent: '#ff764e', fg: '#ffffff', soft: 'rgba(255, 118, 78, 0.15)', hero: 'assets/screenshots/wishpal-hero-sunset_coral.png' },
+        { key: 'royal_blue', name: 'Royal Blue', accent: '#3898ff', fg: '#ffffff', soft: 'rgba(56, 152, 255, 0.15)', hero: 'assets/screenshots/wishpal-hero-royal_blue.png' },
+        { key: 'electric_violet', name: 'Electric Violet', accent: '#a855f7', fg: '#ffffff', soft: 'rgba(168, 85, 247, 0.15)', hero: 'assets/screenshots/wishpal-hero-electric_violet.png' },
+        { key: 'amber_gold', name: 'Amber Gold', accent: '#f59e0b', fg: '#140e08', soft: 'rgba(245, 158, 11, 0.15)', hero: 'assets/screenshots/wishpal-hero-amber_gold.png' },
+        { key: 'mono_dark', name: 'Mono Black', accent: '#27272a', fg: '#f4f4f5', soft: 'rgba(113, 113, 122, 0.18)', hero: 'assets/screenshots/wishpal-hero-mono_dark.png' },
+        { key: 'mono_light', name: 'Mono White', accent: '#d4d4d8', fg: '#18181b', soft: 'rgba(161, 161, 170, 0.2)', hero: 'assets/screenshots/wishpal-hero-mono_light.png' }
       ];
 
       const swatchesEl = document.getElementById('themeSwatches');
       const navLogo = document.getElementById('navLogo');
+      const heroScreenshot = document.getElementById('heroScreenshot');
       const favicon = document.getElementById('favicon');
       const activeThemeName = document.getElementById('activeThemeName');
+      const preloadedHeroes = new Set([themes[0].hero]);
+
+      function preloadHero(src) {
+        if (!src || preloadedHeroes.has(src)) return;
+        preloadedHeroes.add(src);
+        const preload = new Image();
+        preload.src = src;
+      }
 
       function applyTheme(t, btn) {
         const iconPath = `assets/themes/${t.key}.png`;
@@ -655,6 +707,8 @@
         document.documentElement.style.setProperty('--accent-soft', t.soft);
         navLogo.src = iconPath;
         favicon.href = iconPath;
+        heroScreenshot.src = t.hero;
+        heroScreenshot.alt = `WishPal desktop app showing grouped wishlist, target hit alert, and interactive price history chart (${t.name} theme)`;
         activeThemeName.textContent = t.name;
 
         swatchesEl.querySelectorAll('.theme-btn').forEach(b => b.classList.remove('active'));
@@ -671,9 +725,13 @@
         img.src = `assets/themes/${t.key}.png`;
         img.alt = t.name;
         btn.appendChild(img);
+        btn.addEventListener('mouseenter', () => preloadHero(t.hero));
+        btn.addEventListener('focus', () => preloadHero(t.hero));
         btn.addEventListener('click', () => applyTheme(t, btn));
         swatchesEl.appendChild(btn);
       });
+
+      setTimeout(() => themes.forEach(t => preloadHero(t.hero)), 1200);
 
       function detectOS() {
         const uaData = navigator.userAgentData;
