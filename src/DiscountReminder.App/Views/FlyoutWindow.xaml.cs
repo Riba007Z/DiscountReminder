@@ -22,6 +22,7 @@ public partial class FlyoutWindow : FluentWindow
 
     private readonly MainFlyoutViewModel _viewModel;
     private readonly DispatcherTimer _resizeSaveTimer;
+    private readonly StorePagePreviewController _storePreviewController;
     private DateTime _lastDeactivatedUtc = DateTime.MinValue;
     private System.Windows.Point _dragStartPoint;
     private DragItemPayload? _pendingDragPayload;
@@ -33,6 +34,9 @@ public partial class FlyoutWindow : FluentWindow
     private bool _isResizingChart;
     private double _chartResizeStartY;
     private double _chartResizeStartHeight;
+    private bool _isResizingStorePreview;
+    private double _storePreviewResizeStartY;
+    private double _storePreviewResizeStartHeight;
     private bool _suppressResizeSave;
 
     public FlyoutWindow(MainFlyoutViewModel viewModel)
@@ -41,6 +45,14 @@ public partial class FlyoutWindow : FluentWindow
         DataContext = _viewModel;
 
         InitializeComponent();
+
+        _storePreviewController = new StorePagePreviewController(
+            StorePreviewHostBorder,
+            (isLoading, statusText) =>
+            {
+                _viewModel.IsStorePagePreviewLoading = isLoading;
+                _viewModel.StorePagePreviewStatusText = statusText;
+            });
 
         _resizeSaveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
         _resizeSaveTimer.Tick += async (_, _) =>
@@ -61,10 +73,45 @@ public partial class FlyoutWindow : FluentWindow
             SidebarColumn.Width = new GridLength(Math.Clamp(width, 190, 460));
         });
         Deactivated += OnDeactivated;
+        Activated += (_, _) => SyncStorePagePreview();
+        IsVisibleChanged += (_, _) => SyncStorePagePreview();
         PreviewKeyDown += OnPreviewKeyDown;
         SizeChanged += OnWindowSizeChanged;
         SourceInitialized += (_, _) => ApplyCurrentTaskbarIcon();
-        StateChanged += (_, _) => _viewModel.IsWindowMaximized = WindowState == WindowState.Maximized;
+        StateChanged += (_, _) =>
+        {
+            _viewModel.IsWindowMaximized = WindowState == WindowState.Maximized;
+            SyncStorePagePreview();
+        };
+        _viewModel.PropertyChanged += OnViewModelPropertyChangedForPreview;
+    }
+
+    private void OnViewModelPropertyChangedForPreview(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(MainFlyoutViewModel.SelectedItem)
+            or nameof(MainFlyoutViewModel.ShowStorePagePreview)
+            or nameof(MainFlyoutViewModel.IsStorePagePreviewExpanded)
+            or nameof(MainFlyoutViewModel.IsAnyOverlayOpen))
+        {
+            SyncStorePagePreview();
+        }
+    }
+
+    private void SyncStorePagePreview()
+    {
+        _storePreviewController.SyncState(
+            featureEnabled: _viewModel.ShowStorePagePreview,
+            isExpanded: _viewModel.IsStorePagePreviewExpanded,
+            windowVisible: IsVisible && WindowState != WindowState.Minimized,
+            windowActive: IsActive,
+            overlayOpen: _viewModel.IsAnyOverlayOpen,
+            itemUrl: _viewModel.SelectedItem?.Url);
+    }
+
+    public void DisposePreviewResources()
+    {
+        _viewModel.PropertyChanged -= OnViewModelPropertyChangedForPreview;
+        _storePreviewController.Dispose();
     }
 
     private void ApplyCurrentTaskbarIcon()
@@ -272,12 +319,14 @@ public partial class FlyoutWindow : FluentWindow
     {
         if (_viewModel.IsExpandedAppMode)
         {
+            SyncStorePagePreview();
             return;
         }
 
         _lastDeactivatedUtc = DateTime.UtcNow;
         _viewModel.CloseOpenPopups();
         Hide();
+        SyncStorePagePreview();
     }
 
     private void OnPreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
@@ -990,6 +1039,54 @@ public partial class FlyoutWindow : FluentWindow
         (sender as UIElement)?.ReleaseMouseCapture();
         var sidebarW = SidebarColumn.ActualWidth > 0 ? SidebarColumn.ActualWidth : _viewModel.SidebarWidth;
         _ = _viewModel.SaveLayoutSizesAsync((int)Math.Round(_viewModel.ChartHeight), (int)Math.Round(sidebarW));
+        e.Handled = true;
+    }
+
+    private void StorePreviewReload_Click(object sender, RoutedEventArgs e)
+    {
+        _storePreviewController.Reload();
+    }
+
+    private void StorePreviewResizeGrip_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ClickCount == 2)
+        {
+            _viewModel.StorePagePreviewHeight = 420;
+            _ = _viewModel.SaveStorePagePreviewStateAsync();
+            e.Handled = true;
+            return;
+        }
+
+        _isResizingStorePreview = true;
+        _storePreviewResizeStartY = e.GetPosition(RootLayoutGrid).Y;
+        _storePreviewResizeStartHeight = _viewModel.StorePagePreviewHeight;
+        (sender as UIElement)?.CaptureMouse();
+        e.Handled = true;
+    }
+
+    private void StorePreviewResizeGrip_MouseMove(object sender, System.Windows.Input.MouseEventArgs e)
+    {
+        if (!_isResizingStorePreview || e.LeftButton != MouseButtonState.Pressed)
+        {
+            return;
+        }
+
+        var currentY = e.GetPosition(RootLayoutGrid).Y;
+        var deltaY = currentY - _storePreviewResizeStartY;
+        _viewModel.StorePagePreviewHeight = Math.Clamp(_storePreviewResizeStartHeight + deltaY, 220, 760);
+        e.Handled = true;
+    }
+
+    private void StorePreviewResizeGrip_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (!_isResizingStorePreview)
+        {
+            return;
+        }
+
+        _isResizingStorePreview = false;
+        (sender as UIElement)?.ReleaseMouseCapture();
+        _ = _viewModel.SaveStorePagePreviewStateAsync();
         e.Handled = true;
     }
 

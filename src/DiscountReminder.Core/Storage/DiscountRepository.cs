@@ -402,8 +402,15 @@ public sealed class DiscountRepository
         var searchVerifiedStoresOnly = dict.TryGetValue("search_verified_stores_only", out var svso)
             && bool.TryParse(svso, out var parsedSvso)
             && parsedSvso;
+        var storePagePreviewExpanded = dict.TryGetValue("store_page_preview_expanded", out var sppe)
+            && bool.TryParse(sppe, out var parsedSppe)
+            && parsedSppe;
+        var storePagePreviewHeight = dict.TryGetValue("store_page_preview_height", out var spph)
+            && int.TryParse(spph, out var parsedSpph)
+            ? Math.Clamp(parsedSpph, 220, 760)
+            : 420;
 
-        return new AppSettings(interval, theme, historicalLowOnly, regionCode, manualBrowser, maxResults, sortOption, minDrop, widgetWidth, widgetHeight, permanentFullScreen, displayCurrency, uiScaleLevel, chartHeight, sidebarWidth, viewLayout, accentPalette, searchVerifiedStoresOnly);
+        return new AppSettings(interval, theme, historicalLowOnly, regionCode, manualBrowser, maxResults, sortOption, minDrop, widgetWidth, widgetHeight, permanentFullScreen, displayCurrency, uiScaleLevel, chartHeight, sidebarWidth, viewLayout, accentPalette, searchVerifiedStoresOnly, storePagePreviewExpanded, storePagePreviewHeight);
     }
 
     public async Task SaveWindowSizeAsync(int width, int height, CancellationToken ct = default)
@@ -421,6 +428,15 @@ public sealed class DiscountRepository
         await using var tx = await conn.BeginTransactionAsync(ct);
         await UpsertSettingAsync(conn, tx, "chart_height", Math.Clamp(chartHeight, 140, 680).ToString(CultureInfo.InvariantCulture), ct);
         await UpsertSettingAsync(conn, tx, "sidebar_width", Math.Clamp(sidebarWidth, 190, 460).ToString(CultureInfo.InvariantCulture), ct);
+        await tx.CommitAsync(ct);
+    }
+
+    public async Task SaveStorePagePreviewStateAsync(bool expanded, int height, CancellationToken ct = default)
+    {
+        await using var conn = await OpenConnectionAsync(ct);
+        await using var tx = await conn.BeginTransactionAsync(ct);
+        await UpsertSettingAsync(conn, tx, "store_page_preview_expanded", expanded ? "true" : "false", ct);
+        await UpsertSettingAsync(conn, tx, "store_page_preview_height", Math.Clamp(height, 220, 760).ToString(CultureInfo.InvariantCulture), ct);
         await tx.CommitAsync(ct);
     }
 
@@ -478,6 +494,8 @@ public sealed class DiscountRepository
         }
         await UpsertSettingAsync(conn, tx, "accent_palette", settings.AccentPalette.ToString(), ct);
         await UpsertSettingAsync(conn, tx, "search_verified_stores_only", settings.SearchVerifiedStoresOnly ? "true" : "false", ct);
+        await UpsertSettingAsync(conn, tx, "store_page_preview_expanded", settings.StorePagePreviewExpanded ? "true" : "false", ct);
+        await UpsertSettingAsync(conn, tx, "store_page_preview_height", Math.Clamp(settings.StorePagePreviewHeight, 220, 760).ToString(CultureInfo.InvariantCulture), ct);
 
         await tx.CommitAsync(ct);
     }

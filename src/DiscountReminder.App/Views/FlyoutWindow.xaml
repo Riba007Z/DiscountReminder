@@ -2455,6 +2455,153 @@
                                 </StackPanel>
                             </StackPanel>
                         </Border>
+
+                        <!-- Collapsible Live Store Page Preview (WebView2) -->
+                        <StackPanel Margin="0,12,0,0"
+                                    Visibility="{Binding ShowStorePagePreview, Converter={StaticResource BoolToVis}}">
+                            <Border CornerRadius="6"
+                                    Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                                    BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                                    BorderThickness="1">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+
+                                    <Button Grid.Column="0"
+                                            Command="{Binding ToggleStorePagePreviewCommand}"
+                                            HorizontalAlignment="Stretch"
+                                            HorizontalContentAlignment="Stretch"
+                                            Background="Transparent"
+                                            BorderThickness="0"
+                                            Padding="10,7,8,7"
+                                            Cursor="Hand"
+                                            ToolTip="Expand or collapse live store page preview (auto-unloads when idle)">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <ui:SymbolIcon Grid.Column="0"
+                                                           Symbol="Globe24"
+                                                           FontSize="13.5"
+                                                           Foreground="{DynamicResource AppAccentBrush}"
+                                                           Margin="0,0,7,0"
+                                                           VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="1"
+                                                       Text="Store Page Preview"
+                                                       FontSize="12"
+                                                       FontWeight="SemiBold"
+                                                       VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="2"
+                                                       Text="{Binding SelectedItem.ShopId}"
+                                                       FontSize="11"
+                                                       Opacity="0.6"
+                                                       Margin="8,0,6,0"
+                                                       TextTrimming="CharacterEllipsis"
+                                                       VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="3"
+                                                       FontSize="10.5"
+                                                       Opacity="0.65"
+                                                       VerticalAlignment="Center">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Setter Property="Text" Value="▸" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsStorePagePreviewExpanded}" Value="True">
+                                                                <Setter Property="Text" Value="▾" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                        </Grid>
+                                    </Button>
+
+                                    <Button Grid.Column="1"
+                                            Click="StorePreviewReload_Click"
+                                            Visibility="{Binding IsStorePagePreviewExpanded, Converter={StaticResource BoolToVis}}"
+                                            ToolTip="Reload store page"
+                                            Background="Transparent"
+                                            BorderThickness="0"
+                                            Padding="7,5"
+                                            Margin="0,0,2,0"
+                                            VerticalAlignment="Center"
+                                            Cursor="Hand">
+                                        <ui:SymbolIcon Symbol="ArrowClockwise24" FontSize="12.5" Opacity="0.7" />
+                                    </Button>
+
+                                    <Button Grid.Column="2"
+                                            Command="{Binding OpenSelectedInBrowserCommand}"
+                                            ToolTip="Open in default browser"
+                                            Background="Transparent"
+                                            BorderThickness="0"
+                                            Padding="6,5,9,5"
+                                            VerticalAlignment="Center"
+                                            Cursor="Hand">
+                                        <ui:SymbolIcon Symbol="Open24" FontSize="12.5" Opacity="0.7" />
+                                    </Button>
+                                </Grid>
+                            </Border>
+
+                            <Border Margin="0,6,0,0"
+                                    CornerRadius="8"
+                                    Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                                    BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                                    BorderThickness="1"
+                                    ClipToBounds="True"
+                                    Visibility="{Binding IsStorePagePreviewExpanded, Converter={StaticResource BoolToVis}}">
+                                <Grid>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="10" />
+                                    </Grid.RowDefinitions>
+
+                                    <Grid Grid.Row="0" Height="{Binding StorePagePreviewHeight}">
+                                        <Border x:Name="StorePreviewHostBorder"
+                                                Background="{DynamicResource ApplicationBackgroundBrush}" />
+
+                                        <StackPanel HorizontalAlignment="Center"
+                                                    VerticalAlignment="Center"
+                                                    IsHitTestVisible="False"
+                                                    Margin="24">
+                                            <ui:ProgressRing Width="20"
+                                                             Height="20"
+                                                             IsIndeterminate="True"
+                                                             HorizontalAlignment="Center"
+                                                             Margin="0,0,0,8"
+                                                             Visibility="{Binding IsStorePagePreviewLoading, Converter={StaticResource BoolToVis}}" />
+                                            <TextBlock Text="{Binding StorePagePreviewStatusText}"
+                                                       FontSize="12"
+                                                       Opacity="0.7"
+                                                       TextWrapping="Wrap"
+                                                       TextAlignment="Center"
+                                                       Visibility="{Binding StorePagePreviewStatusText, Converter={StaticResource BoolToVis}}" />
+                                        </StackPanel>
+                                    </Grid>
+
+                                    <Border Grid.Row="1"
+                                            Cursor="SizeNS"
+                                            Background="Transparent"
+                                            ToolTip="Drag to resize preview (double-click to reset)"
+                                            MouseLeftButtonDown="StorePreviewResizeGrip_MouseLeftButtonDown"
+                                            MouseMove="StorePreviewResizeGrip_MouseMove"
+                                            MouseLeftButtonUp="StorePreviewResizeGrip_MouseLeftButtonUp">
+                                        <Border Width="36"
+                                                Height="3"
+                                                CornerRadius="2"
+                                                Background="{DynamicResource ControlStrokeColorDefaultBrush}"
+                                                Opacity="0.7"
+                                                HorizontalAlignment="Center"
+                                                VerticalAlignment="Center" />
+                                    </Border>
+                                </Grid>
+                            </Border>
+                        </StackPanel>
                     </StackPanel>
                 </StackPanel>
             </ScrollViewer>
@@ -2950,7 +3097,15 @@
                         <CheckBox Content="Stats &amp; deal verdict strip" IsChecked="{Binding ShowPriceStatsStrip, Mode=TwoWay}" FontSize="12" Margin="0,0,0,4" />
                         <CheckBox Content="Target alert &amp; hint bar" IsChecked="{Binding ShowTargetAlertBar, Mode=TwoWay}" FontSize="12" Margin="0,0,0,4" />
                         <CheckBox Content="Store color legend" IsChecked="{Binding ShowGraphLegend, Mode=TwoWay}" FontSize="12" Margin="0,0,0,4" />
-                        <CheckBox Content="Daily history log &amp; CSV" IsChecked="{Binding ShowDailyHistoryLog, Mode=TwoWay}" FontSize="12" Margin="0,0,0,2" />
+                        <CheckBox Content="Daily history log &amp; CSV" IsChecked="{Binding ShowDailyHistoryLog, Mode=TwoWay}" FontSize="12" Margin="0,0,0,10" />
+
+                        <!-- Store Page Preview -->
+                        <TextBlock Text="STORE PAGE" FontSize="10.5" FontWeight="SemiBold" Opacity="0.55" Margin="0,0,0,4" />
+                        <CheckBox Content="Live store page preview"
+                                  IsChecked="{Binding ShowStorePagePreview, Mode=TwoWay}"
+                                  ToolTip="When unchecked, the Store Page Preview bar is hidden and no embedded browser is ever loaded."
+                                  FontSize="12"
+                                  Margin="0,0,0,2" />
                     </StackPanel>
                 </ScrollViewer>
             </Border>

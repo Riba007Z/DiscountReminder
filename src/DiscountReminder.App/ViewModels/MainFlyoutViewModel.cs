@@ -158,6 +158,7 @@ public sealed partial class MainFlyoutViewModel : ObservableObject, IDisposable
     private ProductCategory _selectedCategory = ProductCategory.All;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsAnyOverlayOpen))]
     private bool _isOtherOptionsOpen;
 
     [ObservableProperty]
@@ -212,12 +213,15 @@ public sealed partial class MainFlyoutViewModel : ObservableObject, IDisposable
     private int _unreadCount;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsAnyOverlayOpen))]
     private bool _isNotificationsOpen;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsAnyOverlayOpen))]
     private bool _isSettingsOpen;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsAnyOverlayOpen))]
     private bool _isCustomizeViewOpen;
 
     private bool _suppressLayoutPersist;
@@ -234,6 +238,21 @@ public sealed partial class MainFlyoutViewModel : ObservableObject, IDisposable
     [ObservableProperty] private bool _showDailyHistoryLog = true;
     [ObservableProperty] private bool _showSidebarItemQuickActions = true;
     [ObservableProperty] private bool _showPriceGraph = true;
+    [ObservableProperty] private bool _showStorePagePreview = true;
+    [ObservableProperty] private bool _isStorePagePreviewExpanded;
+    [ObservableProperty] private double _storePagePreviewHeight = 420;
+    [ObservableProperty] private bool _isStorePagePreviewLoading;
+    [ObservableProperty] private string _storePagePreviewStatusText = string.Empty;
+
+    public bool IsAnyOverlayOpen =>
+        IsSettingsOpen
+        || IsCustomizeViewOpen
+        || IsNotificationsOpen
+        || IsOtherOptionsOpen
+        || IsSortMenuOpen
+        || IsSearchSortMenuOpen
+        || IsItemGroupsPopoverOpen
+        || IsUndoBannerVisible;
 
     private static readonly SolidColorBrush DarkGraphBrush = CreateFrozenBrush(0x16, 0x19, 0x22);
     private static readonly SolidColorBrush LightGraphBrush = CreateFrozenBrush(0xFF, 0xFF, 0xFF);
@@ -441,7 +460,9 @@ public sealed partial class MainFlyoutViewModel : ObservableObject, IDisposable
             clampedSidebar,
             CurrentViewLayout,
             SelectedAccentPalette,
-            SearchVerifiedStoresOnly);
+            SearchVerifiedStoresOnly,
+            IsStorePagePreviewExpanded,
+            Math.Clamp((int)Math.Round(StorePagePreviewHeight), 220, 760));
 
         await _repo.SaveSettingsAsync(updated);
         if (reschedule)
@@ -469,7 +490,8 @@ public sealed partial class MainFlyoutViewModel : ObservableObject, IDisposable
         ShowDailyHistoryLog,
         ShowSidebarItemQuickActions,
         ShowPriceGraph,
-        SelectedGraphTheme);
+        SelectedGraphTheme,
+        ShowStorePagePreview);
 
     partial void OnShowSidebarFilterBarChanged(bool value) => OnViewLayoutToggleChanged();
     partial void OnShowSidebarPriorityBarsChanged(bool value) => OnViewLayoutToggleChanged();
@@ -483,6 +505,21 @@ public sealed partial class MainFlyoutViewModel : ObservableObject, IDisposable
     partial void OnShowDailyHistoryLogChanged(bool value) => OnViewLayoutToggleChanged();
     partial void OnShowSidebarItemQuickActionsChanged(bool value) => OnViewLayoutToggleChanged();
     partial void OnShowPriceGraphChanged(bool value) => OnViewLayoutToggleChanged();
+    partial void OnShowStorePagePreviewChanged(bool value) => OnViewLayoutToggleChanged();
+
+    [RelayCommand]
+    private void ToggleStorePagePreview()
+    {
+        IsStorePagePreviewExpanded = !IsStorePagePreviewExpanded;
+        _ = SaveStorePagePreviewStateAsync();
+    }
+
+    public Task SaveStorePagePreviewStateAsync()
+    {
+        var clampedHeight = Math.Clamp((int)Math.Round(StorePagePreviewHeight), 220, 760);
+        StorePagePreviewHeight = clampedHeight;
+        return _repo.SaveStorePagePreviewStateAsync(IsStorePagePreviewExpanded, clampedHeight);
+    }
 
     [RelayCommand]
     private void SelectGraphTheme(string? theme)
@@ -530,6 +567,7 @@ public sealed partial class MainFlyoutViewModel : ObservableObject, IDisposable
             ShowSidebarItemQuickActions = layout.ShowSidebarItemQuickActions;
             ShowPriceGraph = layout.ShowPriceGraph;
             SelectedGraphTheme = layout.GraphTheme is "Dark" or "Light" ? layout.GraphTheme : "System";
+            ShowStorePagePreview = layout.ShowStorePagePreview;
         }
         finally
         {
@@ -671,6 +709,7 @@ public sealed partial class MainFlyoutViewModel : ObservableObject, IDisposable
     private WishlistSortOption _selectedSortOption = WishlistSortOption.RecentlyAdded;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsAnyOverlayOpen))]
     private bool _isSortMenuOpen;
 
     [ObservableProperty]
@@ -692,12 +731,14 @@ public sealed partial class MainFlyoutViewModel : ObservableObject, IDisposable
     private string _newGroupName = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsAnyOverlayOpen))]
     private bool _isItemGroupsPopoverOpen;
 
     [ObservableProperty]
     private SearchSortOption _selectedSearchSortOption = SearchSortOption.Relevance;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsAnyOverlayOpen))]
     private bool _isSearchSortMenuOpen;
 
     [ObservableProperty]
@@ -713,6 +754,7 @@ public sealed partial class MainFlyoutViewModel : ObservableObject, IDisposable
     private string? _undoBannerText;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsAnyOverlayOpen))]
     private bool _isUndoBannerVisible;
 
     public string ActiveSortLabel => AvailableSortOptions
@@ -1300,6 +1342,8 @@ public sealed partial class MainFlyoutViewModel : ObservableObject, IDisposable
                 SelectedUiScaleLevel = Math.Clamp(settings.UiScaleLevel, 1, 5);
                 ChartHeight = Math.Clamp(settings.ChartHeight, 140, 680);
                 SidebarWidth = Math.Clamp(settings.SidebarWidth, 190, 460);
+                IsStorePagePreviewExpanded = settings.StorePagePreviewExpanded;
+                StorePagePreviewHeight = Math.Clamp(settings.StorePagePreviewHeight, 220, 760);
                 SidebarWidthLoaded?.Invoke(SidebarWidth);
                 ApplyViewLayoutState(settings.EffectiveViewLayout, persist: false);
                 SelectedRegion = settings.RegionCode;
@@ -2784,7 +2828,7 @@ public sealed partial class MainFlyoutViewModel : ObservableObject, IDisposable
         SelectedWidgetHeight = clampedH;
         SelectedUiScaleLevel = clampedScale;
 
-        var updated = new AppSettings(SelectedIntervalHours, SelectedTheme, HistoricalLowOnly, SelectedRegion, ManualBrowserCapture, SelectedMaxResults, SelectedSortOption, SelectedMinDropPercent, clampedW, clampedH, PermanentFullScreen, SelectedDisplayCurrency, clampedScale, clampedChart, clampedSidebar, CurrentViewLayout, SelectedAccentPalette);
+        var updated = new AppSettings(SelectedIntervalHours, SelectedTheme, HistoricalLowOnly, SelectedRegion, ManualBrowserCapture, SelectedMaxResults, SelectedSortOption, SelectedMinDropPercent, clampedW, clampedH, PermanentFullScreen, SelectedDisplayCurrency, clampedScale, clampedChart, clampedSidebar, CurrentViewLayout, SelectedAccentPalette, SearchVerifiedStoresOnly, IsStorePagePreviewExpanded, Math.Clamp((int)Math.Round(StorePagePreviewHeight), 220, 760));
         await _repo.SaveSettingsAsync(updated);
         RebuildSidebarCollections();
         _startupService.SetEnabled(StartWithWindows);

@@ -37,9 +37,11 @@ public sealed record AppSettings(
     int SidebarWidth = 240,
     ViewLayoutPreferences? ViewLayout = null,
     AccentPalette AccentPalette = AccentPalette.EmeraldTeal,
-    bool SearchVerifiedStoresOnly = false)
+    bool SearchVerifiedStoresOnly = false,
+    bool StorePagePreviewExpanded = false,
+    int StorePagePreviewHeight = 420)
 {
     public ViewLayoutPreferences EffectiveViewLayout => ViewLayout ?? ViewLayoutPreferences.Standard;
 
-    public static AppSettings Default => new(24, AppThemePreference.System, false, "Auto", false, 5, WishlistSortOption.RecentlyAdded, 0, 820, 560, false, "EUR", 3, 210, 240, ViewLayoutPreferences.Standard, AccentPalette.EmeraldTeal, false);
+    public static AppSettings Default => new(24, AppThemePreference.System, false, "Auto", false, 5, WishlistSortOption.RecentlyAdded, 0, 820, 560, false, "EUR", 3, 210, 240, ViewLayoutPreferences.Standard, AccentPalette.EmeraldTeal, false, false, 420);
 }

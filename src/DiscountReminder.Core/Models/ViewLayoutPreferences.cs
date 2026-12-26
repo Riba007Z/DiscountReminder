@@ -15,7 +15,8 @@ public sealed record ViewLayoutPreferences(
     bool ShowDailyHistoryLog = true,
     bool ShowSidebarItemQuickActions = false,
     bool ShowPriceGraph = true,
-    string GraphTheme = "System")
+    string GraphTheme = "System",
+    bool ShowStorePagePreview = true)
 {
     public static ViewLayoutPreferences Minimal => new(
         ShowSidebarFilterBar: false,
@@ -30,7 +31,8 @@ public sealed record ViewLayoutPreferences(
         ShowDailyHistoryLog: false,
         ShowSidebarItemQuickActions: false,
         ShowPriceGraph: true,
-        GraphTheme: "System");
+        GraphTheme: "System",
+        ShowStorePagePreview: false);
 
     public static ViewLayoutPreferences Standard => new(
         ShowSidebarFilterBar: true,
@@ -45,7 +47,8 @@ public sealed record ViewLayoutPreferences(
         ShowDailyHistoryLog: false,
         ShowSidebarItemQuickActions: false,
         ShowPriceGraph: true,
-        GraphTheme: "System");
+        GraphTheme: "System",
+        ShowStorePagePreview: true);
 
     public static ViewLayoutPreferences Advanced => new(
         ShowSidebarFilterBar: true,
@@ -60,7 +63,8 @@ public sealed record ViewLayoutPreferences(
         ShowDailyHistoryLog: true,
         ShowSidebarItemQuickActions: true,
         ShowPriceGraph: true,
-        GraphTheme: "System");
+        GraphTheme: "System",
+        ShowStorePagePreview: true);
 
     public string ActiveTierName
     {
