@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://riba007z.github.io/WishPal/sitemap.xml
