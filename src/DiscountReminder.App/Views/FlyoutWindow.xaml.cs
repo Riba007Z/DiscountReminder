@@ -48,6 +48,7 @@ public partial class FlyoutWindow : FluentWindow
 
         _storePreviewController = new StorePagePreviewController(
             StorePreviewHostBorder,
+            StorePreviewFullscreenHostBorder,
             (isLoading, statusText) =>
             {
                 _viewModel.IsStorePagePreviewLoading = isLoading;
@@ -86,12 +87,24 @@ public partial class FlyoutWindow : FluentWindow
         _viewModel.PropertyChanged += OnViewModelPropertyChangedForPreview;
     }
 
+    private bool _storePreviewWindowWidthChanged;
+
     private void OnViewModelPropertyChangedForPreview(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName is nameof(MainFlyoutViewModel.StorePagePreviewAspectRatio)
+            or nameof(MainFlyoutViewModel.StorePagePreviewHeight))
+        {
+            UpdateStorePreviewViewportWidth();
+        }
+
         if (e.PropertyName is nameof(MainFlyoutViewModel.SelectedItem)
             or nameof(MainFlyoutViewModel.ShowStorePagePreview)
             or nameof(MainFlyoutViewModel.IsStorePagePreviewExpanded)
-            or nameof(MainFlyoutViewModel.IsAnyOverlayOpen))
+            or nameof(MainFlyoutViewModel.IsStorePagePreviewFullscreen)
+            or nameof(MainFlyoutViewModel.IsAnyOverlayOpen)
+            or nameof(MainFlyoutViewModel.StorePagePreviewZoomPercent)
+            or nameof(MainFlyoutViewModel.StorePagePreviewIdleMinutes)
+            or nameof(MainFlyoutViewModel.StorePagePreviewMuted))
         {
             SyncStorePagePreview();
         }
@@ -99,13 +112,51 @@ public partial class FlyoutWindow : FluentWindow
 
     private void SyncStorePagePreview()
     {
+        UpdateStorePreviewViewportWidth();
         _storePreviewController.SyncState(
             featureEnabled: _viewModel.ShowStorePagePreview,
             isExpanded: _viewModel.IsStorePagePreviewExpanded,
+            isFullscreen: _viewModel.IsStorePagePreviewFullscreen,
             windowVisible: IsVisible && WindowState != WindowState.Minimized,
             windowActive: IsActive,
             overlayOpen: _viewModel.IsAnyOverlayOpen,
-            itemUrl: _viewModel.SelectedItem?.Url);
+            itemUrl: _viewModel.SelectedItem?.Url,
+            zoomPercent: _viewModel.StorePagePreviewZoomPercent,
+            idleMinutes: _viewModel.StorePagePreviewIdleMinutes,
+            isMuted: _viewModel.StorePagePreviewMuted);
+    }
+
+    private double? GetPreviewAspectRatioValue() => _viewModel.StorePagePreviewAspectRatio switch
+    {
+        "16:10" => 1.6,
+        "16:9" => 16.0 / 9.0,
+        "4:3" => 4.0 / 3.0,
+        _ => null
+    };
+
+    private void UpdateStorePreviewViewportWidth()
+    {
+        var ratio = GetPreviewAspectRatioValue();
+        if (ratio is null)
+        {
+            StorePreviewHostBorder.HorizontalAlignment = System.Windows.HorizontalAlignment.Stretch;
+            StorePreviewHostBorder.Width = double.NaN;
+            return;
+        }
+
+        var desiredWidth = Math.Round(_viewModel.StorePagePreviewHeight * ratio.Value);
+        var available = StorePreviewViewportSlot.ActualWidth;
+        var clamped = available > 0
+            ? Math.Clamp(desiredWidth, Math.Min(260, available), available)
+            : Math.Max(260, desiredWidth);
+
+        StorePreviewHostBorder.HorizontalAlignment = System.Windows.HorizontalAlignment.Center;
+        StorePreviewHostBorder.Width = clamped;
+    }
+
+    private void StorePreviewViewportSlot_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        UpdateStorePreviewViewportWidth();
     }
 
     public void DisposePreviewResources()
@@ -342,7 +393,14 @@ public partial class FlyoutWindow : FluentWindow
 
             if (!_viewModel.CloseOpenPopups())
             {
-                Hide();
+                if (_viewModel.IsStorePagePreviewFullscreen)
+                {
+                    _viewModel.IsStorePagePreviewFullscreen = false;
+                }
+                else
+                {
+                    Hide();
+                }
             }
 
             e.Handled = true;
@@ -1047,17 +1105,29 @@ public partial class FlyoutWindow : FluentWindow
         _storePreviewController.Reload();
     }
 
+    private void StorePreviewBack_Click(object sender, RoutedEventArgs e)
+    {
+        _storePreviewController.GoBack();
+    }
+
+    private void StorePreviewForward_Click(object sender, RoutedEventArgs e)
+    {
+        _storePreviewController.GoForward();
+    }
+
     private void StorePreviewResizeGrip_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
         if (e.ClickCount == 2)
         {
             _viewModel.StorePagePreviewHeight = 420;
+            UpdateStorePreviewViewportWidth();
             _ = _viewModel.SaveStorePagePreviewStateAsync();
             e.Handled = true;
             return;
         }
 
         _isResizingStorePreview = true;
+        _storePreviewWindowWidthChanged = false;
         _storePreviewResizeStartY = e.GetPosition(RootLayoutGrid).Y;
         _storePreviewResizeStartHeight = _viewModel.StorePagePreviewHeight;
         (sender as UIElement)?.CaptureMouse();
@@ -1074,6 +1144,40 @@ public partial class FlyoutWindow : FluentWindow
         var currentY = e.GetPosition(RootLayoutGrid).Y;
         var deltaY = currentY - _storePreviewResizeStartY;
         _viewModel.StorePagePreviewHeight = Math.Clamp(_storePreviewResizeStartHeight + deltaY, 220, 760);
+
+        var ratio = GetPreviewAspectRatioValue();
+        if (ratio.HasValue && WindowState == WindowState.Normal)
+        {
+            var desiredPreviewWidth = Math.Round(_viewModel.StorePagePreviewHeight * ratio.Value);
+            var sidebarW = SidebarColumn.ActualWidth > 0 ? SidebarColumn.ActualWidth : _viewModel.SidebarWidth;
+            var neededWindowWidth = Math.Round(sidebarW + desiredPreviewWidth + 56);
+            var workArea = FlyoutPositioner.GetActiveWorkAreaDips();
+            var maxW = Math.Max(680, Math.Min(1800, workArea.Width - 24));
+
+            if (neededWindowWidth > ActualWidth)
+            {
+                var targetW = Math.Min(neededWindowWidth, maxW);
+                if (targetW > ActualWidth + 1)
+                {
+                    _suppressResizeSave = true;
+                    try
+                    {
+                        Width = targetW;
+                        _storePreviewWindowWidthChanged = true;
+                        if (!_viewModel.IsExpandedAppMode)
+                        {
+                            FlyoutPositioner.PositionAboveTaskbar(this);
+                        }
+                    }
+                    finally
+                    {
+                        _suppressResizeSave = false;
+                    }
+                }
+            }
+        }
+
+        UpdateStorePreviewViewportWidth();
         e.Handled = true;
     }
 
@@ -1087,6 +1191,12 @@ public partial class FlyoutWindow : FluentWindow
         _isResizingStorePreview = false;
         (sender as UIElement)?.ReleaseMouseCapture();
         _ = _viewModel.SaveStorePagePreviewStateAsync();
+        if (_storePreviewWindowWidthChanged && WindowState == WindowState.Normal && ActualWidth >= 680 && ActualHeight >= 460)
+        {
+            _storePreviewWindowWidthChanged = false;
+            _ = _viewModel.SaveMouseResizedDimensionsAsync((int)Math.Round(ActualWidth), (int)Math.Round(ActualHeight));
+        }
+
         e.Handled = true;
     }
 

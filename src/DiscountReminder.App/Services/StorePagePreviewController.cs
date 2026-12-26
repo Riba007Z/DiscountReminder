@@ -11,21 +11,18 @@ namespace DiscountReminder.App.Services;
 
 /// <summary>
 /// Manages a single lazy, shared WebView2 instance for the collapsible Store Page Preview.
-/// Stages:
-///   1. Disabled in Customize View -> never initializes (0 RAM, 0 CPU, 0 network).
-///   2. Collapsed / hidden / blurred -> hides Win32 surface, suspends renderer CPU, starts 2-min idle timer.
-///   3. Idle timeout reached -> navigates to about:blank and disposes control (0 MB RAM).
-///   4. Menu/dialog overlay open -> hides Win32 surface so WPF popups render cleanly above it.
+/// Supports instant inline &lt;-&gt; fullscreen reparenting without reloading, live zoom/mute/idle options,
+/// CPU suspend on collapse/hide, full disposal after idle timeout, and WPF airspace protection.
 /// </summary>
 public sealed class StorePagePreviewController : IDisposable
 {
     private static readonly TimeSpan LoadDebounceInterval = TimeSpan.FromMilliseconds(250);
-    private static readonly TimeSpan IdleUnloadInterval = TimeSpan.FromMinutes(2);
 
     private static Task<CoreWebView2Environment>? _sharedEnvTask;
     private static readonly object EnvLock = new();
 
-    private readonly Border _hostBorder;
+    private readonly Border _inlineHostBorder;
+    private readonly Border _fullscreenHostBorder;
     private readonly Action<bool, string> _onStatusChanged;
     private readonly DispatcherTimer _loadDebounceTimer;
     private readonly DispatcherTimer _idleUnloadTimer;
@@ -38,30 +35,42 @@ public sealed class StorePagePreviewController : IDisposable
 
     private bool _featureEnabled;
     private bool _isExpanded;
+    private bool _isFullscreen;
     private bool _windowVisible;
     private bool _windowActive;
     private bool _overlayOpen;
     private string? _desiredUrl;
+    private int _zoomPercent = 100;
+    private int _idleMinutes = 2;
+    private bool _isMuted = true;
 
-    public StorePagePreviewController(Border hostBorder, Action<bool, string> onStatusChanged)
+    public StorePagePreviewController(
+        Border inlineHostBorder,
+        Border fullscreenHostBorder,
+        Action<bool, string> onStatusChanged)
     {
-        _hostBorder = hostBorder;
+        _inlineHostBorder = inlineHostBorder;
+        _fullscreenHostBorder = fullscreenHostBorder;
         _onStatusChanged = onStatusChanged;
 
         _loadDebounceTimer = new DispatcherTimer { Interval = LoadDebounceInterval };
         _loadDebounceTimer.Tick += OnLoadDebounceTick;
 
-        _idleUnloadTimer = new DispatcherTimer { Interval = IdleUnloadInterval };
+        _idleUnloadTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(2) };
         _idleUnloadTimer.Tick += OnIdleUnloadTick;
     }
 
     public void SyncState(
         bool featureEnabled,
         bool isExpanded,
+        bool isFullscreen,
         bool windowVisible,
         bool windowActive,
         bool overlayOpen,
-        string? itemUrl)
+        string? itemUrl,
+        int zoomPercent,
+        int idleMinutes,
+        bool isMuted)
     {
         if (_isDisposed)
         {
@@ -70,10 +79,34 @@ public sealed class StorePagePreviewController : IDisposable
 
         _featureEnabled = featureEnabled;
         _isExpanded = isExpanded;
+        _isFullscreen = isFullscreen;
         _windowVisible = windowVisible;
         _windowActive = windowActive;
         _overlayOpen = overlayOpen;
         _desiredUrl = itemUrl;
+        _zoomPercent = Math.Clamp(zoomPercent, 50, 150);
+        _idleMinutes = Math.Clamp(idleMinutes, 0, 60);
+        _isMuted = isMuted;
+
+        // Update live WebView2 options immediately if loaded.
+        if (_webView is not null)
+        {
+            ApplyLiveOptions(_webView);
+        }
+
+        // Update idle timeout interval dynamically.
+        if (_idleMinutes == 0)
+        {
+            _idleUnloadTimer.Stop();
+        }
+        else
+        {
+            var desiredInterval = TimeSpan.FromMinutes(_idleMinutes);
+            if (_idleUnloadTimer.Interval != desiredInterval)
+            {
+                _idleUnloadTimer.Interval = desiredInterval;
+            }
+        }
 
         // 1. Feature completely disabled in Customize View -> unload everything immediately.
         if (!featureEnabled)
@@ -83,8 +116,10 @@ public sealed class StorePagePreviewController : IDisposable
             return;
         }
 
-        // 2. Collapsed or window hidden/minimized -> hide, suspend CPU, start 2-min idle unload.
-        if (!isExpanded || !windowVisible)
+        var effectivelyExpanded = isExpanded || isFullscreen;
+
+        // 2. Collapsed or window hidden/minimized -> hide, suspend CPU, start idle unload timer (if enabled).
+        if (!effectivelyExpanded || !windowVisible)
         {
             _loadDebounceTimer.Stop();
             _pendingUrl = null;
@@ -92,14 +127,17 @@ public sealed class StorePagePreviewController : IDisposable
             {
                 _webView.Visibility = Visibility.Collapsed;
                 _ = TrySuspendWebViewAsync(_webView);
-                if (!_idleUnloadTimer.IsEnabled)
-                {
-                    _idleUnloadTimer.Start();
-                }
+                StartIdleTimerIfConfigured();
             }
 
             _onStatusChanged(false, string.Empty);
             return;
+        }
+
+        // Reparent live WebView2 between inline and fullscreen hosts with zero reload.
+        if (_webView is not null)
+        {
+            AttachToHost(_webView, isFullscreen ? _fullscreenHostBorder : _inlineHostBorder);
         }
 
         // 3. WPF airspace protection while any popup/overlay/dialog is open.
@@ -109,9 +147,9 @@ public sealed class StorePagePreviewController : IDisposable
             if (_webView is not null)
             {
                 _webView.Visibility = Visibility.Collapsed;
-                if (!windowActive && !_idleUnloadTimer.IsEnabled)
+                if (!windowActive)
                 {
-                    _idleUnloadTimer.Start();
+                    StartIdleTimerIfConfigured();
                 }
             }
 
@@ -119,16 +157,12 @@ public sealed class StorePagePreviewController : IDisposable
             return;
         }
 
-        // 4. Expanded & visible & no overlay.
+        // 4. Expanded (inline or fullscreen) & visible & no overlay.
         if (!windowActive)
         {
-            // Keep currently loaded page visible for side-by-side comparison while counting down idle unload.
             if (_webView is not null)
             {
-                if (!_idleUnloadTimer.IsEnabled)
-                {
-                    _idleUnloadTimer.Start();
-                }
+                StartIdleTimerIfConfigured();
 
                 if (string.Equals(_loadedUrl, itemUrl, StringComparison.OrdinalIgnoreCase))
                 {
@@ -154,7 +188,7 @@ public sealed class StorePagePreviewController : IDisposable
             return;
         }
 
-        // Instant resume if same item URL is already loaded.
+        // Instant resume / reparent if same item URL is already loaded.
         if (_webView is not null && string.Equals(_loadedUrl, itemUrl, StringComparison.OrdinalIgnoreCase))
         {
             _webView.Visibility = Visibility.Visible;
@@ -170,7 +204,7 @@ public sealed class StorePagePreviewController : IDisposable
 
     public void Reload()
     {
-        if (_isDisposed || !_featureEnabled || !_isExpanded || !_windowVisible || _overlayOpen)
+        if (_isDisposed || !_featureEnabled || (!_isExpanded && !_isFullscreen) || !_windowVisible || _overlayOpen)
         {
             return;
         }
@@ -189,6 +223,36 @@ public sealed class StorePagePreviewController : IDisposable
         _ = LoadUrlAsync(_desiredUrl!, _generation);
     }
 
+    public void GoBack()
+    {
+        try
+        {
+            if (_webView?.CoreWebView2 is { CanGoBack: true } core)
+            {
+                core.GoBack();
+            }
+        }
+        catch
+        {
+            // Ignore navigation errors.
+        }
+    }
+
+    public void GoForward()
+    {
+        try
+        {
+            if (_webView?.CoreWebView2 is { CanGoForward: true } core)
+            {
+                core.GoForward();
+            }
+        }
+        catch
+        {
+            // Ignore navigation errors.
+        }
+    }
+
     public void Dispose()
     {
         if (_isDisposed)
@@ -200,10 +264,68 @@ public sealed class StorePagePreviewController : IDisposable
         HardUnload();
     }
 
+    private void StartIdleTimerIfConfigured()
+    {
+        if (_idleMinutes > 0 && !_idleUnloadTimer.IsEnabled)
+        {
+            _idleUnloadTimer.Interval = TimeSpan.FromMinutes(_idleMinutes);
+            _idleUnloadTimer.Start();
+        }
+    }
+
+    private void AttachToHost(WebView2 wv, Border targetHost)
+    {
+        if (ReferenceEquals(targetHost.Child, wv))
+        {
+            return;
+        }
+
+        // Must detach from the previous logical parent BEFORE attaching to the new host.
+        if (ReferenceEquals(_inlineHostBorder.Child, wv))
+        {
+            _inlineHostBorder.Child = null;
+        }
+
+        if (ReferenceEquals(_fullscreenHostBorder.Child, wv))
+        {
+            _fullscreenHostBorder.Child = null;
+        }
+
+        targetHost.Child = wv;
+    }
+
+    private void ApplyLiveOptions(WebView2 wv)
+    {
+        try
+        {
+            var targetZoom = _zoomPercent / 100.0;
+            if (Math.Abs(wv.ZoomFactor - targetZoom) > 0.005)
+            {
+                wv.ZoomFactor = targetZoom;
+            }
+        }
+        catch
+        {
+            // Ignore if CoreWebView2 isn't ready yet.
+        }
+
+        try
+        {
+            if (wv.CoreWebView2 is not null && wv.CoreWebView2.IsMuted != _isMuted)
+            {
+                wv.CoreWebView2.IsMuted = _isMuted;
+            }
+        }
+        catch
+        {
+            // Ignore mute update failures.
+        }
+    }
+
     private void OnLoadDebounceTick(object? sender, EventArgs e)
     {
         _loadDebounceTimer.Stop();
-        if (_isDisposed || !_featureEnabled || !_isExpanded || !_windowVisible || _overlayOpen)
+        if (_isDisposed || !_featureEnabled || (!_isExpanded && !_isFullscreen) || !_windowVisible || _overlayOpen)
         {
             return;
         }
@@ -220,19 +342,19 @@ public sealed class StorePagePreviewController : IDisposable
     private void OnIdleUnloadTick(object? sender, EventArgs e)
     {
         _idleUnloadTimer.Stop();
-        if (_isDisposed)
+        if (_isDisposed || _idleMinutes == 0)
         {
             return;
         }
 
         // Do not unload if the user is actively looking at the expanded preview in the foreground.
-        if (_featureEnabled && _isExpanded && _windowVisible && _windowActive && !_overlayOpen)
+        if (_featureEnabled && (_isExpanded || _isFullscreen) && _windowVisible && _windowActive && !_overlayOpen)
         {
             return;
         }
 
         HardUnload();
-        if (_featureEnabled && _isExpanded && _windowVisible && !_overlayOpen)
+        if (_featureEnabled && (_isExpanded || _isFullscreen) && _windowVisible && !_overlayOpen)
         {
             _onStatusChanged(false, "Paused to save memory — click WishPal or Reload to resume");
         }
@@ -250,20 +372,16 @@ public sealed class StorePagePreviewController : IDisposable
             {
                 var wv = new WebView2
                 {
-                    Visibility = (_overlayOpen || !_isExpanded || !_windowVisible)
+                    Visibility = (_overlayOpen || (!_isExpanded && !_isFullscreen) || !_windowVisible)
                         ? Visibility.Collapsed
                         : Visibility.Visible
                 };
-                _hostBorder.Child = wv;
+                AttachToHost(wv, _isFullscreen ? _fullscreenHostBorder : _inlineHostBorder);
 
                 var env = await GetSharedEnvironmentAsync();
                 if (_isDisposed || expectedGeneration != _generation)
                 {
-                    if (ReferenceEquals(_hostBorder.Child, wv))
-                    {
-                        _hostBorder.Child = null;
-                    }
-
+                    DetachFromHosts(wv);
                     TryDisposeWebView(wv);
                     return;
                 }
@@ -271,11 +389,7 @@ public sealed class StorePagePreviewController : IDisposable
                 await wv.EnsureCoreWebView2Async(env);
                 if (_isDisposed || expectedGeneration != _generation)
                 {
-                    if (ReferenceEquals(_hostBorder.Child, wv))
-                    {
-                        _hostBorder.Child = null;
-                    }
-
+                    DetachFromHosts(wv);
                     TryDisposeWebView(wv);
                     return;
                 }
@@ -289,7 +403,10 @@ public sealed class StorePagePreviewController : IDisposable
                 return;
             }
 
-            _webView.Visibility = (_overlayOpen || !_isExpanded || !_windowVisible)
+            AttachToHost(_webView, _isFullscreen ? _fullscreenHostBorder : _inlineHostBorder);
+            ApplyLiveOptions(_webView);
+
+            _webView.Visibility = (_overlayOpen || (!_isExpanded && !_isFullscreen) || !_windowVisible)
                 ? Visibility.Collapsed
                 : Visibility.Visible;
 
@@ -313,7 +430,16 @@ public sealed class StorePagePreviewController : IDisposable
         core.Settings.AreDevToolsEnabled = false;
         core.Settings.IsStatusBarEnabled = false;
         core.Settings.IsZoomControlEnabled = true;
-        core.IsMuted = true;
+        core.IsMuted = _isMuted;
+
+        try
+        {
+            wv.ZoomFactor = _zoomPercent / 100.0;
+        }
+        catch
+        {
+            // Ignore zoom init failure.
+        }
 
         core.NewWindowRequested += (_, args) =>
         {
@@ -369,12 +495,21 @@ public sealed class StorePagePreviewController : IDisposable
         {
             var wv = _webView;
             _webView = null;
-            if (ReferenceEquals(_hostBorder.Child, wv))
-            {
-                _hostBorder.Child = null;
-            }
-
+            DetachFromHosts(wv);
             TryDisposeWebView(wv);
+        }
+    }
+
+    private void DetachFromHosts(WebView2 wv)
+    {
+        if (ReferenceEquals(_inlineHostBorder.Child, wv))
+        {
+            _inlineHostBorder.Child = null;
+        }
+
+        if (ReferenceEquals(_fullscreenHostBorder.Child, wv))
+        {
+            _fullscreenHostBorder.Child = null;
         }
     }
 

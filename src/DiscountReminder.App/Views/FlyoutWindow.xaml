@@ -2468,6 +2468,8 @@
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
                                         <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
 
                                     <Button Grid.Column="0"
@@ -2528,14 +2530,38 @@
                                             ToolTip="Reload store page"
                                             Background="Transparent"
                                             BorderThickness="0"
-                                            Padding="7,5"
-                                            Margin="0,0,2,0"
+                                            Padding="6,5"
+                                            Margin="0,0,1,0"
                                             VerticalAlignment="Center"
                                             Cursor="Hand">
                                         <ui:SymbolIcon Symbol="ArrowClockwise24" FontSize="12.5" Opacity="0.7" />
                                     </Button>
 
                                     <Button Grid.Column="2"
+                                            Command="{Binding ToggleStorePagePreviewFullscreenCommand}"
+                                            ToolTip="Open store preview in fullscreen"
+                                            Background="Transparent"
+                                            BorderThickness="0"
+                                            Padding="6,5"
+                                            Margin="0,0,1,0"
+                                            VerticalAlignment="Center"
+                                            Cursor="Hand">
+                                        <ui:SymbolIcon Symbol="FullScreenMaximize24" FontSize="12.5" Opacity="0.7" />
+                                    </Button>
+
+                                    <Button Grid.Column="3"
+                                            Command="{Binding ToggleStorePreviewSettingsCommand}"
+                                            ToolTip="Store preview settings (aspect ratio, zoom, auto-unload)"
+                                            Background="Transparent"
+                                            BorderThickness="0"
+                                            Padding="6,5"
+                                            Margin="0,0,1,0"
+                                            VerticalAlignment="Center"
+                                            Cursor="Hand">
+                                        <ui:SymbolIcon Symbol="Settings24" FontSize="12.5" Opacity="0.7" />
+                                    </Button>
+
+                                    <Button Grid.Column="4"
                                             Command="{Binding OpenSelectedInBrowserCommand}"
                                             ToolTip="Open in default browser"
                                             Background="Transparent"
@@ -2561,8 +2587,15 @@
                                         <RowDefinition Height="10" />
                                     </Grid.RowDefinitions>
 
-                                    <Grid Grid.Row="0" Height="{Binding StorePagePreviewHeight}">
+                                    <Grid x:Name="StorePreviewViewportSlot"
+                                          Grid.Row="0"
+                                          Height="{Binding StorePagePreviewHeight}"
+                                          Background="{DynamicResource ApplicationBackgroundBrush}"
+                                          SizeChanged="StorePreviewViewportSlot_SizeChanged">
                                         <Border x:Name="StorePreviewHostBorder"
+                                                HorizontalAlignment="Center"
+                                                BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                                                BorderThickness="1,0"
                                                 Background="{DynamicResource ApplicationBackgroundBrush}" />
 
                                         <StackPanel HorizontalAlignment="Center"
@@ -2587,7 +2620,7 @@
                                     <Border Grid.Row="1"
                                             Cursor="SizeNS"
                                             Background="Transparent"
-                                            ToolTip="Drag to resize preview (double-click to reset)"
+                                            ToolTip="Drag to resize preview proportionally (double-click to reset)"
                                             MouseLeftButtonDown="StorePreviewResizeGrip_MouseLeftButtonDown"
                                             MouseMove="StorePreviewResizeGrip_MouseMove"
                                             MouseLeftButtonUp="StorePreviewResizeGrip_MouseLeftButtonUp">
@@ -2605,6 +2638,94 @@
                     </StackPanel>
                 </StackPanel>
             </ScrollViewer>
+
+            <!-- Fullscreen Store Page Preview Overlay (below popups so menus stay visible) -->
+            <Border Grid.Column="0"
+                    Grid.ColumnSpan="3"
+                    Visibility="{Binding IsStorePagePreviewFullscreen, Converter={StaticResource BoolToVis}}"
+                    Background="{DynamicResource ApplicationBackgroundBrush}">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <Border Grid.Row="0"
+                            Padding="10,7"
+                            Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                            BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                            BorderThickness="0,0,0,1">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+
+                            <Button Grid.Column="0" Click="StorePreviewBack_Click" ToolTip="Back" Background="Transparent" BorderThickness="0" Padding="6,4" Cursor="Hand">
+                                <ui:SymbolIcon Symbol="ArrowLeft24" FontSize="13.5" Opacity="0.8" />
+                            </Button>
+                            <Button Grid.Column="1" Click="StorePreviewForward_Click" ToolTip="Forward" Background="Transparent" BorderThickness="0" Padding="6,4" Cursor="Hand">
+                                <ui:SymbolIcon Symbol="ArrowRight24" FontSize="13.5" Opacity="0.8" />
+                            </Button>
+                            <Button Grid.Column="2" Click="StorePreviewReload_Click" ToolTip="Reload" Background="Transparent" BorderThickness="0" Padding="6,4" Margin="0,0,6,0" Cursor="Hand">
+                                <ui:SymbolIcon Symbol="ArrowClockwise24" FontSize="13.5" Opacity="0.8" />
+                            </Button>
+                            <ui:SymbolIcon Grid.Column="3" Symbol="Globe24" FontSize="14" Foreground="{DynamicResource AppAccentBrush}" Margin="2,0,7,0" VerticalAlignment="Center" />
+                            <StackPanel Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,10,0">
+                                <TextBlock Text="{Binding SelectedItem.Title}" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" MaxWidth="420" VerticalAlignment="Center" />
+                                <TextBlock Text="{Binding SelectedItem.ShopId}" FontSize="11" Opacity="0.6" Margin="8,0,0,0" VerticalAlignment="Center" />
+                            </StackPanel>
+
+                            <Button Grid.Column="5" Command="{Binding ToggleStorePreviewSettingsCommand}" ToolTip="Store preview settings" Background="Transparent" BorderThickness="0" Padding="6,4" Margin="0,0,2,0" Cursor="Hand">
+                                <ui:SymbolIcon Symbol="Settings24" FontSize="13.5" Opacity="0.8" />
+                            </Button>
+                            <Button Grid.Column="6" Command="{Binding OpenSelectedInBrowserCommand}" ToolTip="Open in default browser" Background="Transparent" BorderThickness="0" Padding="6,4" Margin="0,0,6,0" Cursor="Hand">
+                                <ui:SymbolIcon Symbol="Open24" FontSize="13.5" Opacity="0.8" />
+                            </Button>
+                            <ui:Button Grid.Column="7"
+                                       Command="{Binding ExitStorePagePreviewFullscreenCommand}"
+                                       Appearance="Secondary"
+                                       FontSize="11.5"
+                                       Padding="8,4"
+                                       ToolTip="Exit fullscreen (Esc)">
+                                <StackPanel Orientation="Horizontal">
+                                    <ui:SymbolIcon Symbol="FullScreenMinimize24" FontSize="12.5" Margin="0,0,5,0" />
+                                    <TextBlock Text="Exit" FontSize="11.5" />
+                                </StackPanel>
+                            </ui:Button>
+                        </Grid>
+                    </Border>
+
+                    <Grid Grid.Row="1">
+                        <Border x:Name="StorePreviewFullscreenHostBorder"
+                                Background="{DynamicResource ApplicationBackgroundBrush}" />
+
+                        <StackPanel HorizontalAlignment="Center"
+                                    VerticalAlignment="Center"
+                                    IsHitTestVisible="False"
+                                    Margin="24">
+                            <ui:ProgressRing Width="22"
+                                             Height="22"
+                                             IsIndeterminate="True"
+                                             HorizontalAlignment="Center"
+                                             Margin="0,0,0,8"
+                                             Visibility="{Binding IsStorePagePreviewLoading, Converter={StaticResource BoolToVis}}" />
+                            <TextBlock Text="{Binding StorePagePreviewStatusText}"
+                                       FontSize="12.5"
+                                       Opacity="0.7"
+                                       TextWrapping="Wrap"
+                                       TextAlignment="Center"
+                                       Visibility="{Binding StorePagePreviewStatusText, Converter={StaticResource BoolToVis}}" />
+                        </StackPanel>
+                    </Grid>
+                </Grid>
+            </Border>
 
             <!-- Other Shops (Top 5) Overlay -->
             <Border Grid.Column="0"
@@ -3518,6 +3639,231 @@
                         </Border>
                     </StackPanel>
                 </ScrollViewer>
+            </Border>
+
+            <!-- Store Preview Quick Settings Popover -->
+            <Border Grid.Column="0"
+                    Grid.ColumnSpan="3"
+                    Visibility="{Binding IsStorePreviewSettingsOpen, Converter={StaticResource BoolToVis}}"
+                    HorizontalAlignment="Right"
+                    VerticalAlignment="Bottom"
+                    Margin="0,0,18,48"
+                    Width="295"
+                    CornerRadius="12"
+                    Padding="14"
+                    Background="{DynamicResource ApplicationBackgroundBrush}"
+                    BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                    BorderThickness="1">
+                <Border.Effect>
+                    <DropShadowEffect BlurRadius="22" ShadowDepth="6" Opacity="0.45" />
+                </Border.Effect>
+                <StackPanel>
+                    <Grid Margin="0,0,0,10">
+                        <TextBlock Text="Store Page Preview" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        <ui:Button Command="{Binding CloseStorePreviewSettingsCommand}"
+                                   Appearance="Transparent"
+                                   Padding="4,2"
+                                   HorizontalAlignment="Right"
+                                   ToolTip="Close">
+                            <TextBlock Text="×" FontSize="13" Opacity="0.7" />
+                        </ui:Button>
+                    </Grid>
+
+                    <!-- Aspect Ratio -->
+                    <TextBlock Text="ASPECT RATIO" FontSize="10.5" FontWeight="SemiBold" Opacity="0.55" Margin="0,0,0,5" />
+                    <Grid Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <ui:Button Grid.Column="0" Content="16:10" Command="{Binding SelectStorePreviewAspectRatioCommand}" CommandParameter="16:10" FontSize="11" Padding="4,4" Margin="0,0,3,0" HorizontalAlignment="Stretch">
+                            <ui:Button.Style>
+                                <Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
+                                    <Setter Property="Appearance" Value="Secondary" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsPreviewRatio16x10}" Value="True">
+                                            <Setter Property="Appearance" Value="Primary" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </ui:Button.Style>
+                        </ui:Button>
+                        <ui:Button Grid.Column="1" Content="16:9" Command="{Binding SelectStorePreviewAspectRatioCommand}" CommandParameter="16:9" FontSize="11" Padding="4,4" Margin="2,0,2,0" HorizontalAlignment="Stretch">
+                            <ui:Button.Style>
+                                <Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
+                                    <Setter Property="Appearance" Value="Secondary" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsPreviewRatio16x9}" Value="True">
+                                            <Setter Property="Appearance" Value="Primary" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </ui:Button.Style>
+                        </ui:Button>
+                        <ui:Button Grid.Column="2" Content="4:3" Command="{Binding SelectStorePreviewAspectRatioCommand}" CommandParameter="4:3" FontSize="11" Padding="4,4" Margin="2,0,2,0" HorizontalAlignment="Stretch">
+                            <ui:Button.Style>
+                                <Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
+                                    <Setter Property="Appearance" Value="Secondary" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsPreviewRatio4x3}" Value="True">
+                                            <Setter Property="Appearance" Value="Primary" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </ui:Button.Style>
+                        </ui:Button>
+                        <ui:Button Grid.Column="3" Content="Full" Command="{Binding SelectStorePreviewAspectRatioCommand}" CommandParameter="Full" FontSize="11" Padding="4,4" Margin="3,0,0,0" HorizontalAlignment="Stretch">
+                            <ui:Button.Style>
+                                <Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
+                                    <Setter Property="Appearance" Value="Secondary" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsPreviewRatioFull}" Value="True">
+                                            <Setter Property="Appearance" Value="Primary" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </ui:Button.Style>
+                        </ui:Button>
+                    </Grid>
+
+                    <!-- Page Zoom -->
+                    <TextBlock Text="PAGE ZOOM" FontSize="10.5" FontWeight="SemiBold" Opacity="0.55" Margin="0,0,0,5" />
+                    <Grid Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <ui:Button Grid.Column="0" Content="75%" Command="{Binding SelectStorePreviewZoomCommand}" CommandParameter="75" FontSize="11" Padding="4,4" Margin="0,0,3,0" HorizontalAlignment="Stretch">
+                            <ui:Button.Style>
+                                <Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
+                                    <Setter Property="Appearance" Value="Secondary" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsPreviewZoom75}" Value="True">
+                                            <Setter Property="Appearance" Value="Primary" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </ui:Button.Style>
+                        </ui:Button>
+                        <ui:Button Grid.Column="1" Content="85%" Command="{Binding SelectStorePreviewZoomCommand}" CommandParameter="85" FontSize="11" Padding="4,4" Margin="2,0,2,0" HorizontalAlignment="Stretch">
+                            <ui:Button.Style>
+                                <Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
+                                    <Setter Property="Appearance" Value="Secondary" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsPreviewZoom85}" Value="True">
+                                            <Setter Property="Appearance" Value="Primary" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </ui:Button.Style>
+                        </ui:Button>
+                        <ui:Button Grid.Column="2" Content="100%" Command="{Binding SelectStorePreviewZoomCommand}" CommandParameter="100" FontSize="11" Padding="4,4" Margin="2,0,2,0" HorizontalAlignment="Stretch">
+                            <ui:Button.Style>
+                                <Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
+                                    <Setter Property="Appearance" Value="Secondary" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsPreviewZoom100}" Value="True">
+                                            <Setter Property="Appearance" Value="Primary" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </ui:Button.Style>
+                        </ui:Button>
+                        <ui:Button Grid.Column="3" Content="115%" Command="{Binding SelectStorePreviewZoomCommand}" CommandParameter="115" FontSize="11" Padding="4,4" Margin="3,0,0,0" HorizontalAlignment="Stretch">
+                            <ui:Button.Style>
+                                <Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
+                                    <Setter Property="Appearance" Value="Secondary" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsPreviewZoom115}" Value="True">
+                                            <Setter Property="Appearance" Value="Primary" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </ui:Button.Style>
+                        </ui:Button>
+                    </Grid>
+
+                    <!-- Auto-unload Idle Timeout -->
+                    <TextBlock Text="AUTO-UNLOAD WHEN IDLE" FontSize="10.5" FontWeight="SemiBold" Opacity="0.55" Margin="0,0,0,5" />
+                    <Grid Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <ui:Button Grid.Column="0" Content="1m" Command="{Binding SelectStorePreviewIdleMinutesCommand}" CommandParameter="1" FontSize="11" Padding="4,4" Margin="0,0,3,0" HorizontalAlignment="Stretch">
+                            <ui:Button.Style>
+                                <Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
+                                    <Setter Property="Appearance" Value="Secondary" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsPreviewIdle1m}" Value="True">
+                                            <Setter Property="Appearance" Value="Primary" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </ui:Button.Style>
+                        </ui:Button>
+                        <ui:Button Grid.Column="1" Content="2m" Command="{Binding SelectStorePreviewIdleMinutesCommand}" CommandParameter="2" FontSize="11" Padding="4,4" Margin="2,0,2,0" HorizontalAlignment="Stretch">
+                            <ui:Button.Style>
+                                <Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
+                                    <Setter Property="Appearance" Value="Secondary" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsPreviewIdle2m}" Value="True">
+                                            <Setter Property="Appearance" Value="Primary" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </ui:Button.Style>
+                        </ui:Button>
+                        <ui:Button Grid.Column="2" Content="5m" Command="{Binding SelectStorePreviewIdleMinutesCommand}" CommandParameter="5" FontSize="11" Padding="4,4" Margin="2,0,2,0" HorizontalAlignment="Stretch">
+                            <ui:Button.Style>
+                                <Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
+                                    <Setter Property="Appearance" Value="Secondary" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsPreviewIdle5m}" Value="True">
+                                            <Setter Property="Appearance" Value="Primary" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </ui:Button.Style>
+                        </ui:Button>
+                        <ui:Button Grid.Column="3" Content="Off" Command="{Binding SelectStorePreviewIdleMinutesCommand}" CommandParameter="0" FontSize="11" Padding="4,4" Margin="3,0,0,0" HorizontalAlignment="Stretch">
+                            <ui:Button.Style>
+                                <Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
+                                    <Setter Property="Appearance" Value="Secondary" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsPreviewIdleOff}" Value="True">
+                                            <Setter Property="Appearance" Value="Primary" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </ui:Button.Style>
+                        </ui:Button>
+                    </Grid>
+
+                    <CheckBox Content="Mute preview audio" IsChecked="{Binding StorePagePreviewMuted, Mode=TwoWay}" FontSize="12" Margin="0,0,0,10" />
+
+                    <Border BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}" BorderThickness="0,1,0,0" Padding="0,10,0,0">
+                        <StackPanel>
+                            <ui:Button Content="Hide Store Page Preview"
+                                       Command="{Binding HideStorePagePreviewFromSettingsCommand}"
+                                       Appearance="Secondary"
+                                       FontSize="11.5"
+                                       Padding="10,5"
+                                       HorizontalAlignment="Stretch" />
+                            <TextBlock Text="Re-enable anytime in Customize View"
+                                       FontSize="10.5"
+                                       Opacity="0.55"
+                                       HorizontalAlignment="Center"
+                                       Margin="0,5,0,0" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
             </Border>
 
             <!-- Floating Undo Toast Bar (Bottom Center) -->

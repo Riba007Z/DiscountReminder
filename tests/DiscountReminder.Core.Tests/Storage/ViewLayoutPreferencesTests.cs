@@ -81,6 +81,37 @@ public sealed class ViewLayoutPreferencesTests : IDisposable
         Assert.Equal(510, roundTrip.StorePagePreviewHeight);
     }
 
+    [Fact]
+    public async Task Repository_SaveStorePagePreviewOptions_PersistsAndClampsValues()
+    {
+        var defaults = await _repo.GetSettingsAsync();
+        Assert.Equal("16:10", defaults.StorePagePreviewAspectRatio);
+        Assert.Equal(100, defaults.StorePagePreviewZoomPercent);
+        Assert.Equal(2, defaults.StorePagePreviewIdleMinutes);
+        Assert.True(defaults.StorePagePreviewMuted);
+
+        await _repo.SaveStorePagePreviewOptionsAsync("invalid", zoomPercent: 250, idleMinutes: 120, muted: false);
+        var clampedHigh = await _repo.GetSettingsAsync();
+        Assert.Equal("16:10", clampedHigh.StorePagePreviewAspectRatio);
+        Assert.Equal(150, clampedHigh.StorePagePreviewZoomPercent);
+        Assert.Equal(60, clampedHigh.StorePagePreviewIdleMinutes);
+        Assert.False(clampedHigh.StorePagePreviewMuted);
+
+        await _repo.SaveStorePagePreviewOptionsAsync("16:9", zoomPercent: 20, idleMinutes: -5, muted: true);
+        var clampedLow = await _repo.GetSettingsAsync();
+        Assert.Equal("16:9", clampedLow.StorePagePreviewAspectRatio);
+        Assert.Equal(50, clampedLow.StorePagePreviewZoomPercent);
+        Assert.Equal(0, clampedLow.StorePagePreviewIdleMinutes);
+        Assert.True(clampedLow.StorePagePreviewMuted);
+
+        await _repo.SaveStorePagePreviewOptionsAsync("Full", zoomPercent: 85, idleMinutes: 5, muted: false);
+        var roundTrip = await _repo.GetSettingsAsync();
+        Assert.Equal("Full", roundTrip.StorePagePreviewAspectRatio);
+        Assert.Equal(85, roundTrip.StorePagePreviewZoomPercent);
+        Assert.Equal(5, roundTrip.StorePagePreviewIdleMinutes);
+        Assert.False(roundTrip.StorePagePreviewMuted);
+    }
+
     public void Dispose()
     {
         SqliteConnection.ClearAllPools();

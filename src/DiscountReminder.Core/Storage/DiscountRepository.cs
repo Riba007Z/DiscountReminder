@@ -409,8 +409,23 @@ public sealed class DiscountRepository
             && int.TryParse(spph, out var parsedSpph)
             ? Math.Clamp(parsedSpph, 220, 760)
             : 420;
+        var storePagePreviewAspectRatio = dict.TryGetValue("store_page_preview_aspect_ratio", out var sppar)
+            && sppar is "16:10" or "16:9" or "4:3" or "Full"
+            ? sppar
+            : "16:10";
+        var storePagePreviewZoomPercent = dict.TryGetValue("store_page_preview_zoom_percent", out var sppz)
+            && int.TryParse(sppz, out var parsedSppz)
+            ? Math.Clamp(parsedSppz, 50, 150)
+            : 100;
+        var storePagePreviewIdleMinutes = dict.TryGetValue("store_page_preview_idle_minutes", out var sppi)
+            && int.TryParse(sppi, out var parsedSppi)
+            ? Math.Clamp(parsedSppi, 0, 60)
+            : 2;
+        var storePagePreviewMuted = !dict.TryGetValue("store_page_preview_muted", out var sppm)
+            || !bool.TryParse(sppm, out var parsedSppm)
+            || parsedSppm;
 
-        return new AppSettings(interval, theme, historicalLowOnly, regionCode, manualBrowser, maxResults, sortOption, minDrop, widgetWidth, widgetHeight, permanentFullScreen, displayCurrency, uiScaleLevel, chartHeight, sidebarWidth, viewLayout, accentPalette, searchVerifiedStoresOnly, storePagePreviewExpanded, storePagePreviewHeight);
+        return new AppSettings(interval, theme, historicalLowOnly, regionCode, manualBrowser, maxResults, sortOption, minDrop, widgetWidth, widgetHeight, permanentFullScreen, displayCurrency, uiScaleLevel, chartHeight, sidebarWidth, viewLayout, accentPalette, searchVerifiedStoresOnly, storePagePreviewExpanded, storePagePreviewHeight, storePagePreviewAspectRatio, storePagePreviewZoomPercent, storePagePreviewIdleMinutes, storePagePreviewMuted);
     }
 
     public async Task SaveWindowSizeAsync(int width, int height, CancellationToken ct = default)
@@ -437,6 +452,23 @@ public sealed class DiscountRepository
         await using var tx = await conn.BeginTransactionAsync(ct);
         await UpsertSettingAsync(conn, tx, "store_page_preview_expanded", expanded ? "true" : "false", ct);
         await UpsertSettingAsync(conn, tx, "store_page_preview_height", Math.Clamp(height, 220, 760).ToString(CultureInfo.InvariantCulture), ct);
+        await tx.CommitAsync(ct);
+    }
+
+    public async Task SaveStorePagePreviewOptionsAsync(
+        string aspectRatio,
+        int zoomPercent,
+        int idleMinutes,
+        bool muted,
+        CancellationToken ct = default)
+    {
+        var normalizedRatio = aspectRatio is "16:10" or "16:9" or "4:3" or "Full" ? aspectRatio : "16:10";
+        await using var conn = await OpenConnectionAsync(ct);
+        await using var tx = await conn.BeginTransactionAsync(ct);
+        await UpsertSettingAsync(conn, tx, "store_page_preview_aspect_ratio", normalizedRatio, ct);
+        await UpsertSettingAsync(conn, tx, "store_page_preview_zoom_percent", Math.Clamp(zoomPercent, 50, 150).ToString(CultureInfo.InvariantCulture), ct);
+        await UpsertSettingAsync(conn, tx, "store_page_preview_idle_minutes", Math.Clamp(idleMinutes, 0, 60).ToString(CultureInfo.InvariantCulture), ct);
+        await UpsertSettingAsync(conn, tx, "store_page_preview_muted", muted ? "true" : "false", ct);
         await tx.CommitAsync(ct);
     }
 
@@ -496,6 +528,10 @@ public sealed class DiscountRepository
         await UpsertSettingAsync(conn, tx, "search_verified_stores_only", settings.SearchVerifiedStoresOnly ? "true" : "false", ct);
         await UpsertSettingAsync(conn, tx, "store_page_preview_expanded", settings.StorePagePreviewExpanded ? "true" : "false", ct);
         await UpsertSettingAsync(conn, tx, "store_page_preview_height", Math.Clamp(settings.StorePagePreviewHeight, 220, 760).ToString(CultureInfo.InvariantCulture), ct);
+        await UpsertSettingAsync(conn, tx, "store_page_preview_aspect_ratio", settings.StorePagePreviewAspectRatio is "16:10" or "16:9" or "4:3" or "Full" ? settings.StorePagePreviewAspectRatio : "16:10", ct);
+        await UpsertSettingAsync(conn, tx, "store_page_preview_zoom_percent", Math.Clamp(settings.StorePagePreviewZoomPercent, 50, 150).ToString(CultureInfo.InvariantCulture), ct);
+        await UpsertSettingAsync(conn, tx, "store_page_preview_idle_minutes", Math.Clamp(settings.StorePagePreviewIdleMinutes, 0, 60).ToString(CultureInfo.InvariantCulture), ct);
+        await UpsertSettingAsync(conn, tx, "store_page_preview_muted", settings.StorePagePreviewMuted ? "true" : "false", ct);
 
         await tx.CommitAsync(ct);
     }

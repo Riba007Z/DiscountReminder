@@ -243,6 +243,42 @@ public sealed partial class MainFlyoutViewModel : ObservableObject, IDisposable
     [ObservableProperty] private double _storePagePreviewHeight = 420;
     [ObservableProperty] private bool _isStorePagePreviewLoading;
     [ObservableProperty] private string _storePagePreviewStatusText = string.Empty;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(IsAnyOverlayOpen))] private bool _isStorePreviewSettingsOpen;
+    [ObservableProperty] private bool _isStorePagePreviewFullscreen;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsPreviewRatio16x10))]
+    [NotifyPropertyChangedFor(nameof(IsPreviewRatio16x9))]
+    [NotifyPropertyChangedFor(nameof(IsPreviewRatio4x3))]
+    [NotifyPropertyChangedFor(nameof(IsPreviewRatioFull))]
+    private string _storePagePreviewAspectRatio = "16:10";
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsPreviewZoom75))]
+    [NotifyPropertyChangedFor(nameof(IsPreviewZoom85))]
+    [NotifyPropertyChangedFor(nameof(IsPreviewZoom100))]
+    [NotifyPropertyChangedFor(nameof(IsPreviewZoom115))]
+    private int _storePagePreviewZoomPercent = 100;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsPreviewIdle1m))]
+    [NotifyPropertyChangedFor(nameof(IsPreviewIdle2m))]
+    [NotifyPropertyChangedFor(nameof(IsPreviewIdle5m))]
+    [NotifyPropertyChangedFor(nameof(IsPreviewIdleOff))]
+    private int _storePagePreviewIdleMinutes = 2;
+    [ObservableProperty] private bool _storePagePreviewMuted = true;
+
+    public bool IsPreviewRatio16x10 => StorePagePreviewAspectRatio == "16:10";
+    public bool IsPreviewRatio16x9 => StorePagePreviewAspectRatio == "16:9";
+    public bool IsPreviewRatio4x3 => StorePagePreviewAspectRatio == "4:3";
+    public bool IsPreviewRatioFull => StorePagePreviewAspectRatio == "Full";
+
+    public bool IsPreviewZoom75 => StorePagePreviewZoomPercent == 75;
+    public bool IsPreviewZoom85 => StorePagePreviewZoomPercent == 85;
+    public bool IsPreviewZoom100 => StorePagePreviewZoomPercent == 100;
+    public bool IsPreviewZoom115 => StorePagePreviewZoomPercent == 115;
+
+    public bool IsPreviewIdle1m => StorePagePreviewIdleMinutes == 1;
+    public bool IsPreviewIdle2m => StorePagePreviewIdleMinutes == 2;
+    public bool IsPreviewIdle5m => StorePagePreviewIdleMinutes == 5;
+    public bool IsPreviewIdleOff => StorePagePreviewIdleMinutes == 0;
 
     public bool IsAnyOverlayOpen =>
         IsSettingsOpen
@@ -252,6 +288,7 @@ public sealed partial class MainFlyoutViewModel : ObservableObject, IDisposable
         || IsSortMenuOpen
         || IsSearchSortMenuOpen
         || IsItemGroupsPopoverOpen
+        || IsStorePreviewSettingsOpen
         || IsUndoBannerVisible;
 
     private static readonly SolidColorBrush DarkGraphBrush = CreateFrozenBrush(0x16, 0x19, 0x22);
@@ -462,7 +499,11 @@ public sealed partial class MainFlyoutViewModel : ObservableObject, IDisposable
             SelectedAccentPalette,
             SearchVerifiedStoresOnly,
             IsStorePagePreviewExpanded,
-            Math.Clamp((int)Math.Round(StorePagePreviewHeight), 220, 760));
+            Math.Clamp((int)Math.Round(StorePagePreviewHeight), 220, 760),
+            StorePagePreviewAspectRatio,
+            StorePagePreviewZoomPercent,
+            StorePagePreviewIdleMinutes,
+            StorePagePreviewMuted);
 
         await _repo.SaveSettingsAsync(updated);
         if (reschedule)
@@ -505,7 +546,24 @@ public sealed partial class MainFlyoutViewModel : ObservableObject, IDisposable
     partial void OnShowDailyHistoryLogChanged(bool value) => OnViewLayoutToggleChanged();
     partial void OnShowSidebarItemQuickActionsChanged(bool value) => OnViewLayoutToggleChanged();
     partial void OnShowPriceGraphChanged(bool value) => OnViewLayoutToggleChanged();
-    partial void OnShowStorePagePreviewChanged(bool value) => OnViewLayoutToggleChanged();
+    partial void OnShowStorePagePreviewChanged(bool value)
+    {
+        if (!value)
+        {
+            IsStorePagePreviewFullscreen = false;
+            IsStorePreviewSettingsOpen = false;
+        }
+
+        OnViewLayoutToggleChanged();
+    }
+
+    partial void OnStorePagePreviewMutedChanged(bool value)
+    {
+        if (!_suppressSettingsAutoSave)
+        {
+            _ = SaveStorePagePreviewOptionsAsync();
+        }
+    }
 
     [RelayCommand]
     private void ToggleStorePagePreview()
@@ -514,12 +572,100 @@ public sealed partial class MainFlyoutViewModel : ObservableObject, IDisposable
         _ = SaveStorePagePreviewStateAsync();
     }
 
+    [RelayCommand]
+    private void ToggleStorePreviewSettings()
+    {
+        IsNotificationsOpen = false;
+        IsOtherOptionsOpen = false;
+        IsSettingsOpen = false;
+        IsCustomizeViewOpen = false;
+        IsSortMenuOpen = false;
+        IsSearchSortMenuOpen = false;
+        IsItemGroupsPopoverOpen = false;
+        IsStorePreviewSettingsOpen = !IsStorePreviewSettingsOpen;
+    }
+
+    [RelayCommand]
+    private void CloseStorePreviewSettings() => IsStorePreviewSettingsOpen = false;
+
+    [RelayCommand]
+    private void ToggleStorePagePreviewFullscreen()
+    {
+        if (!IsStorePagePreviewFullscreen)
+        {
+            IsNotificationsOpen = false;
+            IsOtherOptionsOpen = false;
+            IsSettingsOpen = false;
+            IsCustomizeViewOpen = false;
+            IsSortMenuOpen = false;
+            IsSearchSortMenuOpen = false;
+            IsItemGroupsPopoverOpen = false;
+            IsStorePreviewSettingsOpen = false;
+            if (!IsStorePagePreviewExpanded)
+            {
+                IsStorePagePreviewExpanded = true;
+                _ = SaveStorePagePreviewStateAsync();
+            }
+
+            IsStorePagePreviewFullscreen = true;
+        }
+        else
+        {
+            IsStorePagePreviewFullscreen = false;
+        }
+    }
+
+    [RelayCommand]
+    private void ExitStorePagePreviewFullscreen() => IsStorePagePreviewFullscreen = false;
+
+    [RelayCommand]
+    private void SelectStorePreviewAspectRatio(string? ratio)
+    {
+        StorePagePreviewAspectRatio = ratio is "16:10" or "16:9" or "4:3" or "Full" ? ratio : "16:10";
+        _ = SaveStorePagePreviewOptionsAsync();
+    }
+
+    [RelayCommand]
+    private void SelectStorePreviewZoom(string? zoom)
+    {
+        if (int.TryParse(zoom, out var parsed))
+        {
+            StorePagePreviewZoomPercent = Math.Clamp(parsed, 50, 150);
+            _ = SaveStorePagePreviewOptionsAsync();
+        }
+    }
+
+    [RelayCommand]
+    private void SelectStorePreviewIdleMinutes(string? mins)
+    {
+        if (int.TryParse(mins, out var parsed))
+        {
+            StorePagePreviewIdleMinutes = Math.Clamp(parsed, 0, 60);
+            _ = SaveStorePagePreviewOptionsAsync();
+        }
+    }
+
+    [RelayCommand]
+    private void HideStorePagePreviewFromSettings()
+    {
+        ShowStorePagePreview = false;
+        IsStorePreviewSettingsOpen = false;
+        IsStorePagePreviewFullscreen = false;
+    }
+
     public Task SaveStorePagePreviewStateAsync()
     {
         var clampedHeight = Math.Clamp((int)Math.Round(StorePagePreviewHeight), 220, 760);
         StorePagePreviewHeight = clampedHeight;
         return _repo.SaveStorePagePreviewStateAsync(IsStorePagePreviewExpanded, clampedHeight);
     }
+
+    public Task SaveStorePagePreviewOptionsAsync() =>
+        _repo.SaveStorePagePreviewOptionsAsync(
+            StorePagePreviewAspectRatio,
+            Math.Clamp(StorePagePreviewZoomPercent, 50, 150),
+            Math.Clamp(StorePagePreviewIdleMinutes, 0, 60),
+            StorePagePreviewMuted);
 
     [RelayCommand]
     private void SelectGraphTheme(string? theme)
@@ -1344,6 +1490,10 @@ public sealed partial class MainFlyoutViewModel : ObservableObject, IDisposable
                 SidebarWidth = Math.Clamp(settings.SidebarWidth, 190, 460);
                 IsStorePagePreviewExpanded = settings.StorePagePreviewExpanded;
                 StorePagePreviewHeight = Math.Clamp(settings.StorePagePreviewHeight, 220, 760);
+                StorePagePreviewAspectRatio = settings.StorePagePreviewAspectRatio is "16:10" or "16:9" or "4:3" or "Full" ? settings.StorePagePreviewAspectRatio : "16:10";
+                StorePagePreviewZoomPercent = Math.Clamp(settings.StorePagePreviewZoomPercent, 50, 150);
+                StorePagePreviewIdleMinutes = Math.Clamp(settings.StorePagePreviewIdleMinutes, 0, 60);
+                StorePagePreviewMuted = settings.StorePagePreviewMuted;
                 SidebarWidthLoaded?.Invoke(SidebarWidth);
                 ApplyViewLayoutState(settings.EffectiveViewLayout, persist: false);
                 SelectedRegion = settings.RegionCode;
@@ -1870,6 +2020,7 @@ public sealed partial class MainFlyoutViewModel : ObservableObject, IDisposable
 
         IsNotificationsOpen = false;
         IsSettingsOpen = false;
+        IsStorePreviewSettingsOpen = false;
         IsOtherOptionsOpen = true;
         IsLoadingOtherOptions = true;
         OtherOptionsStatus = null;
@@ -2042,6 +2193,7 @@ public sealed partial class MainFlyoutViewModel : ObservableObject, IDisposable
     {
         IsSettingsOpen = false;
         IsOtherOptionsOpen = false;
+        IsStorePreviewSettingsOpen = false;
         IsNotificationsOpen = !IsNotificationsOpen;
     }
 
@@ -2456,6 +2608,7 @@ public sealed partial class MainFlyoutViewModel : ObservableObject, IDisposable
         IsNotificationsOpen = false;
         IsOtherOptionsOpen = false;
         IsCustomizeViewOpen = false;
+        IsStorePreviewSettingsOpen = false;
         IsSettingsOpen = !IsSettingsOpen;
     }
 
@@ -2465,6 +2618,7 @@ public sealed partial class MainFlyoutViewModel : ObservableObject, IDisposable
         IsNotificationsOpen = false;
         IsOtherOptionsOpen = false;
         IsSettingsOpen = false;
+        IsStorePreviewSettingsOpen = false;
         IsCustomizeViewOpen = !IsCustomizeViewOpen;
     }
 
@@ -2828,7 +2982,7 @@ public sealed partial class MainFlyoutViewModel : ObservableObject, IDisposable
         SelectedWidgetHeight = clampedH;
         SelectedUiScaleLevel = clampedScale;
 
-        var updated = new AppSettings(SelectedIntervalHours, SelectedTheme, HistoricalLowOnly, SelectedRegion, ManualBrowserCapture, SelectedMaxResults, SelectedSortOption, SelectedMinDropPercent, clampedW, clampedH, PermanentFullScreen, SelectedDisplayCurrency, clampedScale, clampedChart, clampedSidebar, CurrentViewLayout, SelectedAccentPalette, SearchVerifiedStoresOnly, IsStorePagePreviewExpanded, Math.Clamp((int)Math.Round(StorePagePreviewHeight), 220, 760));
+        var updated = new AppSettings(SelectedIntervalHours, SelectedTheme, HistoricalLowOnly, SelectedRegion, ManualBrowserCapture, SelectedMaxResults, SelectedSortOption, SelectedMinDropPercent, clampedW, clampedH, PermanentFullScreen, SelectedDisplayCurrency, clampedScale, clampedChart, clampedSidebar, CurrentViewLayout, SelectedAccentPalette, SearchVerifiedStoresOnly, IsStorePagePreviewExpanded, Math.Clamp((int)Math.Round(StorePagePreviewHeight), 220, 760), StorePagePreviewAspectRatio, StorePagePreviewZoomPercent, StorePagePreviewIdleMinutes, StorePagePreviewMuted);
         await _repo.SaveSettingsAsync(updated);
         RebuildSidebarCollections();
         _startupService.SetEnabled(StartWithWindows);
@@ -2849,7 +3003,7 @@ public sealed partial class MainFlyoutViewModel : ObservableObject, IDisposable
 
     public bool CloseOpenPopups()
     {
-        if (IsNotificationsOpen || IsSettingsOpen || IsCustomizeViewOpen || IsOtherOptionsOpen || IsSortMenuOpen || IsSearchSortMenuOpen || IsItemGroupsPopoverOpen)
+        if (IsNotificationsOpen || IsSettingsOpen || IsCustomizeViewOpen || IsOtherOptionsOpen || IsSortMenuOpen || IsSearchSortMenuOpen || IsItemGroupsPopoverOpen || IsStorePreviewSettingsOpen)
         {
             IsNotificationsOpen = false;
             IsSettingsOpen = false;
@@ -2858,6 +3012,7 @@ public sealed partial class MainFlyoutViewModel : ObservableObject, IDisposable
             IsSortMenuOpen = false;
             IsSearchSortMenuOpen = false;
             IsItemGroupsPopoverOpen = false;
+            IsStorePreviewSettingsOpen = false;
             return true;
         }
 
@@ -2871,6 +3026,7 @@ public sealed partial class MainFlyoutViewModel : ObservableObject, IDisposable
         IsSettingsOpen = false;
         IsOtherOptionsOpen = false;
         IsSortMenuOpen = false;
+        IsStorePreviewSettingsOpen = false;
         IsSearchSortMenuOpen = !IsSearchSortMenuOpen;
     }
 
@@ -3102,6 +3258,7 @@ public sealed partial class MainFlyoutViewModel : ObservableObject, IDisposable
         IsNotificationsOpen = false;
         IsSettingsOpen = false;
         IsOtherOptionsOpen = false;
+        IsStorePreviewSettingsOpen = false;
         IsSortMenuOpen = !IsSortMenuOpen;
     }
 
