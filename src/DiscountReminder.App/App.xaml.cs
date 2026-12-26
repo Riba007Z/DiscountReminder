@@ -390,6 +390,7 @@ public partial class App : Application
         _currentTrayIconHandle?.Dispose();
         _currentTrayIconHandle = null;
 
+        _flyoutWindow?.DisposePreviewResources();
         _services?.Dispose();
         _singleInstanceMutex?.Dispose();
 
