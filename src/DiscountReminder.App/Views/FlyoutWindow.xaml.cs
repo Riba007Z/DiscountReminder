@@ -35,8 +35,13 @@ public partial class FlyoutWindow : FluentWindow
     private double _chartResizeStartY;
     private double _chartResizeStartHeight;
     private bool _isResizingStorePreview;
-    private double _storePreviewResizeStartY;
+    private bool _storePreviewResizeIsTop;
+    private double _storePreviewResizeStartScreenY;
     private double _storePreviewResizeStartHeight;
+    private double _storePreviewResizeStartWinW;
+    private double _storePreviewResizeStartWinH;
+    private double _storePreviewResizeStartWinTop;
+    private double _storePreviewResizeStartScrollOffset;
     private bool _suppressResizeSave;
 
     public FlyoutWindow(MainFlyoutViewModel viewModel)
@@ -87,7 +92,7 @@ public partial class FlyoutWindow : FluentWindow
         _viewModel.PropertyChanged += OnViewModelPropertyChangedForPreview;
     }
 
-    private bool _storePreviewWindowWidthChanged;
+    private bool _storePreviewWindowSizeChanged;
 
     private void OnViewModelPropertyChangedForPreview(object? sender, PropertyChangedEventArgs e)
     {
@@ -1127,9 +1132,14 @@ public partial class FlyoutWindow : FluentWindow
         }
 
         _isResizingStorePreview = true;
-        _storePreviewWindowWidthChanged = false;
-        _storePreviewResizeStartY = e.GetPosition(RootLayoutGrid).Y;
+        _storePreviewWindowSizeChanged = false;
+        _storePreviewResizeIsTop = string.Equals((sender as FrameworkElement)?.Tag?.ToString(), "Top", StringComparison.OrdinalIgnoreCase);
+        _storePreviewResizeStartScreenY = PointToScreen(e.GetPosition(this)).Y;
         _storePreviewResizeStartHeight = _viewModel.StorePagePreviewHeight;
+        _storePreviewResizeStartWinW = ActualWidth;
+        _storePreviewResizeStartWinH = ActualHeight;
+        _storePreviewResizeStartWinTop = Top;
+        _storePreviewResizeStartScrollOffset = DetailScrollViewer.VerticalOffset;
         (sender as UIElement)?.CaptureMouse();
         e.Handled = true;
     }
@@ -1141,40 +1151,81 @@ public partial class FlyoutWindow : FluentWindow
             return;
         }
 
-        var currentY = e.GetPosition(RootLayoutGrid).Y;
-        var deltaY = currentY - _storePreviewResizeStartY;
-        _viewModel.StorePagePreviewHeight = Math.Clamp(_storePreviewResizeStartHeight + deltaY, 220, 760);
+        var dpiY = VisualTreeHelper.GetDpi(this).DpiScaleY;
+        var currentScreenY = PointToScreen(e.GetPosition(this)).Y;
+        var deltaY = (currentScreenY - _storePreviewResizeStartScreenY) / (dpiY > 0 ? dpiY : 1.0);
+        var heightDelta = _storePreviewResizeIsTop ? -deltaY : deltaY;
 
-        var ratio = GetPreviewAspectRatioValue();
-        if (ratio.HasValue && WindowState == WindowState.Normal)
+        var workArea = FlyoutPositioner.GetActiveWorkAreaDips();
+        var maxPreviewH = Math.Clamp((int)Math.Round(workArea.Height - 160), 420, 1100);
+        var newPreviewH = Math.Clamp(_storePreviewResizeStartHeight + heightDelta, 220, maxPreviewH);
+        _viewModel.StorePagePreviewHeight = newPreviewH;
+        var actualGrowth = newPreviewH - _storePreviewResizeStartHeight;
+
+        if (WindowState == WindowState.Normal)
         {
-            var desiredPreviewWidth = Math.Round(_viewModel.StorePagePreviewHeight * ratio.Value);
-            var sidebarW = SidebarColumn.ActualWidth > 0 ? SidebarColumn.ActualWidth : _viewModel.SidebarWidth;
-            var neededWindowWidth = Math.Round(sidebarW + desiredPreviewWidth + 56);
-            var workArea = FlyoutPositioner.GetActiveWorkAreaDips();
-            var maxW = Math.Max(680, Math.Min(1800, workArea.Width - 24));
+            var maxWinH = Math.Max(460, Math.Min(1200, workArea.Height - 24));
+            var desiredWinH = actualGrowth > 0
+                ? Math.Clamp(_storePreviewResizeStartWinH + actualGrowth, 460, maxWinH)
+                : _storePreviewResizeStartWinH;
 
-            if (neededWindowWidth > ActualWidth)
+            var desiredWinW = _storePreviewResizeStartWinW;
+            var ratio = GetPreviewAspectRatioValue();
+            if (ratio.HasValue)
             {
-                var targetW = Math.Min(neededWindowWidth, maxW);
-                if (targetW > ActualWidth + 1)
+                var desiredPreviewW = Math.Round(newPreviewH * ratio.Value);
+                var sidebarW = SidebarColumn.ActualWidth > 0 ? SidebarColumn.ActualWidth : _viewModel.SidebarWidth;
+                var neededWinW = Math.Round(sidebarW + desiredPreviewW + 56);
+                var maxWinW = Math.Max(680, Math.Min(1800, workArea.Width - 24));
+                if (neededWinW > _storePreviewResizeStartWinW)
                 {
-                    _suppressResizeSave = true;
-                    try
-                    {
-                        Width = targetW;
-                        _storePreviewWindowWidthChanged = true;
-                        if (!_viewModel.IsExpandedAppMode)
-                        {
-                            FlyoutPositioner.PositionAboveTaskbar(this);
-                        }
-                    }
-                    finally
-                    {
-                        _suppressResizeSave = false;
-                    }
+                    desiredWinW = Math.Min(neededWinW, maxWinW);
                 }
             }
+
+            if (Math.Abs(desiredWinH - ActualHeight) > 1 || Math.Abs(desiredWinW - ActualWidth) > 1)
+            {
+                _suppressResizeSave = true;
+                try
+                {
+                    Height = desiredWinH;
+                    Width = desiredWinW;
+                    _storePreviewWindowSizeChanged = true;
+
+                    if (!_viewModel.IsExpandedAppMode)
+                    {
+                        FlyoutPositioner.PositionAboveTaskbar(this);
+                    }
+                    else
+                    {
+                        var bottom = _storePreviewResizeStartWinTop + _storePreviewResizeStartWinH;
+                        var maxTop = Math.Max(workArea.Top + 8, workArea.Bottom - 8 - desiredWinH);
+                        Top = Math.Clamp(bottom - desiredWinH, workArea.Top + 8, maxTop);
+                        if (Left + desiredWinW > workArea.Right - 8)
+                        {
+                            Left = Math.Max(workArea.Left + 8, workArea.Right - 8 - desiredWinW);
+                        }
+                    }
+                }
+                finally
+                {
+                    _suppressResizeSave = false;
+                }
+            }
+
+            if (_storePreviewResizeIsTop && actualGrowth > 0)
+            {
+                var winGrowth = Math.Max(0, Height - _storePreviewResizeStartWinH);
+                var scrollExtra = Math.Max(0, actualGrowth - winGrowth);
+                if (scrollExtra > 0)
+                {
+                    DetailScrollViewer.ScrollToVerticalOffset(_storePreviewResizeStartScrollOffset + scrollExtra);
+                }
+            }
+        }
+        else if (WindowState == WindowState.Maximized && _storePreviewResizeIsTop && actualGrowth > 0)
+        {
+            DetailScrollViewer.ScrollToVerticalOffset(_storePreviewResizeStartScrollOffset + actualGrowth);
         }
 
         UpdateStorePreviewViewportWidth();
@@ -1191,9 +1242,9 @@ public partial class FlyoutWindow : FluentWindow
         _isResizingStorePreview = false;
         (sender as UIElement)?.ReleaseMouseCapture();
         _ = _viewModel.SaveStorePagePreviewStateAsync();
-        if (_storePreviewWindowWidthChanged && WindowState == WindowState.Normal && ActualWidth >= 680 && ActualHeight >= 460)
+        if (_storePreviewWindowSizeChanged && WindowState == WindowState.Normal && ActualWidth >= 680 && ActualHeight >= 460)
         {
-            _storePreviewWindowWidthChanged = false;
+            _storePreviewWindowSizeChanged = false;
             _ = _viewModel.SaveMouseResizedDimensionsAsync((int)Math.Round(ActualWidth), (int)Math.Round(ActualHeight));
         }
 

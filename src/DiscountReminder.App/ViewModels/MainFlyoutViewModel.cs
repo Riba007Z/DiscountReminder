@@ -499,7 +499,7 @@ public sealed partial class MainFlyoutViewModel : ObservableObject, IDisposable
             SelectedAccentPalette,
             SearchVerifiedStoresOnly,
             IsStorePagePreviewExpanded,
-            Math.Clamp((int)Math.Round(StorePagePreviewHeight), 220, 760),
+            Math.Clamp((int)Math.Round(StorePagePreviewHeight), 220, 1100),
             StorePagePreviewAspectRatio,
             StorePagePreviewZoomPercent,
             StorePagePreviewIdleMinutes,
@@ -655,7 +655,7 @@ public sealed partial class MainFlyoutViewModel : ObservableObject, IDisposable
 
     public Task SaveStorePagePreviewStateAsync()
     {
-        var clampedHeight = Math.Clamp((int)Math.Round(StorePagePreviewHeight), 220, 760);
+        var clampedHeight = Math.Clamp((int)Math.Round(StorePagePreviewHeight), 220, 1100);
         StorePagePreviewHeight = clampedHeight;
         return _repo.SaveStorePagePreviewStateAsync(IsStorePagePreviewExpanded, clampedHeight);
     }
@@ -1489,7 +1489,7 @@ public sealed partial class MainFlyoutViewModel : ObservableObject, IDisposable
                 ChartHeight = Math.Clamp(settings.ChartHeight, 140, 680);
                 SidebarWidth = Math.Clamp(settings.SidebarWidth, 190, 460);
                 IsStorePagePreviewExpanded = settings.StorePagePreviewExpanded;
-                StorePagePreviewHeight = Math.Clamp(settings.StorePagePreviewHeight, 220, 760);
+                StorePagePreviewHeight = Math.Clamp(settings.StorePagePreviewHeight, 220, 1100);
                 StorePagePreviewAspectRatio = settings.StorePagePreviewAspectRatio is "16:10" or "16:9" or "4:3" or "Full" ? settings.StorePagePreviewAspectRatio : "16:10";
                 StorePagePreviewZoomPercent = Math.Clamp(settings.StorePagePreviewZoomPercent, 50, 150);
                 StorePagePreviewIdleMinutes = Math.Clamp(settings.StorePagePreviewIdleMinutes, 0, 60);
@@ -2982,7 +2982,7 @@ public sealed partial class MainFlyoutViewModel : ObservableObject, IDisposable
         SelectedWidgetHeight = clampedH;
         SelectedUiScaleLevel = clampedScale;
 
-        var updated = new AppSettings(SelectedIntervalHours, SelectedTheme, HistoricalLowOnly, SelectedRegion, ManualBrowserCapture, SelectedMaxResults, SelectedSortOption, SelectedMinDropPercent, clampedW, clampedH, PermanentFullScreen, SelectedDisplayCurrency, clampedScale, clampedChart, clampedSidebar, CurrentViewLayout, SelectedAccentPalette, SearchVerifiedStoresOnly, IsStorePagePreviewExpanded, Math.Clamp((int)Math.Round(StorePagePreviewHeight), 220, 760), StorePagePreviewAspectRatio, StorePagePreviewZoomPercent, StorePagePreviewIdleMinutes, StorePagePreviewMuted);
+        var updated = new AppSettings(SelectedIntervalHours, SelectedTheme, HistoricalLowOnly, SelectedRegion, ManualBrowserCapture, SelectedMaxResults, SelectedSortOption, SelectedMinDropPercent, clampedW, clampedH, PermanentFullScreen, SelectedDisplayCurrency, clampedScale, clampedChart, clampedSidebar, CurrentViewLayout, SelectedAccentPalette, SearchVerifiedStoresOnly, IsStorePagePreviewExpanded, Math.Clamp((int)Math.Round(StorePagePreviewHeight), 220, 1100), StorePagePreviewAspectRatio, StorePagePreviewZoomPercent, StorePagePreviewIdleMinutes, StorePagePreviewMuted);
         await _repo.SaveSettingsAsync(updated);
         RebuildSidebarCollections();
         _startupService.SetEnabled(StartWithWindows);

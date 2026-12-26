@@ -1077,7 +1077,8 @@
             </GridSplitter>
 
             <!-- Right Detail & Chart Pane -->
-            <ScrollViewer Grid.Column="2"
+            <ScrollViewer x:Name="DetailScrollViewer"
+                          Grid.Column="2"
                           VerticalScrollBarVisibility="Auto"
                           HorizontalScrollBarVisibility="Disabled"
                           Padding="16,14">
@@ -2583,12 +2584,31 @@
                                     Visibility="{Binding IsStorePagePreviewExpanded, Converter={StaticResource BoolToVis}}">
                                 <Grid>
                                     <Grid.RowDefinitions>
+                                        <RowDefinition Height="14" />
                                         <RowDefinition Height="Auto" />
-                                        <RowDefinition Height="10" />
                                     </Grid.RowDefinitions>
 
+                                    <Border Grid.Row="0"
+                                            Tag="Top"
+                                            Cursor="SizeNS"
+                                            Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                                            BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                                            BorderThickness="0,0,0,1"
+                                            ToolTip="Drag up to expand preview &amp; window (double-click to reset)"
+                                            MouseLeftButtonDown="StorePreviewResizeGrip_MouseLeftButtonDown"
+                                            MouseMove="StorePreviewResizeGrip_MouseMove"
+                                            MouseLeftButtonUp="StorePreviewResizeGrip_MouseLeftButtonUp">
+                                        <Border Width="44"
+                                                Height="3.5"
+                                                CornerRadius="2"
+                                                Background="{DynamicResource TextFillColorSecondaryBrush}"
+                                                Opacity="0.65"
+                                                HorizontalAlignment="Center"
+                                                VerticalAlignment="Center" />
+                                    </Border>
+
                                     <Grid x:Name="StorePreviewViewportSlot"
-                                          Grid.Row="0"
+                                          Grid.Row="1"
                                           Height="{Binding StorePagePreviewHeight}"
                                           Background="{DynamicResource ApplicationBackgroundBrush}"
                                           SizeChanged="StorePreviewViewportSlot_SizeChanged">
@@ -2616,22 +2636,6 @@
                                                        Visibility="{Binding StorePagePreviewStatusText, Converter={StaticResource BoolToVis}}" />
                                         </StackPanel>
                                     </Grid>
-
-                                    <Border Grid.Row="1"
-                                            Cursor="SizeNS"
-                                            Background="Transparent"
-                                            ToolTip="Drag to resize preview proportionally (double-click to reset)"
-                                            MouseLeftButtonDown="StorePreviewResizeGrip_MouseLeftButtonDown"
-                                            MouseMove="StorePreviewResizeGrip_MouseMove"
-                                            MouseLeftButtonUp="StorePreviewResizeGrip_MouseLeftButtonUp">
-                                        <Border Width="36"
-                                                Height="3"
-                                                CornerRadius="2"
-                                                Background="{DynamicResource ControlStrokeColorDefaultBrush}"
-                                                Opacity="0.7"
-                                                HorizontalAlignment="Center"
-                                                VerticalAlignment="Center" />
-                                    </Border>
                                 </Grid>
                             </Border>
                         </StackPanel>

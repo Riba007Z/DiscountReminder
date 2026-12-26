@@ -407,7 +407,7 @@ public sealed class DiscountRepository
             && parsedSppe;
         var storePagePreviewHeight = dict.TryGetValue("store_page_preview_height", out var spph)
             && int.TryParse(spph, out var parsedSpph)
-            ? Math.Clamp(parsedSpph, 220, 760)
+            ? Math.Clamp(parsedSpph, 220, 1100)
             : 420;
         var storePagePreviewAspectRatio = dict.TryGetValue("store_page_preview_aspect_ratio", out var sppar)
             && sppar is "16:10" or "16:9" or "4:3" or "Full"
@@ -451,7 +451,7 @@ public sealed class DiscountRepository
         await using var conn = await OpenConnectionAsync(ct);
         await using var tx = await conn.BeginTransactionAsync(ct);
         await UpsertSettingAsync(conn, tx, "store_page_preview_expanded", expanded ? "true" : "false", ct);
-        await UpsertSettingAsync(conn, tx, "store_page_preview_height", Math.Clamp(height, 220, 760).ToString(CultureInfo.InvariantCulture), ct);
+        await UpsertSettingAsync(conn, tx, "store_page_preview_height", Math.Clamp(height, 220, 1100).ToString(CultureInfo.InvariantCulture), ct);
         await tx.CommitAsync(ct);
     }
 
@@ -527,7 +527,7 @@ public sealed class DiscountRepository
         await UpsertSettingAsync(conn, tx, "accent_palette", settings.AccentPalette.ToString(), ct);
         await UpsertSettingAsync(conn, tx, "search_verified_stores_only", settings.SearchVerifiedStoresOnly ? "true" : "false", ct);
         await UpsertSettingAsync(conn, tx, "store_page_preview_expanded", settings.StorePagePreviewExpanded ? "true" : "false", ct);
-        await UpsertSettingAsync(conn, tx, "store_page_preview_height", Math.Clamp(settings.StorePagePreviewHeight, 220, 760).ToString(CultureInfo.InvariantCulture), ct);
+        await UpsertSettingAsync(conn, tx, "store_page_preview_height", Math.Clamp(settings.StorePagePreviewHeight, 220, 1100).ToString(CultureInfo.InvariantCulture), ct);
         await UpsertSettingAsync(conn, tx, "store_page_preview_aspect_ratio", settings.StorePagePreviewAspectRatio is "16:10" or "16:9" or "4:3" or "Full" ? settings.StorePagePreviewAspectRatio : "16:10", ct);
         await UpsertSettingAsync(conn, tx, "store_page_preview_zoom_percent", Math.Clamp(settings.StorePagePreviewZoomPercent, 50, 150).ToString(CultureInfo.InvariantCulture), ct);
         await UpsertSettingAsync(conn, tx, "store_page_preview_idle_minutes", Math.Clamp(settings.StorePagePreviewIdleMinutes, 0, 60).ToString(CultureInfo.InvariantCulture), ct);

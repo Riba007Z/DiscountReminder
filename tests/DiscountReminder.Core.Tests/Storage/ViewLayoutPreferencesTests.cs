@@ -70,10 +70,10 @@ public sealed class ViewLayoutPreferencesTests : IDisposable
         Assert.True(clampedLow.StorePagePreviewExpanded);
         Assert.Equal(220, clampedLow.StorePagePreviewHeight);
 
-        await _repo.SaveStorePagePreviewStateAsync(expanded: false, height: 999);
+        await _repo.SaveStorePagePreviewStateAsync(expanded: false, height: 1500);
         var clampedHigh = await _repo.GetSettingsAsync();
         Assert.False(clampedHigh.StorePagePreviewExpanded);
-        Assert.Equal(760, clampedHigh.StorePagePreviewHeight);
+        Assert.Equal(1100, clampedHigh.StorePagePreviewHeight);
 
         await _repo.SaveStorePagePreviewStateAsync(expanded: true, height: 510);
         var roundTrip = await _repo.GetSettingsAsync();
