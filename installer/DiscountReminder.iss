@@ -1,5 +1,5 @@
 #define MyAppName "WishPal"
-#define MyAppVersion "0.8.0"
+#define MyAppVersion "0.9.0"
 #define MyAppPublisher "Riba007Z"
 #define MyAppURL "https://github.com/Riba007Z/WishPal"
 #define MyAppExeName "WishPal.exe"
@@ -72,19 +72,26 @@ end;
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   DataDir: String;
+  LegacyDir: String;
 begin
   if CurUninstallStep = usPostUninstall then
   begin
-    DataDir := ExpandConstant('{localappdata}\DiscountReminder');
+    DataDir := ExpandConstant('{localappdata}\WishPal');
+    LegacyDir := ExpandConstant('{localappdata}\DiscountReminder');
+
     DelTree(DataDir + '\Icons', True, True, True);
     DelTree(DataDir + '\WebView2Profile', True, True, True);
     DelTree(DataDir + '\logs', True, True, True);
+    DelTree(LegacyDir + '\Icons', True, True, True);
+    DelTree(LegacyDir + '\WebView2Profile', True, True, True);
+    DelTree(LegacyDir + '\logs', True, True, True);
 
     if not UninstallSilent() then
     begin
       if MsgBox('Do you also want to delete your saved WishPal wishlist and price history?' + #13#10 + '(Choose No if you plan to reinstall WishPal later.)', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
       begin
         DelTree(DataDir, True, True, True);
+        DelTree(LegacyDir, True, True, True);
       end;
     end;
   end;

@@ -3,6 +3,7 @@ using System.IO;
 using System.Text.Json;
 using System.Windows;
 using DiscountReminder.Core.Services;
+using DiscountReminder.Core.Storage;
 using Microsoft.Web.WebView2.Core;
 using Wpf.Ui.Controls;
 
@@ -38,10 +39,7 @@ public partial class ComparisonCaptureWindow : FluentWindow
     {
         try
         {
-            var userDataFolder = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "DiscountReminder",
-                "WebView2Profile");
+            var userDataFolder = AppDataPaths.WebView2ProfileDirectory;
             Directory.CreateDirectory(userDataFolder);
 
             var env = await CoreWebView2Environment.CreateAsync(userDataFolder: userDataFolder);

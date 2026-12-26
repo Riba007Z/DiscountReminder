@@ -1,6 +1,7 @@
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
+using DiscountReminder.Core.Storage;
 
 namespace DiscountReminder.App.Services;
 
@@ -8,10 +9,7 @@ public static class OwnerPreviewCredentialStore
 {
     private const int CryptprotectUiForbidden = 0x1;
 
-    private static string CredentialPath => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "DiscountReminder",
-        "owner-preview.dat");
+    private static string CredentialPath => AppDataPaths.OwnerPreviewCredentialPath;
 
     public static bool HasSavedToken() => !string.IsNullOrWhiteSpace(LoadToken());
 

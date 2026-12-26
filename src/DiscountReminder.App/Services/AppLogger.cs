@@ -1,4 +1,5 @@
 using System.IO;
+using DiscountReminder.Core.Storage;
 
 namespace DiscountReminder.App.Services;
 
@@ -6,11 +7,7 @@ public static class AppLogger
 {
     private static readonly object Sync = new();
 
-    public static string LogsDirectory =>
-        Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "DiscountReminder",
-            "logs");
+    public static string LogsDirectory => AppDataPaths.LogsDirectory;
 
     public static string LogFilePath => Path.Combine(LogsDirectory, "app.log");
 
